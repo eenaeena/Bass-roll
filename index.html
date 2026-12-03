@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="ja" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bass-roll — 4弦ベース 楽譜×指板 動的ビジュアライザー</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="container">
+    <!-- Header -->
+    <header class="header">
+      <div class="title-block">
+        <h1>
+          Bass-roll
+          <span class="subtitle">4弦ベース 楽譜→指板 リアルタイム投影</span>
+        </h1>
+        <p class="hint">
+          再生バーに合わせて指板上の「●」が残像を残しながら移動します（Spaceキーで再生／停止・譜面クリックで移動・指板クリックで試奏）
+        </p>
+      </div>
+      <div class="header-actions">
+        <button id="btnTheme" class="btn btn-secondary" title="ライト／ダーク切替">☀ ライト</button>
+        <button id="btnRegen" class="btn btn-secondary">↻ 新しい譜面</button>
+        <button id="btnPlay" class="btn btn-primary">
+          <span id="playIcon">▶</span>
+          <span id="playLabel">再生</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Lesson Presets & Parameters -->
+    <section class="card controls-card">
+      <div class="preset-row">
+        <span class="section-label">レッスン段階:</span>
+        <div id="presetButtons" class="preset-buttons"></div>
+      </div>
+
+      <div class="param-grid">
+        <!-- Measures -->
+        <div class="param-box">
+          <span class="param-label">小節数</span>
+          <div class="btn-group" id="measureButtons">
+            <button data-measures="1" class="measure-btn">1</button>
+            <button data-measures="2" class="measure-btn">2</button>
+            <button data-measures="4" class="measure-btn">4</button>
+          </div>
+        </div>
+
+        <!-- Rhythm -->
+        <div class="param-box">
+          <label for="rhythmSelect" class="param-label">リズム</label>
+          <select id="rhythmSelect" class="select-input">
+            <option value="whole_half">全・2分音符</option>
+            <option value="quarter" selected>2分・4分音符</option>
+            <option value="with_rests">4分＋休符</option>
+            <option value="eighth">8分音符あり</option>
+          </select>
+        </div>
+
+        <!-- BPM -->
+        <div class="param-box bpm-box">
+          <label for="bpmSlider" class="param-label">BPM</label>
+          <input id="bpmSlider" type="range" min="45" max="130" value="76" />
+          <span id="bpmValue" class="bpm-value">76</span>
+        </div>
+
+        <!-- Playback toggles -->
+        <div class="param-box toggles-box">
+          <label class="checkbox-label">
+            <input id="chkLoop" type="checkbox" checked />
+            <span>ループ</span>
+          </label>
+          <label class="checkbox-label">
+            <input id="chkMetro" type="checkbox" checked />
+            <span>クリック</span>
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <!-- Staff View (DTM Playhead Style) -->
+    <section class="card">
+      <div class="card-header">
+        <div class="card-header-left">
+          <span class="section-label">ヘ音記号スコア（再生バー連動）</span>
+          <span id="lessonBadge" class="badge"></span>
+        </div>
+        <span id="beatIndicator" class="beat-indicator">小節 1 / 拍 1</span>
+      </div>
+      <div class="canvas-frame">
+        <canvas id="staffCanvas" class="staff-canvas"></canvas>
+      </div>
+    </section>
+
+    <!-- Large Live Position Callout ("○弦○F-C") -->
+    <section id="calloutCard" class="card callout-card">
+      <div class="callout-left">
+        <div id="calloutDot" class="callout-dot"></div>
+        <div>
+          <div class="callout-caption">現在発音中のポジション</div>
+          <div id="calloutMain" class="callout-main">— 弦 — F - —</div>
+        </div>
+        <span id="openTag" class="open-tag hidden">開放弦</span>
+      </div>
+
+      <div class="callout-right">
+        <div class="callout-meta">
+          <div class="callout-caption">次の音</div>
+          <div id="nextCallout" class="callout-next">—</div>
+        </div>
+        <div class="callout-meta callout-meta-divider">
+          <div class="callout-caption">同音ポジション数</div>
+          <div id="altCount" class="callout-alt">—</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Fretboard Canvas -->
+    <section class="card fretboard-card">
+      <div class="card-header">
+        <span class="section-label">4弦ベース指板（● リアルタイム移動＋残像トレイル）</span>
+        <div class="visual-toggles">
+          <label class="checkbox-label">
+            <input id="chkTrail" type="checkbox" checked />
+            <span>残像トレイル</span>
+          </label>
+          <label class="checkbox-label">
+            <input id="chkGhost" type="checkbox" checked />
+            <span>同音異弦 (○)</span>
+          </label>
+          <label class="checkbox-label">
+            <input id="chkStringColor" type="checkbox" checked />
+            <span>弦カラー補助</span>
+          </label>
+          <label class="checkbox-label">
+            <input id="chkCallout" type="checkbox" checked />
+            <span>現在地ラベル</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="canvas-frame">
+        <canvas id="fretCanvas" class="fret-canvas"></canvas>
+      </div>
+
+      <div class="legend-row">
+        <div class="legend-items">
+          <span class="legend-item"><span class="dot-swatch" style="background:#38bdf8"></span>1弦 (G)</span>
+          <span class="legend-item"><span class="dot-swatch" style="background:#34d399"></span>2弦 (D)</span>
+          <span class="legend-item"><span class="dot-swatch" style="background:#fbbf24"></span>3弦 (A)</span>
+          <span class="legend-item"><span class="dot-swatch" style="background:#fb7185"></span>4弦 (E)</span>
+        </div>
+        <span class="legend-note">※ 0〜4F（または任意の5フレット枠）は同音重複ゼロで1対1対応します</span>
+      </div>
+    </section>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
