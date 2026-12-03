@@ -194,6 +194,7 @@ const state = {
   presetId: 'nat_0_3',
   numMeasures: 4,
   rhythmMode: 'quarter',
+  randomRests: true,
   bpm: 76,
   loop: true,
   metronome: true,
@@ -238,6 +239,38 @@ function getCurrentPreset() {
   return PRESETS.find(p => p.id === state.presetId) || PRESETS[0];
 }
 
+function resetToStart() {
+  state.currentBeat = 0;
+  state.playOffsetBeats = 0;
+  state.lastTriggeredIndex = -1;
+  state.lastClickBeat = -1;
+  state.trailBlobs = [];
+  state.visitedHistory = [];
+  state.ripples = [];
+  state.previewNote = null;
+
+  const firstEvent = state.events[0];
+  const firstNote = state.events.find(e => !e.isRest);
+  if (firstNote) {
+    const pt = getFretXY(firstNote.stringIdx, firstNote.fret);
+    state.dot.visible = true;
+    state.dot.x = pt.x;
+    state.dot.y = pt.y;
+    state.dot.fromX = pt.x;
+    state.dot.fromY = pt.y;
+    state.dot.toX = pt.x;
+    state.dot.toY = pt.y;
+    state.dot.stringIdx = firstNote.stringIdx;
+    state.dot.fret = firstNote.fret;
+    state.dot.midi = firstNote.midi;
+    state.dot.alts = firstNote.alts;
+    state.dot.color = STRINGS[firstNote.stringIdx].color;
+    state.dot.isRest = Boolean(firstEvent && firstEvent.isRest);
+    updateCallout(firstEvent || firstNote, findNextNote(0), false);
+  }
+  updateBeatIndicator(0);
+}
+
 function generateScore() {
   const preset = getCurrentPreset();
   const patterns = RHYTHM_PATTERNS[state.rhythmMode] || RHYTHM_PATTERNS.quarter;
@@ -247,7 +280,31 @@ function generateScore() {
   let prevPos = null;
 
   for (let m = 0; m < state.numMeasures; m++) {
-    const pat = patterns[Math.floor(Math.random() * patterns.length)];
+    const basePat = patterns[Math.floor(Math.random() * patterns.length)];
+    // Optionally inject musical random rests (never on Measure 1 Beat 1, no back-to-back rests, keep >= half notes)
+    const pat = basePat.slice();
+    const shouldMixRests = state.randomRests || state.rhythmMode === 'with_rests';
+    if (shouldMixRests && pat.length >= 2) {
+      const hasExistingRest = pat.some(v => v < 0);
+      let restCount = pat.filter(v => v < 0).length;
+      const maxRests = pat.length >= 4 ? 2 : 1;
+      for (let i = 0; i < pat.length; i++) {
+        if (pat[i] < 0) continue;
+        if (restCount >= maxRests) break;
+        // Keep Measure 1 beat 1 solid; lower chance on beat 1 of later measures
+        if (m === 0 && i === 0) continue;
+        // Avoid consecutive rests
+        if (i > 0 && pat[i - 1] < 0) continue;
+        // Don't silence a whole note
+        if (Math.abs(pat[i]) >= 4) continue;
+        const prob = hasExistingRest ? 0.08 : (i === 0 ? 0.08 : 0.22);
+        if (Math.random() < prob) {
+          pat[i] = -Math.abs(pat[i]);
+          restCount++;
+        }
+      }
+    }
+
     let beatCursor = m * 4;
 
     let lockedMidi = pool[Math.floor(Math.random() * pool.length)];
@@ -311,34 +368,7 @@ function generateScore() {
 
   state.events = events;
   state.totalBeats = state.numMeasures * 4;
-  state.currentBeat = 0;
-  state.playOffsetBeats = 0;
-  state.lastTriggeredIndex = -1;
-  state.lastClickBeat = -1;
-  state.trailBlobs = [];
-  state.visitedHistory = [];
-  state.ripples = [];
-  state.previewNote = null;
-
-  const firstNote = events.find(e => !e.isRest);
-  if (firstNote) {
-    const pt = getFretXY(firstNote.stringIdx, firstNote.fret);
-    state.dot.visible = true;
-    state.dot.x = pt.x;
-    state.dot.y = pt.y;
-    state.dot.fromX = pt.x;
-    state.dot.fromY = pt.y;
-    state.dot.toX = pt.x;
-    state.dot.toY = pt.y;
-    state.dot.stringIdx = firstNote.stringIdx;
-    state.dot.fret = firstNote.fret;
-    state.dot.midi = firstNote.midi;
-    state.dot.alts = firstNote.alts;
-    state.dot.color = STRINGS[firstNote.stringIdx].color;
-    state.dot.isRest = false;
-    updateCallout(firstNote, findNextNote(events.indexOf(firstNote)), false);
-  }
-  updateBeatIndicator(0);
+  resetToStart();
 }
 
 function findNextNote(fromIdx) {
@@ -1045,15 +1075,28 @@ function renderFretboard(now) {
   fretCtx.arc(cx12, topPad + neckH * 0.72, 5.5, 0, Math.PI * 2);
   fretCtx.fill();
 
-  // Fret wires & Nut
-  for (let f = 0; f <= MAX_FRET; f++) {
+  // Fret wires (1F..12F)
+  for (let f = 1; f <= MAX_FRET; f++) {
     const fx = fretXs[f];
-    fretCtx.strokeStyle = f === 0 ? theme.nutBg : theme.fretWire;
-    fretCtx.lineWidth = f === 0 ? 6 : 1.6;
+    fretCtx.strokeStyle = theme.fretWire;
+    fretCtx.lineWidth = 1.6;
     fretCtx.beginPath();
     fretCtx.moveTo(fx, topPad);
     fretCtx.lineTo(fx, topPad + neckH);
     fretCtx.stroke();
+  }
+
+  // Prominent Nut bar between Open Strings (0F) and Fret 1
+  {
+    const nutX = fretXs[0];
+    const nutW = 8;
+    fretCtx.save();
+    fretCtx.fillStyle = theme.isLight ? '#4b4237' : '#e7dcc6';
+    fretCtx.fillRect(nutX - nutW / 2, topPad - 2, nutW, neckH + 4);
+    fretCtx.strokeStyle = theme.isLight ? '#2c2620' : '#9c8e74';
+    fretCtx.lineWidth = 1.2;
+    fretCtx.strokeRect(nutX - nutW / 2, topPad - 2, nutW, neckH + 4);
+    fretCtx.restore();
   }
 
   // Fret numbers
@@ -1283,8 +1326,16 @@ function startPlayback() {
 
 function stopPlayback() {
   state.isPlaying = false;
-  state.playOffsetBeats = state.currentBeat;
+  resetToStart();
   updatePlayButton();
+}
+
+function rewindToStart() {
+  const wasPlaying = state.isPlaying;
+  resetToStart();
+  if (wasPlaying) {
+    startPlayback();
+  }
 }
 
 function togglePlayback() {
@@ -1538,6 +1589,7 @@ document.getElementById('btnTheme').addEventListener('click', () => {
 });
 
 document.getElementById('btnPlay').addEventListener('click', togglePlayback);
+document.getElementById('btnRewind').addEventListener('click', rewindToStart);
 document.getElementById('btnRegen').addEventListener('click', () => {
   generateScore();
   if (state.isPlaying) startPlayback();
@@ -1554,6 +1606,16 @@ document.querySelectorAll('.measure-btn').forEach(btn => {
 
 document.getElementById('rhythmSelect').addEventListener('change', (e) => {
   state.rhythmMode = e.target.value;
+  if (state.rhythmMode === 'with_rests') {
+    state.randomRests = true;
+    document.getElementById('chkRandomRest').checked = true;
+  }
+  generateScore();
+  if (state.isPlaying) startPlayback();
+});
+
+document.getElementById('chkRandomRest').addEventListener('change', (e) => {
+  state.randomRests = e.target.checked;
   generateScore();
   if (state.isPlaying) startPlayback();
 });
