@@ -494,11 +494,11 @@ const staffCanvas = document.getElementById('staffCanvas');
 const staffCtx = staffCanvas.getContext('2d');
 
 function getStaffLayout(w, h) {
-  const lineGap = 15;
-  const topLineY = Math.round(h * 0.30);
+  const lineGap = 12.5;
+  const topLineY = Math.round(h * 0.32);
   const bottomLineY = topLineY + lineGap * 4;
-  const firstBeatX = Math.max(106, Math.round(w * 0.11));
-  const rightPad = 28;
+  const firstBeatX = Math.max(102, Math.round(w * 0.11));
+  const rightPad = 24;
   const gridW = Math.max(200, w - firstBeatX - rightPad);
   const beatPx = gridW / state.totalBeats;
   return { lineGap, topLineY, bottomLineY, firstBeatX, gridW, beatPx };
@@ -545,7 +545,7 @@ function drawBassClef(ctx, x, layout, color) {
 function drawTimeSignature(ctx, x, layout, color) {
   ctx.save();
   ctx.fillStyle = color;
-  ctx.font = 'bold 26px Georgia, serif';
+  ctx.font = 'bold 22px Georgia, serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('4', x, layout.topLineY + layout.lineGap * 1.05);
@@ -641,7 +641,7 @@ function renderStaff() {
   staffCtx.textAlign = 'left';
   for (let m = 0; m <= state.numMeasures; m++) {
     if (m === 0) {
-      staffCtx.fillText('1', firstBeatX - 4, topLineY - 22);
+      staffCtx.fillText('1', firstBeatX - 4, 15);
       continue;
     }
     const x = m === state.numMeasures
@@ -661,7 +661,7 @@ function renderStaff() {
       staffCtx.lineTo(x + 6, bottomLineY);
       staffCtx.stroke();
     } else {
-      staffCtx.fillText(String(m + 1), x + 5, topLineY - 22);
+      staffCtx.fillText(String(m + 1), x + 5, 15);
     }
   }
 
@@ -888,10 +888,10 @@ const fretCtx = fretCanvas.getContext('2d');
 
 function getFretLayout(w, h) {
   const leftLabelW = 54;
-  const openColW = 56;
-  const rightPad = 18;
-  const topPad = 32;
-  const bottomPad = 24;
+  const openColW = 54;
+  const rightPad = 16;
+  const topPad = 26;
+  const bottomPad = 14;
   const neckLeft = leftLabelW + openColW;
   const neckW = Math.max(240, w - neckLeft - rightPad);
   const neckH = h - topPad - bottomPad;
@@ -920,7 +920,7 @@ function getFretLayout(w, h) {
 
 function getFretXY(stringIdx, fret) {
   const rect = fretCanvas.getBoundingClientRect();
-  const layout = getFretLayout(rect.width || 800, rect.height || 224);
+  const layout = getFretLayout(rect.width || 800, rect.height || 188);
   const y = layout.stringYs[stringIdx];
   const x = fret === 0
     ? layout.leftLabelW + layout.openColW * 0.5
@@ -1395,26 +1395,38 @@ function tick(now) {
 // =========================================================================
 // 9. UI Controls & Direct Canvas Interactions
 // =========================================================================
+function selectPreset(presetId) {
+  const p = PRESETS.find(item => item.id === presetId) || PRESETS[0];
+  state.presetId = p.id;
+  state.rhythmMode = p.defaultRhythm;
+  state.numMeasures = p.defaultMeasures;
+  document.getElementById('rhythmSelect').value = state.rhythmMode;
+  document.getElementById('lessonBadge').textContent = p.desc;
+  renderPresetButtons();
+  updateMeasureButtons();
+  generateScore();
+  if (state.isPlaying) startPlayback();
+}
+
 function renderPresetButtons() {
   const container = document.getElementById('presetButtons');
+  const selectEl = document.getElementById('presetSelect');
   container.innerHTML = '';
+  selectEl.innerHTML = '';
+
   for (const p of PRESETS) {
     const btn = document.createElement('button');
     btn.textContent = p.label;
     btn.title = p.desc;
     btn.className = p.id === state.presetId ? 'preset-btn active' : 'preset-btn';
-    btn.addEventListener('click', () => {
-      state.presetId = p.id;
-      state.rhythmMode = p.defaultRhythm;
-      state.numMeasures = p.defaultMeasures;
-      document.getElementById('rhythmSelect').value = state.rhythmMode;
-      document.getElementById('lessonBadge').textContent = p.desc;
-      renderPresetButtons();
-      updateMeasureButtons();
-      generateScore();
-      if (state.isPlaying) startPlayback();
-    });
+    btn.addEventListener('click', () => selectPreset(p.id));
     container.appendChild(btn);
+
+    const opt = document.createElement('option');
+    opt.value = p.id;
+    opt.textContent = p.label;
+    if (p.id === state.presetId) opt.selected = true;
+    selectEl.appendChild(opt);
   }
   document.getElementById('lessonBadge').textContent = getCurrentPreset().desc;
 }
@@ -1429,9 +1441,30 @@ function updateMeasureButtons() {
 function applyTheme(theme) {
   document.documentElement.setAttribute('data-theme', theme);
   const btn = document.getElementById('btnTheme');
-  btn.textContent = theme === 'dark' ? '☀ ライト' : '☾ ダーク';
+  btn.textContent = theme === 'dark' ? '☀' : '☾';
+  btn.title = theme === 'dark' ? 'ライトモードに切替' : 'ダークモードに切替';
   try { localStorage.setItem('bass-roll-theme', theme); } catch (_) {}
 }
+
+// Help modal controls
+const helpModal = document.getElementById('helpModal');
+function openHelpModal() {
+  helpModal.classList.remove('hidden');
+}
+function closeHelpModal() {
+  helpModal.classList.add('hidden');
+}
+
+document.getElementById('btnHelp').addEventListener('click', openHelpModal);
+document.getElementById('btnCloseHelp').addEventListener('click', closeHelpModal);
+document.getElementById('btnOkHelp').addEventListener('click', closeHelpModal);
+helpModal.addEventListener('click', (e) => {
+  if (e.target === helpModal) closeHelpModal();
+});
+
+document.getElementById('presetSelect').addEventListener('change', (e) => {
+  selectPreset(e.target.value);
+});
 
 staffCanvas.addEventListener('click', (e) => {
   const rect = staffCanvas.getBoundingClientRect();
@@ -1549,6 +1582,10 @@ document.getElementById('chkCallout').addEventListener('change', e => {
 });
 
 window.addEventListener('keydown', (e) => {
+  if (e.code === 'Escape' && !helpModal.classList.contains('hidden')) {
+    closeHelpModal();
+    return;
+  }
   if (e.code === 'Space' && e.target.tagName !== 'INPUT' && e.target.tagName !== 'SELECT') {
     e.preventDefault();
     togglePlayback();
