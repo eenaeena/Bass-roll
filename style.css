@@ -10,6 +10,7 @@
   --primary-fg: #ffffff;
   --secondary: #222736;
   --secondary-fg: #e5e7eb;
+  --accent-amber: #f59e0b;
 }
 
 [data-theme="light"] {
@@ -23,6 +24,7 @@
   --primary-fg: #ffffff;
   --secondary: #eef1f6;
   --secondary-fg: #1f2937;
+  --accent-amber: #d97706;
 }
 
 * {
@@ -40,7 +42,7 @@ body {
 }
 
 .container {
-  max-width: 1060px;
+  max-width: 1080px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -65,7 +67,7 @@ body {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
 }
 
 .brand {
@@ -95,12 +97,17 @@ body {
   font-size: 12px;
 }
 
-.btn:hover {
+.btn:hover:not(:disabled) {
   opacity: 0.9;
 }
 
-.btn:active {
+.btn:active:not(:disabled) {
   transform: scale(0.97);
+}
+
+.btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
 }
 
 .btn-primary {
@@ -124,10 +131,11 @@ body {
   font-weight: 600;
   cursor: pointer;
   outline: none;
-  max-width: 210px;
+  max-width: 240px;
 }
 
-.select-pill option {
+.select-pill option,
+.select-pill optgroup {
   background: var(--card);
   color: var(--fg);
 }
@@ -149,7 +157,7 @@ body {
 }
 
 .bpm-inline input[type="range"] {
-  width: 84px;
+  width: 82px;
   accent-color: var(--primary);
   cursor: pointer;
 }
@@ -171,7 +179,7 @@ body {
 }
 
 .card-tight {
-  padding: 9px 12px;
+  padding: 8px 12px;
 }
 
 .section-label {
@@ -189,7 +197,8 @@ body {
   margin-bottom: 6px;
 }
 
-.card-header-left {
+.card-header-left,
+.card-header-right {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -212,6 +221,40 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* Measure Progress Strip (for 8-32 bar pieces) */
+.measure-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px;
+  border-radius: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.mp-cell {
+  width: 8px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--secondary);
+  cursor: pointer;
+  border: none;
+  padding: 0;
+  transition: background 0.12s ease, transform 0.12s ease;
+}
+
+.mp-cell:hover {
+  transform: scaleY(1.25);
+}
+
+.mp-cell.in-window {
+  background: color-mix(in srgb, var(--primary) 42%, var(--secondary));
+}
+
+.mp-cell.active {
+  background: var(--primary);
+}
+
 /* Canvas Frames */
 .canvas-frame {
   width: 100%;
@@ -223,26 +266,26 @@ body {
 
 .staff-canvas {
   width: 100%;
-  height: 152px;
+  height: 158px;
   display: block;
   cursor: pointer;
 }
 
 .fret-canvas {
   width: 100%;
-  height: 188px;
+  height: 184px;
   display: block;
   cursor: pointer;
 }
 
-/* Large Live Callout (Compact Vertical Height, Big Font) */
+/* Large Live Callout */
 .callout-card {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 8px 16px;
+  padding: 7px 16px;
 }
 
 .callout-left {
@@ -261,7 +304,7 @@ body {
 }
 
 .callout-main {
-  font-size: clamp(26px, 3.8vw, 36px);
+  font-size: clamp(25px, 3.6vw, 35px);
   font-weight: 800;
   letter-spacing: -0.02em;
   line-height: 1.1;
@@ -299,6 +342,12 @@ body {
   font-size: 12px;
   font-weight: 600;
   color: var(--muted);
+}
+
+.callout-chord {
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--accent-amber);
 }
 
 .callout-next {
@@ -359,6 +408,41 @@ body {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+.dock-courses {
+  justify-content: flex-start;
+}
+
+.course-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.course-tab {
+  border: none;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  background: transparent;
+  color: var(--muted);
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.course-tab:hover {
+  color: var(--fg);
+}
+
+.course-tab.active {
+  background: var(--primary);
+  color: var(--primary-fg);
 }
 
 .dock-params {
@@ -482,7 +566,7 @@ body {
 
 .modal-card {
   width: 100%;
-  max-width: 480px;
+  max-width: 500px;
   background: var(--card);
   color: var(--fg);
   border: 1px solid var(--border);

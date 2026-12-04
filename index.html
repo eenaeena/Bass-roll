@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Bass-roll — 4弦ベース 楽譜×指板 動的ビジュアライザー</title>
-  <link rel="stylesheet" href="style.css?v=6" />
+  <link rel="stylesheet" href="style.css?v=8" />
 </head>
 <body>
   <div class="container">
@@ -19,13 +19,13 @@
         <button id="btnRewind" class="btn btn-secondary btn-sm" title="先頭（1小節目）へ戻る">
           ⏮ 戻る
         </button>
-        <button id="btnRegen" class="btn btn-secondary btn-sm" title="現在の条件で新しい譜面を自動生成">
+        <button id="btnRegen" class="btn btn-secondary btn-sm" title="現在の条件で新しいフレーズを自動生成">
           ↻ 新譜
         </button>
-        <select id="presetSelect" class="select-pill" aria-label="レッスン段階"></select>
+        <select id="presetSelect" class="select-pill" aria-label="曲目・課題を選択"></select>
         <div class="bpm-inline" title="テンポ (BPM)">
           <span class="bpm-label">BPM</span>
-          <input id="bpmSlider" type="range" min="45" max="130" value="76" />
+          <input id="bpmSlider" type="range" min="45" max="140" value="76" />
           <span id="bpmValue" class="bpm-value">76</span>
         </div>
       </div>
@@ -36,14 +36,17 @@
       </div>
     </header>
 
-    <!-- Staff View (DTM Playhead Style) -->
+    <!-- Staff View (DTM Playhead + 4-Bar Sliding Window for Long Pieces) -->
     <section class="card card-tight">
       <div class="card-header">
         <div class="card-header-left">
           <span class="section-label">ヘ音記号スコア</span>
           <span id="lessonBadge" class="badge"></span>
         </div>
-        <span id="beatIndicator" class="beat-indicator">小節 1 / 拍 1</span>
+        <div class="card-header-right">
+          <div id="measureProgressWrap" class="measure-progress hidden" title="クリックで任意の小節へジャンプ"></div>
+          <span id="beatIndicator" class="beat-indicator">小節 1 / 4 ・ 拍 1</span>
+        </div>
       </div>
       <div class="canvas-frame">
         <canvas id="staffCanvas" class="staff-canvas"></canvas>
@@ -61,7 +64,11 @@
       </div>
 
       <div class="callout-right">
-        <div class="callout-meta">
+        <div id="chordMeta" class="callout-meta hidden">
+          <span class="callout-caption">コード</span>
+          <span id="currentChord" class="callout-chord">—</span>
+        </div>
+        <div class="callout-meta callout-meta-divider">
           <span class="callout-caption">次の音</span>
           <span id="nextCallout" class="callout-next">—</span>
         </div>
@@ -81,7 +88,7 @@
             <input id="chkLookahead" type="checkbox" checked />
             <span>先読み</span>
           </label>
-          <label class="checkbox-label" title="この譜面に出てくる音をすべて薄く表示します（超初心者向け）">
+          <label class="checkbox-label" title="表示中の小節に出てくる音をすべて薄く表示します（超初心者向け）">
             <input id="chkAllNotes" type="checkbox" checked />
             <span>全音薄表示</span>
           </label>
@@ -109,15 +116,18 @@
       </div>
     </section>
 
-    <!-- Compact Controls Dock (Moved Below Fretboard) -->
+    <!-- Compact Course & Controls Dock (Below Fretboard) -->
     <section class="card card-tight controls-dock">
-      <div class="dock-row">
-        <span class="section-label">段階:</span>
+      <!-- Row 1: 4 Course Tabs + Items -->
+      <div class="dock-row dock-courses">
+        <div id="courseTabs" class="course-tabs" role="tablist"></div>
         <div id="presetButtons" class="preset-buttons"></div>
       </div>
 
+      <!-- Row 2: Context-Aware Controls -->
       <div class="dock-row dock-params">
-        <div class="mini-group">
+        <!-- Drill-only controls (Measures & Rhythm) -->
+        <div id="drillMeasuresGroup" class="mini-group">
           <span class="param-label">小節</span>
           <div class="btn-group" id="measureButtons">
             <button data-measures="1" class="measure-btn">1</button>
@@ -126,7 +136,7 @@
           </div>
         </div>
 
-        <div class="mini-group">
+        <div id="drillRhythmGroup" class="mini-group">
           <label for="rhythmSelect" class="param-label">リズム</label>
           <select id="rhythmSelect" class="select-input">
             <option value="whole_half">全・2分音符</option>
@@ -134,6 +144,21 @@
             <option value="with_rests">4分＋休符</option>
             <option value="eighth">8分音符あり</option>
           </select>
+        </div>
+
+        <!-- Progression-only controls (Lv.1 .. Lv.6) -->
+        <div id="progressionLevelGroup" class="mini-group hidden">
+          <label for="levelSelect" class="param-label">理論レベル</label>
+          <select id="levelSelect" class="select-input"></select>
+        </div>
+
+        <!-- Fixed score info badge -->
+        <div id="fixedScoreGroup" class="mini-group hidden">
+          <span class="param-label">原曲スコア（最適運指を自動算出）</span>
+        </div>
+
+        <!-- Random rest mix (for drills & progressions) -->
+        <div id="restMixGroup" class="mini-group">
           <label class="checkbox-label" title="ランダム生成時に適度に休符を混ぜます">
             <input id="chkRandomRest" type="checkbox" checked />
             <span>休符ミックス</span>
@@ -170,18 +195,19 @@
       </div>
       <ul class="help-list">
         <li><strong>▶ 再生 / ■ 停止（Spaceキー）</strong>：再生バーと指板の「●」が連動します。停止すると先頭へ戻ります。</li>
-        <li><strong>⏮ 戻る</strong>：いつでも1小節目の先頭へ戻ります。</li>
-        <li><strong>譜面・指板をクリック</strong>：任意の位置から確認・指板の直接試奏ができます。</li>
-        <li><strong>↻ 新譜 / 休符ミックス</strong>：選んだ段階・リズムで新しい問題（適度に休符入り）を生成します。</li>
-        <li><strong>初心者ガイド</strong>：「先読み」で次の音を直前に予告、「全音薄表示」で譜面中の全ポジションを薄く表示できます。</li>
+        <li><strong>4つのコース</strong>：下部ドックで「教本」「ブルース」「ジャズ」「クラシック」を切り替えられます。</li>
+        <li><strong>長尺スライド表示</strong>：8〜32小節の曲は1段4小節で左へ滑らかにスライドします（右上バーで任意の小節へジャンプ可）。</li>
+        <li><strong>理論レベル（ブルース／ジャズ）</strong>：同じコード進行のまま Lv.1 ルート弾き〜Lv.6 ペンタ・8分装飾まで段階練習できます。</li>
+        <li><strong>初心者ガイド</strong>：「先読み」で次の音を直前に予告、「全音薄表示」で表示中の全ポジションを薄く表示できます。</li>
       </ul>
       <div class="modal-footer">
-        <span class="modal-tip">※ 0〜4F（または任意の5フレット枠）は同音重複ゼロで1対1対応します</span>
+        <span class="modal-tip">※ 譜面クリックで移動・確認、指板クリックで直接試奏できます</span>
         <button id="btnOkHelp" class="btn btn-primary btn-sm">閉じる</button>
       </div>
     </div>
   </div>
 
-  <script src="app.js?v=7"></script>
+  <script src="courses.js?v=8"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>

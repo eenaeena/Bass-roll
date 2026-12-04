@@ -11,9 +11,6 @@ const STRINGS = [
 
 const MAX_FRET = 12;
 
-// Written pitch mapping for Bass Clef (bass sounds 1 octave lower than written)
-// staffStep: 0 = Bottom Line (G2), +1 = Space 1 (A2), ..., +4 = Middle Line (D3),
-// +7 = Space 4 (G3), +8 = Top Line (A3), -2 = 1st ledger line below (E2)
 const PITCH_SPELLING_SHARP = [
   { letter: 'C', acc: '', diatonic: 0 },
   { letter: 'C', acc: '♯', diatonic: 0 },
@@ -77,90 +74,6 @@ function getAllPositionsForMidi(midi) {
   return res;
 }
 
-function pickBestPosition(midi, fretRange, prevPos) {
-  const all = getAllPositionsForMidi(midi);
-  const inRange = all.filter(p => p.fret >= fretRange[0] && p.fret <= fretRange[1]);
-  const candidates = inRange.length > 0 ? inRange : all;
-  if (candidates.length === 0) return { stringIdx: 3, stringNum: 4, fret: 0 };
-  if (!prevPos || candidates.length === 1) return candidates[0];
-  candidates.sort((a, b) => {
-    const da = Math.abs(a.fret - prevPos.fret) + Math.abs(a.stringIdx - prevPos.stringIdx) * 1.4;
-    const db = Math.abs(b.fret - prevPos.fret) + Math.abs(b.stringIdx - prevPos.stringIdx) * 1.4;
-    return da - db;
-  });
-  return candidates[0];
-}
-
-// =========================================================================
-// 2. Lesson Presets & Progressive Score Generator
-// =========================================================================
-const PRESETS = [
-  {
-    id: 'open_basic',
-    label: 'Step 1: 開放弦（基本）',
-    desc: '1小節1弦固定・開放弦4音（Open Strings #1〜#3相当）',
-    fretRange: [0, 0],
-    allowedMidis: [28, 33, 38, 43],
-    lockPerMeasure: true,
-    defaultRhythm: 'quarter',
-    defaultMeasures: 4,
-  },
-  {
-    id: 'open_move',
-    label: 'Step 2: 開放弦（移弦あり）',
-    desc: '小節内で開放弦を移弦（Open Strings #4〜#6相当）',
-    fretRange: [0, 0],
-    allowedMidis: [28, 33, 38, 43],
-    lockPerMeasure: false,
-    defaultRhythm: 'quarter',
-    defaultMeasures: 4,
-  },
-  {
-    id: 'nat_0_3',
-    label: 'Step 3: 0〜3F（Cメジャー）',
-    desc: '開放〜3Fのナチュラル音（♯/♭なし）',
-    fretRange: [0, 3],
-    allowedMidis: [28, 29, 31, 33, 35, 36, 38, 40, 41, 43, 45],
-    lockPerMeasure: false,
-    stepwiseBias: 0.72,
-    defaultRhythm: 'quarter',
-    defaultMeasures: 4,
-  },
-  {
-    id: 'zone_0_4',
-    label: 'Step 4: 0〜4F 全音域',
-    desc: '重複ゼロの1対1ゾーン（半音あり）',
-    fretRange: [0, 4],
-    allowedMidis: Array.from({ length: 20 }, (_, i) => 28 + i),
-    lockPerMeasure: false,
-    stepwiseBias: 0.65,
-    defaultRhythm: 'with_rests',
-    defaultMeasures: 4,
-  },
-  {
-    id: 'penta_a',
-    label: 'Step 5: Aマイナーペンタ',
-    desc: 'ベースライン頻出のペンタトニック（5〜8F枠）',
-    fretRange: [5, 8],
-    allowedMidis: [33, 36, 38, 40, 43, 45, 48, 50],
-    lockPerMeasure: false,
-    stepwiseBias: 0.78,
-    defaultRhythm: 'eighth',
-    defaultMeasures: 2,
-  },
-  {
-    id: 'high_5_9',
-    label: 'Step 6: 5〜9F（同音異弦）',
-    desc: 'ハイポジション枠＋開放側ゴースト比較',
-    fretRange: [5, 9],
-    allowedMidis: [33, 35, 36, 38, 40, 41, 43, 45, 47, 48, 50, 52],
-    lockPerMeasure: false,
-    stepwiseBias: 0.72,
-    defaultRhythm: 'quarter',
-    defaultMeasures: 2,
-  },
-];
-
 const RHYTHM_PATTERNS = {
   whole_half: [[4], [2, 2], [2, 2]],
   quarter: [
@@ -188,12 +101,22 @@ const RHYTHM_PATTERNS = {
 };
 
 // =========================================================================
-// 3. Application State
+// 2. Application State
 // =========================================================================
+const {
+  COURSES,
+  THEORY_LEVELS,
+  computeOptimalFingering,
+  generateProgressionEvents,
+  buildFixedEvents,
+} = window.BASS_COURSES;
+
 const state = {
-  presetId: 'nat_0_3',
-  numMeasures: 4,
+  courseId: 'method',
+  itemId: 'nat_0_3',
+  drillMeasures: 4,
   rhythmMode: 'quarter',
+  theoryLevel: 3,
   randomRests: true,
   bpm: 76,
   loop: true,
@@ -206,7 +129,10 @@ const state = {
   showCallout: true,
 
   events: [],
+  chords: null,
+  totalMeasures: 4,
   totalBeats: 16,
+  viewStartMeasure: 0, // smoothly animated left edge of 4-bar sliding window
 
   isPlaying: false,
   inStandby: true,
@@ -215,6 +141,7 @@ const state = {
   currentBeat: 0,
   lastTriggeredIndex: -1,
   lastClickBeat: -1,
+  lastProgressMeasure: -1,
 
   dot: {
     visible: false,
@@ -238,12 +165,112 @@ const state = {
   previewNote: null,
 };
 
-function getCurrentPreset() {
-  return PRESETS.find(p => p.id === state.presetId) || PRESETS[0];
+function getCurrentCourse() {
+  return COURSES.find(c => c.id === state.courseId) || COURSES[0];
+}
+
+function getCurrentItem() {
+  const course = getCurrentCourse();
+  return course.items.find(it => it.id === state.itemId) || course.items[0];
+}
+
+function getVisibleBarCount() {
+  return Math.min(4, Math.max(1, state.totalMeasures));
+}
+
+function getTargetViewStartMeasure(beat) {
+  const visible = getVisibleBarCount();
+  if (state.totalMeasures <= visible) return 0;
+  const curM = Math.max(0, Math.floor(Math.max(0, beat) / 4));
+  // Keep focus on slot 1 (2nd visible measure) once reaching measure 2 -> always 2 measures lookahead
+  return Math.max(0, Math.min(state.totalMeasures - visible, curM - 1));
+}
+
+// =========================================================================
+// 3. Score Generation & Reset
+// =========================================================================
+function enrichEvents(rawEvents, item) {
+  const preferFlat = Boolean(item.preferFlat);
+  computeOptimalFingering(rawEvents, item.fretRange);
+  for (const ev of rawEvents) {
+    if (ev.isRest) continue;
+    ev.info = midiToInfo(ev.midi, preferFlat);
+    ev.alts = getAllPositionsForMidi(ev.midi);
+  }
+  return rawEvents;
+}
+
+function generateDrillEvents(item) {
+  const patterns = RHYTHM_PATTERNS[state.rhythmMode] || RHYTHM_PATTERNS.quarter;
+  const pool = item.allowedMidis;
+  const events = [];
+  let prevMidiIdx = Math.floor(pool.length / 2);
+
+  for (let m = 0; m < state.drillMeasures; m++) {
+    const basePat = patterns[Math.floor(Math.random() * patterns.length)];
+    const pat = basePat.slice();
+    const shouldMixRests = state.randomRests || state.rhythmMode === 'with_rests';
+    if (shouldMixRests && pat.length >= 2) {
+      const hasExistingRest = pat.some(v => v < 0);
+      let restCount = pat.filter(v => v < 0).length;
+      const maxRests = pat.length >= 4 ? 2 : 1;
+      for (let i = 0; i < pat.length; i++) {
+        if (pat[i] < 0) continue;
+        if (restCount >= maxRests) break;
+        if (m === 0 && i === 0) continue;
+        if (i > 0 && pat[i - 1] < 0) continue;
+        if (Math.abs(pat[i]) >= 4) continue;
+        const prob = hasExistingRest ? 0.08 : (i === 0 ? 0.08 : 0.22);
+        if (Math.random() < prob) {
+          pat[i] = -Math.abs(pat[i]);
+          restCount++;
+        }
+      }
+    }
+
+    let beatCursor = m * 4;
+    let lockedMidi = pool[Math.floor(Math.random() * pool.length)];
+    if (m > 0 && events.length > 0) {
+      const lastNonRest = [...events].reverse().find(e => !e.isRest);
+      if (lastNonRest && lockedMidi === lastNonRest.midi && pool.length > 1) {
+        const altPool = pool.filter(x => x !== lastNonRest.midi);
+        lockedMidi = altPool[Math.floor(Math.random() * altPool.length)];
+      }
+    }
+
+    for (let i = 0; i < pat.length; i++) {
+      const raw = pat[i];
+      const isRest = raw < 0;
+      const dur = Math.abs(raw);
+      if (isRest) {
+        events.push({ startBeat: beatCursor, duration: dur, isRest: true, midi: null });
+      } else {
+        let midi;
+        if (item.lockPerMeasure) {
+          midi = lockedMidi;
+        } else {
+          const bias = item.stepwiseBias || 0.4;
+          if (Math.random() < bias && pool.length > 2) {
+            const stepChoices = [-2, -1, 1, 2];
+            const delta = stepChoices[Math.floor(Math.random() * stepChoices.length)];
+            prevMidiIdx = Math.max(0, Math.min(pool.length - 1, prevMidiIdx + delta));
+            midi = pool[prevMidiIdx];
+          } else {
+            prevMidiIdx = Math.floor(Math.random() * pool.length);
+            midi = pool[prevMidiIdx];
+          }
+        }
+        events.push({ startBeat: beatCursor, duration: dur, isRest: false, midi });
+      }
+      beatCursor += dur;
+    }
+  }
+  return events;
 }
 
 function resetToStart() {
   state.inStandby = true;
+  state.viewStartMeasure = 0;
   const sb = getCurrentStandbyBeat();
   state.currentBeat = sb;
   state.playOffsetBeats = sb;
@@ -271,108 +298,33 @@ function resetToStart() {
     state.dot.alts = firstNote.alts;
     state.dot.color = STRINGS[firstNote.stringIdx].color;
     state.dot.isRest = Boolean(firstEvent && firstEvent.isRest);
-    updateCallout(firstEvent || firstNote, findNextNote(0), false);
+    updateCallout(firstEvent || firstNote, findNextNote(0), false, 0);
   }
   updateBeatIndicator(0);
+  updateMeasureProgressUI(0, true);
 }
 
 function generateScore() {
-  const preset = getCurrentPreset();
-  const patterns = RHYTHM_PATTERNS[state.rhythmMode] || RHYTHM_PATTERNS.quarter;
-  const pool = preset.allowedMidis;
-  const events = [];
-  let prevMidiIdx = Math.floor(pool.length / 2);
-  let prevPos = null;
+  const item = getCurrentItem();
+  let rawEvents;
 
-  for (let m = 0; m < state.numMeasures; m++) {
-    const basePat = patterns[Math.floor(Math.random() * patterns.length)];
-    // Optionally inject musical random rests (never on Measure 1 Beat 1, no back-to-back rests, keep >= half notes)
-    const pat = basePat.slice();
-    const shouldMixRests = state.randomRests || state.rhythmMode === 'with_rests';
-    if (shouldMixRests && pat.length >= 2) {
-      const hasExistingRest = pat.some(v => v < 0);
-      let restCount = pat.filter(v => v < 0).length;
-      const maxRests = pat.length >= 4 ? 2 : 1;
-      for (let i = 0; i < pat.length; i++) {
-        if (pat[i] < 0) continue;
-        if (restCount >= maxRests) break;
-        // Keep Measure 1 beat 1 solid; lower chance on beat 1 of later measures
-        if (m === 0 && i === 0) continue;
-        // Avoid consecutive rests
-        if (i > 0 && pat[i - 1] < 0) continue;
-        // Don't silence a whole note
-        if (Math.abs(pat[i]) >= 4) continue;
-        const prob = hasExistingRest ? 0.08 : (i === 0 ? 0.08 : 0.22);
-        if (Math.random() < prob) {
-          pat[i] = -Math.abs(pat[i]);
-          restCount++;
-        }
-      }
-    }
-
-    let beatCursor = m * 4;
-
-    let lockedMidi = pool[Math.floor(Math.random() * pool.length)];
-    if (m > 0 && events.length > 0) {
-      const lastNonRest = [...events].reverse().find(e => !e.isRest);
-      if (lastNonRest && lockedMidi === lastNonRest.midi && pool.length > 1) {
-        const altPool = pool.filter(x => x !== lastNonRest.midi);
-        lockedMidi = altPool[Math.floor(Math.random() * altPool.length)];
-      }
-    }
-
-    for (let i = 0; i < pat.length; i++) {
-      const raw = pat[i];
-      const isRest = raw < 0;
-      const dur = Math.abs(raw);
-
-      if (isRest) {
-        events.push({
-          startBeat: beatCursor,
-          duration: dur,
-          isRest: true,
-          midi: null,
-        });
-      } else {
-        let midi;
-        if (preset.lockPerMeasure) {
-          midi = lockedMidi;
-        } else {
-          const bias = preset.stepwiseBias || 0.4;
-          if (Math.random() < bias && pool.length > 2) {
-            const stepChoices = [-2, -1, 1, 2];
-            const delta = stepChoices[Math.floor(Math.random() * stepChoices.length)];
-            prevMidiIdx = Math.max(0, Math.min(pool.length - 1, prevMidiIdx + delta));
-            midi = pool[prevMidiIdx];
-          } else {
-            prevMidiIdx = Math.floor(Math.random() * pool.length);
-            midi = pool[prevMidiIdx];
-          }
-        }
-
-        const pos = pickBestPosition(midi, preset.fretRange, prevPos);
-        prevPos = pos;
-        const info = midiToInfo(midi, false);
-        const alts = getAllPositionsForMidi(midi);
-
-        events.push({
-          startBeat: beatCursor,
-          duration: dur,
-          isRest: false,
-          midi,
-          stringIdx: pos.stringIdx,
-          stringNum: pos.stringNum,
-          fret: pos.fret,
-          info,
-          alts,
-        });
-      }
-      beatCursor += dur;
-    }
+  if (item.kind === 'drill') {
+    state.totalMeasures = state.drillMeasures;
+    state.chords = null;
+    rawEvents = generateDrillEvents(item);
+  } else if (item.kind === 'progression') {
+    state.totalMeasures = item.chords.length;
+    state.chords = item.chords;
+    rawEvents = generateProgressionEvents(item.chords, state.theoryLevel, state.randomRests);
+  } else {
+    state.totalMeasures = item.bars.length;
+    state.chords = item.chords || null;
+    rawEvents = buildFixedEvents(item.bars);
   }
 
-  state.events = events;
-  state.totalBeats = state.numMeasures * 4;
+  state.events = enrichEvents(rawEvents, item);
+  state.totalBeats = state.totalMeasures * 4;
+  buildMeasureProgressUI();
   resetToStart();
 }
 
@@ -387,9 +339,10 @@ function findNextNote(fromIdx) {
 }
 
 // =========================================================================
-// 4. Web Audio Bass Synthesizer + Metronome
+// 4. Web Audio Bass Synthesizer (90% True Note Sustain) + Metronome
 // =========================================================================
 let audioCtx = null;
+let activeBassVoice = null;
 
 function ensureAudio() {
   if (!audioCtx) {
@@ -405,8 +358,6 @@ function ensureAudio() {
 function midiToFreq(midi) {
   return 440 * Math.pow(2, (midi - 69) / 12);
 }
-
-let activeBassVoice = null;
 
 function stopActiveBassVoice() {
   if (!activeBassVoice || !audioCtx) return;
@@ -429,9 +380,7 @@ function playBassNote(midi, fullDurationSec = 0.75) {
 
   const now = ctx.currentTime;
   const freq = midiToFreq(midi);
-  // True rhythmic duration up to 8s (supports whole notes even at slow BPM)
   const fullDur = Math.max(0.12, Math.min(fullDurationSec, 8.0));
-  // Sustain clearly for 90% of the note's rhythmic value, then crisp finger-mute release
   const gateDur = fullDur * 0.90;
   const releaseSec = Math.min(0.042, Math.max(0.02, fullDur * 0.06));
   const decayEnd = Math.min(0.12, gateDur * 0.35);
@@ -455,7 +404,6 @@ function playBassNote(midi, fullDurationSec = 0.75) {
   const gSub = ctx.createGain();
   gSub.gain.value = 0.14;
 
-  // Finger-pluck attack transitioning into a warm, full bass sustain
   const filter = ctx.createBiquadFilter();
   filter.type = 'lowpass';
   filter.Q.value = 1.5;
@@ -465,16 +413,13 @@ function playBassNote(midi, fullDurationSec = 0.75) {
     filter.frequency.exponentialRampToValueAtTime(Math.max(190, freq * 3.0), now + gateDur);
   }
 
-  // ADSR envelope: crisp pluck -> audible 90%-duration bass sustain -> clean mute at 90%
   const amp = ctx.createGain();
   amp.gain.setValueAtTime(0.0001, now);
   amp.gain.linearRampToValueAtTime(0.58, now + 0.008);
   amp.gain.exponentialRampToValueAtTime(0.42, now + decayEnd);
   if (gateDur > decayEnd + 0.01) {
-    // Gentle, natural string sustain throughout the full 90% note length
     amp.gain.exponentialRampToValueAtTime(0.30, now + gateDur);
   }
-  // Clean muted release right after the 90% gate point
   amp.gain.exponentialRampToValueAtTime(0.0006, now + gateDur + releaseSec);
 
   osc1.connect(g1).connect(filter);
@@ -525,17 +470,19 @@ function getThemeColors() {
   const fg = cs.getPropertyValue('--fg').trim() || (isLight ? '#111827' : '#f3f4f6');
   const muted = cs.getPropertyValue('--muted').trim() || (isLight ? '#6b7280' : '#9ca3af');
   const primary = cs.getPropertyValue('--primary').trim() || '#3b82f6';
+  const amber = cs.getPropertyValue('--accent-amber').trim() || '#f59e0b';
   return {
     isLight,
     fg,
     muted,
     primary,
+    amber,
     staffLine: isLight ? 'rgba(17,24,39,0.28)' : 'rgba(243,244,246,0.28)',
     barLine: isLight ? 'rgba(17,24,39,0.45)' : 'rgba(243,244,246,0.45)',
-    beatGrid: isLight ? 'rgba(17,24,39,0.06)' : 'rgba(243,244,246,0.06)',
+    beatGrid: isLight ? 'rgba(17,24,39,0.055)' : 'rgba(243,244,246,0.055)',
+    focusMeasureBg: isLight ? 'rgba(37,99,235,0.075)' : 'rgba(59,130,246,0.10)',
     woodBg: isLight ? '#f4ede4' : '#1c1917',
     woodBgAlt: isLight ? '#ece2d4' : '#26211e',
-    nutBg: isLight ? '#d6c7b2' : '#3b332d',
     fretWire: isLight ? 'rgba(100,85,70,0.42)' : 'rgba(231,222,210,0.26)',
     inlay: isLight ? 'rgba(120,100,80,0.24)' : 'rgba(255,255,255,0.16)',
     stringMetal: isLight ? 'rgba(60,55,50,0.58)' : 'rgba(220,215,210,0.50)',
@@ -563,29 +510,29 @@ function hexAlpha(color, alpha) {
 }
 
 // =========================================================================
-// 6. Staff Canvas Renderer (Bass Clef + DTM Playhead)
+// 6. Staff Canvas Renderer (Bass Clef + 4-Bar Sliding Window + Chords)
 // =========================================================================
 const staffCanvas = document.getElementById('staffCanvas');
 const staffCtx = staffCanvas.getContext('2d');
 
 function getStaffLayout(w, h) {
+  const visibleBars = getVisibleBarCount();
   const lineGap = 12.5;
-  const topLineY = Math.round(h * 0.32);
+  const topLineY = Math.round(h * 0.35);
   const bottomLineY = topLineY + lineGap * 4;
   const musicStartX = Math.max(106, Math.round(w * 0.105));
   const rightPad = 24;
   const gridW = Math.max(220, w - musicStartX - rightPad);
-  const measureW = gridW / state.numMeasures;
-  // Generous leading padding after every barline so first notes/rests/accidentals never crowd barlines
+  const measureW = gridW / visibleBars;
   const measurePadL = Math.min(34, Math.max(24, Math.round(measureW * 0.14)));
   const measurePadR = 10;
   const innerW = Math.max(40, measureW - measurePadL - measurePadR);
   const innerBeatPx = innerW / 4;
   const firstBeatX = musicStartX + measurePadL;
-  // Standby playhead sits cleanly in the open gap between 4/4 time signature (~x=82) and first notehead
   const standbyX = Math.round((82 + (firstBeatX - 16)) * 0.5);
   const standbyBeat = -(firstBeatX - standbyX) / innerBeatPx;
   return {
+    visibleBars,
     lineGap, topLineY, bottomLineY,
     musicStartX, firstBeatX, gridW, measureW,
     measurePadL, measurePadR, innerW, innerBeatPx,
@@ -594,40 +541,46 @@ function getStaffLayout(w, h) {
 }
 
 function beatToX(globalBeat, layout) {
-  const { musicStartX, firstBeatX, measureW, measurePadL, innerW, innerBeatPx } = layout;
+  const { musicStartX, measureW, measurePadL, innerW, innerBeatPx } = layout;
+  const viewOrigin = state.viewStartMeasure;
+
   if (globalBeat < 0) {
-    return firstBeatX + globalBeat * innerBeatPx;
+    const bar0Left = musicStartX - viewOrigin * measureW;
+    return bar0Left + measurePadL + globalBeat * innerBeatPx;
   }
   if (globalBeat >= state.totalBeats) {
-    return musicStartX + state.numMeasures * measureW;
+    return musicStartX + (state.totalMeasures - viewOrigin) * measureW;
   }
+
   const m = Math.floor(globalBeat / 4);
   const b = globalBeat - m * 4;
-  const barLeft = musicStartX + m * measureW;
+  const barLeft = musicStartX + (m - viewOrigin) * measureW;
+
   if (b <= 3.5) {
     return barLeft + measurePadL + (b / 4) * innerW;
   }
   const x35 = barLeft + measurePadL + (3.5 / 4) * innerW;
-  const xEnd = (m < state.numMeasures - 1)
-    ? (musicStartX + (m + 1) * measureW + measurePadL)
-    : (musicStartX + state.numMeasures * measureW);
+  const xEnd = (m < state.totalMeasures - 1)
+    ? (musicStartX + (m + 1 - viewOrigin) * measureW + measurePadL)
+    : (musicStartX + (state.totalMeasures - viewOrigin) * measureW);
   const t = (b - 3.5) / 0.5;
   return x35 + (xEnd - x35) * t;
 }
 
 function xToBeat(x, layout) {
-  const { musicStartX, measureW, measurePadL, innerW } = layout;
-  const maxX = musicStartX + state.numMeasures * measureW - 0.1;
+  const { musicStartX, measureW, measurePadL, innerW, visibleBars } = layout;
+  const maxX = musicStartX + visibleBars * measureW - 0.1;
   const clampedX = Math.max(musicStartX, Math.min(maxX, x));
-  const m = Math.min(state.numMeasures - 1, Math.floor((clampedX - musicStartX) / measureW));
-  const localX = clampedX - (musicStartX + m * measureW) - measurePadL;
+  const relM = Math.floor((clampedX - musicStartX) / measureW);
+  const m = Math.max(0, Math.min(state.totalMeasures - 1, Math.round(state.viewStartMeasure) + relM));
+  const localX = clampedX - (musicStartX + relM * measureW) - measurePadL;
   const b = Math.max(0, Math.min(3.99, (localX / innerW) * 4));
   return m * 4 + b;
 }
 
 function getCurrentStandbyBeat() {
   const rect = staffCanvas.getBoundingClientRect();
-  const layout = getStaffLayout(rect.width || 800, rect.height || 152);
+  const layout = getStaffLayout(rect.width || 800, rect.height || 158);
   return layout.standbyBeat;
 }
 
@@ -730,17 +683,58 @@ function renderStaff() {
   staffCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
   staffCtx.clearRect(0, 0, w, h);
 
+  // Smoothly animate 4-bar sliding window for long pieces
+  const targetStart = getTargetViewStartMeasure(state.currentBeat);
+  const diff = targetStart - state.viewStartMeasure;
+  if (Math.abs(diff) > 1.8 || Math.abs(diff) < 0.002) {
+    state.viewStartMeasure = targetStart;
+  } else {
+    state.viewStartMeasure += diff * 0.16;
+  }
+
   const theme = getThemeColors();
   const layout = getStaffLayout(w, h);
-  const { lineGap, topLineY, bottomLineY, musicStartX, firstBeatX, measureW } = layout;
+  const { visibleBars, lineGap, topLineY, bottomLineY, musicStartX, firstBeatX, measureW, measurePadL } = layout;
 
-  // Measure alternating shading & subtle beat grid
-  for (let m = 0; m < state.numMeasures; m++) {
-    const mLeft = musicStartX + m * measureW;
-    if (m % 2 === 1) {
+  // 5 Continuous Staff Lines (always full width)
+  staffCtx.strokeStyle = theme.staffLine;
+  staffCtx.lineWidth = 1.2;
+  for (let i = 0; i < 5; i++) {
+    const y = topLineY + i * lineGap;
+    staffCtx.beginPath();
+    staffCtx.moveTo(16, y);
+    staffCtx.lineTo(w - 14, y);
+    staffCtx.stroke();
+  }
+
+  // Static Bass Clef & 4/4 Time Signature on Left
+  drawBassClef(staffCtx, 24, layout, theme.fg);
+  drawTimeSignature(staffCtx, 74, layout, theme.fg);
+
+  // Clipped Sliding Musical Window
+  staffCtx.save();
+  staffCtx.beginPath();
+  staffCtx.rect(musicStartX - 2, 0, w - musicStartX + 2, h);
+  staffCtx.clip();
+
+  const mMin = Math.max(0, Math.floor(state.viewStartMeasure) - 1);
+  const mMax = Math.min(state.totalMeasures - 1, Math.ceil(state.viewStartMeasure) + visibleBars);
+  const activeMeasure = Math.max(0, Math.min(state.totalMeasures - 1, Math.floor(Math.max(0, state.currentBeat) / 4)));
+
+  // Measure shading, focus tint, beat ticks, barlines, numbers & chord symbols
+  for (let m = mMin; m <= mMax; m++) {
+    const mLeft = musicStartX + (m - state.viewStartMeasure) * measureW;
+    const isFocus = state.totalMeasures > 4 && m === activeMeasure;
+
+    if (isFocus) {
+      staffCtx.fillStyle = theme.focusMeasureBg;
+      staffCtx.fillRect(mLeft, topLineY - 22, measureW, lineGap * 4 + 44);
+    } else if (m % 2 === 1) {
       staffCtx.fillStyle = theme.beatGrid;
       staffCtx.fillRect(mLeft, topLineY - 18, measureW, lineGap * 4 + 36);
     }
+
+    // Subtle beat lines
     for (let b = 0; b < 4; b++) {
       const bx = beatToX(m * 4 + b, layout);
       staffCtx.strokeStyle = theme.beatGrid;
@@ -750,58 +744,60 @@ function renderStaff() {
       staffCtx.lineTo(bx, bottomLineY + 18);
       staffCtx.stroke();
     }
-  }
 
-  // 5 Staff Lines
-  staffCtx.strokeStyle = theme.staffLine;
-  staffCtx.lineWidth = 1.2;
-  for (let i = 0; i < 5; i++) {
-    const y = topLineY + i * lineGap;
-    staffCtx.beginPath();
-    staffCtx.moveTo(16, y);
-    staffCtx.lineTo(w - 16, y);
-    staffCtx.stroke();
-  }
-
-  // Measure barlines & numbers
-  staffCtx.strokeStyle = theme.barLine;
-  staffCtx.fillStyle = theme.muted;
-  staffCtx.font = '600 12px system-ui, sans-serif';
-  staffCtx.textAlign = 'left';
-  for (let m = 0; m <= state.numMeasures; m++) {
-    if (m === 0) {
-      staffCtx.fillText('1', firstBeatX - 4, 15);
-      continue;
+    // Left barline for measures > 0
+    if (m > 0) {
+      staffCtx.strokeStyle = theme.barLine;
+      staffCtx.lineWidth = 1.4;
+      staffCtx.beginPath();
+      staffCtx.moveTo(mLeft, topLineY);
+      staffCtx.lineTo(mLeft, bottomLineY);
+      staffCtx.stroke();
     }
-    const x = musicStartX + m * measureW;
 
-    staffCtx.lineWidth = m === state.numMeasures ? 1.5 : 1.4;
-    staffCtx.beginPath();
-    staffCtx.moveTo(x, topLineY);
-    staffCtx.lineTo(x, bottomLineY);
-    staffCtx.stroke();
+    // Measure number
+    staffCtx.fillStyle = isFocus ? theme.primary : theme.muted;
+    staffCtx.font = '600 12px system-ui, sans-serif';
+    staffCtx.textAlign = 'left';
+    staffCtx.textBaseline = 'alphabetic';
+    staffCtx.fillText(String(m + 1), mLeft + 5, 16);
 
-    if (m === state.numMeasures) {
+    // Chord symbol (if present for this measure)
+    if (state.chords && state.chords[m]) {
+      staffCtx.fillStyle = isFocus ? theme.amber : hexAlpha(theme.amber, 0.85);
+      staffCtx.font = '800 13px system-ui, sans-serif';
+      staffCtx.textAlign = 'left';
+      staffCtx.fillText(state.chords[m], mLeft + Math.max(26, measurePadL - 2), 17);
+    }
+
+    // Final double barline at end of last measure
+    if (m === state.totalMeasures - 1) {
+      const endX = mLeft + measureW;
+      staffCtx.strokeStyle = theme.barLine;
+      staffCtx.lineWidth = 1.5;
+      staffCtx.beginPath();
+      staffCtx.moveTo(endX, topLineY);
+      staffCtx.lineTo(endX, bottomLineY);
+      staffCtx.stroke();
       staffCtx.lineWidth = 4;
       staffCtx.beginPath();
-      staffCtx.moveTo(x + 6, topLineY);
-      staffCtx.lineTo(x + 6, bottomLineY);
+      staffCtx.moveTo(endX + 6, topLineY);
+      staffCtx.lineTo(endX + 6, bottomLineY);
       staffCtx.stroke();
-    } else {
-      staffCtx.fillText(String(m + 1), x + 6, 15);
     }
   }
 
-  drawBassClef(staffCtx, 24, layout, theme.fg);
-  drawTimeSignature(staffCtx, 74, layout, theme.fg);
-
-  // Notes & Rests
+  // Draw Visible Notes & Rests
+  const minBeat = mMin * 4;
+  const maxBeat = (mMax + 1) * 4;
   const activeIdx = findEventIndexAtBeat(state.currentBeat);
   const eighthBeamGroups = [];
   let curGroup = [];
 
   for (let i = 0; i < state.events.length; i++) {
     const ev = state.events[i];
+    if (ev.startBeat + ev.duration <= minBeat || ev.startBeat >= maxBeat) continue;
+
     const x = beatToX(ev.startBeat, layout);
     const isCurrent = (i === activeIdx) && (state.isPlaying || state.lastTriggeredIndex === i);
     const isPast = state.isPlaying && (ev.startBeat + ev.duration <= state.currentBeat);
@@ -834,8 +830,8 @@ function renderStaff() {
       for (let s = -2; s >= ev.info.staffStep; s -= 2) {
         const ly = stepToY(s, layout);
         staffCtx.beginPath();
-        staffCtx.moveTo(x - 12, ly);
-        staffCtx.lineTo(x + 12, ly);
+        staffCtx.moveTo(x - 11, ly);
+        staffCtx.lineTo(x + 11, ly);
         staffCtx.stroke();
       }
     }
@@ -843,8 +839,8 @@ function renderStaff() {
       for (let s = 10; s <= ev.info.staffStep; s += 2) {
         const ly = stepToY(s, layout);
         staffCtx.beginPath();
-        staffCtx.moveTo(x - 12, ly);
-        staffCtx.lineTo(x + 12, ly);
+        staffCtx.moveTo(x - 11, ly);
+        staffCtx.lineTo(x + 11, ly);
         staffCtx.stroke();
       }
     }
@@ -854,10 +850,10 @@ function renderStaff() {
     if (ev.info.acc) {
       staffCtx.save();
       staffCtx.fillStyle = noteColor;
-      staffCtx.font = 'bold 16px system-ui, sans-serif';
+      staffCtx.font = 'bold 15px system-ui, sans-serif';
       staffCtx.textAlign = 'right';
       staffCtx.textBaseline = 'middle';
-      staffCtx.fillText(ev.info.acc, x - 10, y + 1);
+      staffCtx.fillText(ev.info.acc, x - 9, y + 1);
       staffCtx.restore();
     }
 
@@ -868,9 +864,9 @@ function renderStaff() {
     staffCtx.translate(x, y);
     staffCtx.rotate(isWhole ? 0 : -0.30);
     staffCtx.beginPath();
-    staffCtx.ellipse(0, 0, isWhole ? 8.2 : 7.4, 5.4, 0, 0, Math.PI * 2);
+    staffCtx.ellipse(0, 0, isWhole ? 8.0 : 7.0, 5.1, 0, 0, Math.PI * 2);
     if (isHollow) {
-      staffCtx.lineWidth = isCurrent ? 2.8 : 2.2;
+      staffCtx.lineWidth = isCurrent ? 2.8 : 2.1;
       staffCtx.strokeStyle = noteColor;
       staffCtx.stroke();
       if (state.showStringColor && !isCurrent) {
@@ -884,7 +880,7 @@ function renderStaff() {
       staffCtx.fillStyle = isCurrent ? strColor : noteColor;
       staffCtx.fill();
       if (state.showStringColor && !isCurrent && !isPast) {
-        staffCtx.lineWidth = 2;
+        staffCtx.lineWidth = 1.9;
         staffCtx.strokeStyle = strColor;
         staffCtx.stroke();
       }
@@ -893,14 +889,15 @@ function renderStaff() {
 
     // Stem & 8th-note beaming
     const stemDown = ev.info.staffStep >= 4;
-    const stemLen = 36;
-    const stemX = stemDown ? x - 6.6 : x + 6.6;
+    const stemLen = 34;
+    const stemX = stemDown ? x - 6.3 : x + 6.3;
     const stemEndY = stemDown ? y + stemLen : y - stemLen;
 
     if (!isWhole) {
       if (ev.duration === 0.5) {
-        const beatFloor = Math.floor(ev.startBeat);
-        if (curGroup.length > 0 && Math.floor(curGroup[0].ev.startBeat) !== beatFloor) {
+        // Beam in pairs of beats (beats 0-1.5 or 2-3.5 within the same measure, max 4 notes)
+        const beatGroupId = Math.floor(ev.startBeat / 2);
+        if (curGroup.length > 0 && (Math.floor(curGroup[0].ev.startBeat / 2) !== beatGroupId || curGroup.length >= 4)) {
           eighthBeamGroups.push(curGroup);
           curGroup = [];
         }
@@ -909,7 +906,7 @@ function renderStaff() {
         if (curGroup.length > 0) { eighthBeamGroups.push(curGroup); curGroup = []; }
         staffCtx.save();
         staffCtx.strokeStyle = noteColor;
-        staffCtx.lineWidth = 1.8;
+        staffCtx.lineWidth = 1.7;
         staffCtx.beginPath();
         staffCtx.moveTo(stemX, y);
         staffCtx.lineTo(stemX, stemEndY);
@@ -927,7 +924,7 @@ function renderStaff() {
       const n = grp[0];
       staffCtx.save();
       staffCtx.strokeStyle = n.noteColor;
-      staffCtx.lineWidth = 1.8;
+      staffCtx.lineWidth = 1.7;
       staffCtx.beginPath();
       staffCtx.moveTo(n.stemX, n.y);
       staffCtx.lineTo(n.stemX, n.stemEndY);
@@ -935,30 +932,30 @@ function renderStaff() {
       staffCtx.beginPath();
       staffCtx.moveTo(n.stemX, n.stemEndY);
       const dir = n.stemDown ? -1 : 1;
-      staffCtx.quadraticCurveTo(n.stemX + 10, n.stemEndY + dir * 7, n.stemX + 8, n.stemEndY + dir * 16);
+      staffCtx.quadraticCurveTo(n.stemX + 9, n.stemEndY + dir * 7, n.stemX + 7, n.stemEndY + dir * 15);
       staffCtx.stroke();
       staffCtx.restore();
     } else {
       const avgStep = grp.reduce((acc, g) => acc + g.ev.info.staffStep, 0) / grp.length;
       const stemDown = avgStep >= 4;
       const beamY = stemDown
-        ? Math.max(...grp.map(g => g.y)) + 34
-        : Math.min(...grp.map(g => g.y)) - 34;
+        ? Math.max(...grp.map(g => g.y)) + 32
+        : Math.min(...grp.map(g => g.y)) - 32;
 
       staffCtx.save();
       for (const g of grp) {
-        const sx = stemDown ? g.x - 6.6 : g.x + 6.6;
+        const sx = stemDown ? g.x - 6.3 : g.x + 6.3;
         staffCtx.strokeStyle = g.noteColor;
-        staffCtx.lineWidth = 1.8;
+        staffCtx.lineWidth = 1.7;
         staffCtx.beginPath();
         staffCtx.moveTo(sx, g.y);
         staffCtx.lineTo(sx, beamY);
         staffCtx.stroke();
       }
-      const firstX = stemDown ? grp[0].x - 6.6 : grp[0].x + 6.6;
-      const lastX = stemDown ? grp[grp.length - 1].x - 6.6 : grp[grp.length - 1].x + 6.6;
+      const firstX = stemDown ? grp[0].x - 6.3 : grp[0].x + 6.3;
+      const lastX = stemDown ? grp[grp.length - 1].x - 6.3 : grp[grp.length - 1].x + 6.3;
       staffCtx.strokeStyle = theme.fg;
-      staffCtx.lineWidth = 4.2;
+      staffCtx.lineWidth = 4;
       staffCtx.lineCap = 'butt';
       staffCtx.beginPath();
       staffCtx.moveTo(firstX, beamY);
@@ -968,19 +965,22 @@ function renderStaff() {
     }
   }
 
+  staffCtx.restore(); // End musical window clip
+
+  // Preview dot when user taps fretboard while stopped
   if (!state.isPlaying && state.previewNote) {
     const py = stepToY(state.previewNote.info.staffStep, layout);
     const px = firstBeatX - 14;
     const pcol = STRINGS[state.previewNote.stringIdx].color;
     staffCtx.save();
     staffCtx.beginPath();
-    staffCtx.arc(px, py, 9, 0, Math.PI * 2);
+    staffCtx.arc(px, py, 8.5, 0, Math.PI * 2);
     staffCtx.fillStyle = pcol;
     staffCtx.fill();
     staffCtx.restore();
   }
 
-  // DTM Vertical Playhead
+  // DTM Vertical Playhead (unclipped so standby line between 4/4 and Bar 1 is always clear)
   const playX = (!state.isPlaying && state.inStandby)
     ? layout.standbyX
     : beatToX(state.currentBeat, layout);
@@ -1010,7 +1010,7 @@ function renderStaff() {
 }
 
 // =========================================================================
-// 7. Fretboard Canvas Renderer (Animated ● + Afterimages + String Vibration)
+// 7. Fretboard Canvas Renderer
 // =========================================================================
 const fretCanvas = document.getElementById('fretCanvas');
 const fretCtx = fretCanvas.getContext('2d');
@@ -1049,7 +1049,7 @@ function getFretLayout(w, h) {
 
 function getFretXY(stringIdx, fret) {
   const rect = fretCanvas.getBoundingClientRect();
-  const layout = getFretLayout(rect.width || 800, rect.height || 188);
+  const layout = getFretLayout(rect.width || 800, rect.height || 184);
   const y = layout.stringYs[stringIdx];
   const x = fret === 0
     ? layout.leftLabelW + layout.openColW * 0.5
@@ -1063,7 +1063,6 @@ function triggerDotMove(stringIdx, fret, midi, alts, isRest) {
   const prevX = state.dot.x;
   const prevY = state.dot.y;
   const prevColor = state.dot.color;
-  const prevLabel = `${state.dot.stringIdx + 1}弦${state.dot.fret}F`;
 
   if (isRest) {
     state.dot.isRest = true;
@@ -1081,7 +1080,6 @@ function triggerDotMove(stringIdx, fret, midi, alts, isRest) {
       toY: target.y,
       color: prevColor,
       nextColor: color,
-      label: prevLabel,
       createdAt: now,
       ttl: 1350,
     });
@@ -1089,7 +1087,7 @@ function triggerDotMove(stringIdx, fret, midi, alts, isRest) {
   }
 
   const beatMs = (60 / state.bpm) * 1000;
-  const animDur = Math.max(70, Math.min(155, beatMs * 0.24));
+  const animDur = Math.max(65, Math.min(150, beatMs * 0.24));
 
   state.dot.visible = true;
   state.dot.isRest = false;
@@ -1146,10 +1144,10 @@ function renderFretboard(now) {
   fretCtx.fillRect(neckLeft, topPad, neckW, neckH);
 
   // Position Window Highlight
-  const preset = getCurrentPreset();
-  const [zMin, zMax] = preset.fretRange;
+  const item = getCurrentItem();
+  const [zMin, zMax] = item.fretRange || [0, 5];
   const zoneLeft = zMin === 0 ? leftLabelW : fretXs[zMin - 1];
-  const zoneRight = zMax === 0 ? neckLeft : fretXs[zMax];
+  const zoneRight = zMax === 0 ? neckLeft : fretXs[Math.min(MAX_FRET, zMax)];
   fretCtx.save();
   fretCtx.fillStyle = theme.zoneFill;
   fretCtx.fillRect(zoneLeft, topPad, zoneRight - zoneLeft, neckH);
@@ -1185,7 +1183,7 @@ function renderFretboard(now) {
     fretCtx.stroke();
   }
 
-  // Nut line between Open Strings (0F) and Fret 1 (~2x thicker than fret wire)
+  // Nut line between Open Strings (0F) and Fret 1 (~2x fret wire thickness)
   {
     const nutX = fretXs[0];
     fretCtx.save();
@@ -1254,11 +1252,14 @@ function renderFretboard(now) {
     fretCtx.restore();
   }
 
-  // 0) All Notes in Current Score (超初心者向け・全音薄表示)
+  // 0) All Notes in Visible 4-Bar Window (超初心者向け・全音薄表示)
   if (state.showAllNotes && state.events.length > 0) {
+    const winStartBeat = Math.floor(state.viewStartMeasure) * 4;
+    const winEndBeat = (Math.floor(state.viewStartMeasure) + getVisibleBarCount()) * 4;
     const seen = new Set();
     for (const ev of state.events) {
       if (ev.isRest) continue;
+      if (ev.startBeat < winStartBeat || ev.startBeat >= winEndBeat) continue;
       const key = `${ev.stringIdx}:${ev.fret}`;
       if (seen.has(key)) continue;
       seen.add(key);
@@ -1443,7 +1444,7 @@ function renderFretboard(now) {
   if (state.dot.visible) {
     const attackElapsed = now - state.dot.attackTime;
     const bounce = attackElapsed < 140 ? 1 + 0.22 * Math.sin((attackElapsed / 140) * Math.PI) : 1;
-    const r = 14.5 * bounce;
+    const r = 14.2 * bounce;
     const dotColor = state.showStringColor ? STRINGS[state.dot.stringIdx].color : theme.fg;
 
     fretCtx.save();
@@ -1479,7 +1480,7 @@ function renderFretboard(now) {
 }
 
 // =========================================================================
-// 8. Playback Clock & Event Synchronization
+// 8. Playback Clock, Measure Progress Strip & Event Synchronization
 // =========================================================================
 function findEventIndexAtBeat(beat) {
   for (let i = 0; i < state.events.length; i++) {
@@ -1530,6 +1531,35 @@ function togglePlayback() {
   else startPlayback();
 }
 
+function jumpToMeasure(m) {
+  const targetBeat = Math.max(0, Math.min(state.totalMeasures - 1, m)) * 4;
+  state.inStandby = false;
+  state.currentBeat = targetBeat;
+  state.playOffsetBeats = targetBeat;
+  state.viewStartMeasure = getTargetViewStartMeasure(targetBeat);
+  if (state.isPlaying && audioCtx) {
+    state.playStartAudioTime = audioCtx.currentTime;
+    state.lastTriggeredIndex = -1;
+    state.lastClickBeat = -1;
+  } else {
+    updateBeatIndicator(targetBeat);
+    updateMeasureProgressUI(m, true);
+    const idx = findEventIndexAtBeat(targetBeat);
+    if (idx !== -1) {
+      const ev = state.events[idx];
+      state.lastTriggeredIndex = idx;
+      if (!ev.isRest) {
+        playBassNote(ev.midi, ev.duration / (state.bpm / 60));
+        triggerDotMove(ev.stringIdx, ev.fret, ev.midi, ev.alts, false);
+      } else {
+        stopActiveBassVoice();
+        triggerDotMove(0, 0, null, [], true);
+      }
+      updateCallout(ev, findNextNote(idx), true, m);
+    }
+  }
+}
+
 function updatePlayButton() {
   const btn = document.getElementById('btnPlay');
   document.getElementById('playIcon').textContent = state.isPlaying ? '■' : '▶';
@@ -1541,15 +1571,62 @@ function updateBeatIndicator(beat) {
   const clamped = Math.max(0, Math.min(state.totalBeats - 0.001, beat));
   const m = Math.floor(clamped / 4) + 1;
   const b = Math.floor(clamped % 4) + 1;
-  document.getElementById('beatIndicator').textContent = `小節 ${m} / 拍 ${b}`;
+  document.getElementById('beatIndicator').textContent = `小節 ${m} / ${state.totalMeasures} ・ 拍 ${b}`;
 }
 
-function updateCallout(ev, nextEv, animate = true) {
+function buildMeasureProgressUI() {
+  const wrap = document.getElementById('measureProgressWrap');
+  wrap.innerHTML = '';
+  state.lastProgressMeasure = -1;
+  if (state.totalMeasures <= 4) {
+    wrap.classList.add('hidden');
+    return;
+  }
+  wrap.classList.remove('hidden');
+  for (let m = 0; m < state.totalMeasures; m++) {
+    const cell = document.createElement('button');
+    cell.className = 'mp-cell';
+    cell.dataset.measure = String(m);
+    const chordText = state.chords && state.chords[m] ? ` (${state.chords[m]})` : '';
+    cell.title = `小節 ${m + 1}${chordText}`;
+    cell.addEventListener('click', () => jumpToMeasure(m));
+    wrap.appendChild(cell);
+  }
+}
+
+function updateMeasureProgressUI(activeMeasure, force = false) {
+  if (state.totalMeasures <= 4) return;
+  if (!force && activeMeasure === state.lastProgressMeasure) return;
+  state.lastProgressMeasure = activeMeasure;
+
+  const wrap = document.getElementById('measureProgressWrap');
+  const winStart = getTargetViewStartMeasure(activeMeasure * 4);
+  const winEnd = winStart + getVisibleBarCount();
+  const cells = wrap.children;
+  for (let i = 0; i < cells.length; i++) {
+    cells[i].classList.toggle('active', i === activeMeasure);
+    cells[i].classList.toggle('in-window', i >= winStart && i < winEnd && i !== activeMeasure);
+  }
+}
+
+function updateCallout(ev, nextEv, animate = true, measureIdx = null) {
   const mainEl = document.getElementById('calloutMain');
   const dotEl = document.getElementById('calloutDot');
   const openTag = document.getElementById('openTag');
   const nextEl = document.getElementById('nextCallout');
   const altEl = document.getElementById('altCount');
+  const chordMeta = document.getElementById('chordMeta');
+  const chordEl = document.getElementById('currentChord');
+
+  if (state.chords) {
+    chordMeta.classList.remove('hidden');
+    const m = measureIdx !== null
+      ? measureIdx
+      : Math.max(0, Math.min(state.totalMeasures - 1, Math.floor((ev ? ev.startBeat : 0) / 4)));
+    chordEl.textContent = state.chords[m] || '—';
+  } else {
+    chordMeta.classList.add('hidden');
+  }
 
   if (!ev || ev.isRest) {
     mainEl.textContent = '休符 (REST)';
@@ -1592,7 +1669,6 @@ function tick(now) {
         state.lastTriggeredIndex = -1;
         state.lastClickBeat = -1;
       } else {
-        state.currentBeat = 0;
         stopPlayback();
       }
     }
@@ -1600,6 +1676,8 @@ function tick(now) {
     if (state.isPlaying) {
       state.currentBeat = beat;
       updateBeatIndicator(beat);
+      const activeM = Math.max(0, Math.min(state.totalMeasures - 1, Math.floor(Math.max(0, beat) / 4)));
+      updateMeasureProgressUI(activeM, false);
 
       const intBeat = Math.floor(beat);
       if (intBeat >= 0 && intBeat !== state.lastClickBeat && intBeat < state.totalBeats) {
@@ -1615,12 +1693,12 @@ function tick(now) {
         if (ev.isRest) {
           stopActiveBassVoice();
           triggerDotMove(0, 0, null, [], true);
-          updateCallout(ev, nextEv, true);
+          updateCallout(ev, nextEv, true, activeM);
         } else {
           const fullNoteSec = ev.duration / beatsPerSec;
           playBassNote(ev.midi, fullNoteSec);
           triggerDotMove(ev.stringIdx, ev.fret, ev.midi, ev.alts, false);
-          updateCallout(ev, nextEv, true);
+          updateCallout(ev, nextEv, true, activeM);
         }
       }
     }
@@ -1632,48 +1710,136 @@ function tick(now) {
 }
 
 // =========================================================================
-// 9. UI Controls & Direct Canvas Interactions
+// 9. UI Controls (4 Courses, Items, Theory Levels, Modals & Direct Input)
 // =========================================================================
-function selectPreset(presetId) {
-  const p = PRESETS.find(item => item.id === presetId) || PRESETS[0];
-  state.presetId = p.id;
-  state.rhythmMode = p.defaultRhythm;
-  state.numMeasures = p.defaultMeasures;
-  document.getElementById('rhythmSelect').value = state.rhythmMode;
-  document.getElementById('lessonBadge').textContent = p.desc;
-  renderPresetButtons();
+function syncBpmUI(newBpm) {
+  state.bpm = newBpm;
+  document.getElementById('bpmSlider').value = String(newBpm);
+  document.getElementById('bpmValue').textContent = String(newBpm);
+}
+
+function updateContextControlsUI() {
+  const item = getCurrentItem();
+  const isDrill = item.kind === 'drill';
+  const isProg = item.kind === 'progression';
+  const isFixed = item.kind === 'fixed';
+
+  document.getElementById('drillMeasuresGroup').classList.toggle('hidden', !isDrill);
+  document.getElementById('drillRhythmGroup').classList.toggle('hidden', !isDrill);
+  document.getElementById('progressionLevelGroup').classList.toggle('hidden', !isProg);
+  document.getElementById('fixedScoreGroup').classList.toggle('hidden', !isFixed);
+  document.getElementById('restMixGroup').classList.toggle('hidden', isFixed);
+
+  const btnRegen = document.getElementById('btnRegen');
+  btnRegen.disabled = isFixed;
+  btnRegen.title = isFixed ? '原曲固定スコアのため再生成はありません' : '現在の条件で新しいフレーズを自動生成';
+
+  if (isProg) {
+    const lvInfo = THEORY_LEVELS.find(l => l.id === state.theoryLevel) || THEORY_LEVELS[0];
+    document.getElementById('lessonBadge').textContent = `${item.label} ・ ${lvInfo.desc}`;
+  } else {
+    document.getElementById('lessonBadge').textContent = item.desc;
+  }
+}
+
+function selectCourse(courseId) {
+  const course = COURSES.find(c => c.id === courseId) || COURSES[0];
+  state.courseId = course.id;
+  selectItem(course.items[0].id);
+}
+
+function selectItem(itemId) {
+  // Locate course containing itemId
+  for (const c of COURSES) {
+    const found = c.items.find(it => it.id === itemId);
+    if (found) {
+      state.courseId = c.id;
+      state.itemId = found.id;
+      if (found.kind === 'drill') {
+        state.rhythmMode = found.defaultRhythm || 'quarter';
+        state.drillMeasures = found.defaultMeasures || 4;
+        document.getElementById('rhythmSelect').value = state.rhythmMode;
+      } else if (found.kind === 'progression') {
+        state.theoryLevel = found.defaultLevel || 3;
+        document.getElementById('levelSelect').value = String(state.theoryLevel);
+      }
+      if (found.defaultBpm) {
+        syncBpmUI(found.defaultBpm);
+      }
+      break;
+    }
+  }
+
+  stopActiveBassVoice();
+  renderCourseTabs();
+  renderItemControls();
   updateMeasureButtons();
+  updateContextControlsUI();
   generateScore();
   if (state.isPlaying) startPlayback();
 }
 
-function renderPresetButtons() {
-  const container = document.getElementById('presetButtons');
-  const selectEl = document.getElementById('presetSelect');
+function renderCourseTabs() {
+  const container = document.getElementById('courseTabs');
   container.innerHTML = '';
-  selectEl.innerHTML = '';
-
-  for (const p of PRESETS) {
+  for (const c of COURSES) {
     const btn = document.createElement('button');
-    btn.textContent = p.label;
-    btn.title = p.desc;
-    btn.className = p.id === state.presetId ? 'preset-btn active' : 'preset-btn';
-    btn.addEventListener('click', () => selectPreset(p.id));
+    btn.textContent = c.label;
+    btn.setAttribute('role', 'tab');
+    btn.setAttribute('aria-selected', String(c.id === state.courseId));
+    btn.className = c.id === state.courseId ? 'course-tab active' : 'course-tab';
+    btn.addEventListener('click', () => selectCourse(c.id));
     container.appendChild(btn);
-
-    const opt = document.createElement('option');
-    opt.value = p.id;
-    opt.textContent = p.label;
-    if (p.id === state.presetId) opt.selected = true;
-    selectEl.appendChild(opt);
   }
-  document.getElementById('lessonBadge').textContent = getCurrentPreset().desc;
+}
+
+function renderItemControls() {
+  const course = getCurrentCourse();
+  const btnWrap = document.getElementById('presetButtons');
+  btnWrap.innerHTML = '';
+
+  for (const it of course.items) {
+    const btn = document.createElement('button');
+    btn.textContent = it.label;
+    btn.title = it.desc;
+    btn.className = it.id === state.itemId ? 'preset-btn active' : 'preset-btn';
+    btn.addEventListener('click', () => selectItem(it.id));
+    btnWrap.appendChild(btn);
+  }
+
+  // Topbar quick select groups all 4 courses via optgroup
+  const selectEl = document.getElementById('presetSelect');
+  selectEl.innerHTML = '';
+  for (const c of COURSES) {
+    const og = document.createElement('optgroup');
+    og.label = c.label;
+    for (const it of c.items) {
+      const opt = document.createElement('option');
+      opt.value = it.id;
+      opt.textContent = it.label;
+      if (it.id === state.itemId) opt.selected = true;
+      og.appendChild(opt);
+    }
+    selectEl.appendChild(og);
+  }
+}
+
+function populateLevelSelect() {
+  const sel = document.getElementById('levelSelect');
+  sel.innerHTML = '';
+  for (const lv of THEORY_LEVELS) {
+    const opt = document.createElement('option');
+    opt.value = String(lv.id);
+    opt.textContent = lv.label;
+    if (lv.id === state.theoryLevel) opt.selected = true;
+    sel.appendChild(opt);
+  }
 }
 
 function updateMeasureButtons() {
   document.querySelectorAll('.measure-btn').forEach(btn => {
     const m = Number(btn.dataset.measures);
-    btn.classList.toggle('active', m === state.numMeasures);
+    btn.classList.toggle('active', m === state.drillMeasures);
   });
 }
 
@@ -1687,24 +1853,17 @@ function applyTheme(theme) {
 
 // Help modal controls
 const helpModal = document.getElementById('helpModal');
-function openHelpModal() {
-  helpModal.classList.remove('hidden');
-}
-function closeHelpModal() {
-  helpModal.classList.add('hidden');
-}
+function openHelpModal() { helpModal.classList.remove('hidden'); }
+function closeHelpModal() { helpModal.classList.add('hidden'); }
 
 document.getElementById('btnHelp').addEventListener('click', openHelpModal);
 document.getElementById('btnCloseHelp').addEventListener('click', closeHelpModal);
 document.getElementById('btnOkHelp').addEventListener('click', closeHelpModal);
-helpModal.addEventListener('click', (e) => {
-  if (e.target === helpModal) closeHelpModal();
-});
+helpModal.addEventListener('click', (e) => { if (e.target === helpModal) closeHelpModal(); });
 
-document.getElementById('presetSelect').addEventListener('change', (e) => {
-  selectPreset(e.target.value);
-});
+document.getElementById('presetSelect').addEventListener('change', (e) => selectItem(e.target.value));
 
+// Click on Staff to seek / audition
 staffCanvas.addEventListener('click', (e) => {
   const rect = staffCanvas.getBoundingClientRect();
   const x = e.clientX - rect.left;
@@ -1713,6 +1872,7 @@ staffCanvas.addEventListener('click', (e) => {
   const idx = findEventIndexAtBeat(targetBeat);
   if (idx !== -1) {
     const ev = state.events[idx];
+    const m = Math.floor(ev.startBeat / 4);
     state.inStandby = false;
     state.currentBeat = ev.startBeat;
     state.playOffsetBeats = ev.startBeat;
@@ -1722,6 +1882,7 @@ staffCanvas.addEventListener('click', (e) => {
       state.lastClickBeat = -1;
     } else {
       updateBeatIndicator(ev.startBeat);
+      updateMeasureProgressUI(m, true);
       state.lastTriggeredIndex = idx;
       if (!ev.isRest) {
         playBassNote(ev.midi, ev.duration / (state.bpm / 60));
@@ -1730,11 +1891,12 @@ staffCanvas.addEventListener('click', (e) => {
         stopActiveBassVoice();
         triggerDotMove(0, 0, null, [], true);
       }
-      updateCallout(ev, findNextNote(idx), true);
+      updateCallout(ev, findNextNote(idx), true, m);
     }
   }
 });
 
+// Click on Fretboard to audition any position
 fretCanvas.addEventListener('click', (e) => {
   const rect = fretCanvas.getBoundingClientRect();
   const x = e.clientX - rect.left;
@@ -1763,9 +1925,9 @@ fretCanvas.addEventListener('click', (e) => {
   if (fret < 0) return;
 
   const midi = STRINGS[bestS].openMidi + fret;
-  const info = midiToInfo(midi, false);
+  const info = midiToInfo(midi, Boolean(getCurrentItem().preferFlat));
   const alts = getAllPositionsForMidi(midi);
-  playBassNote(midi, 0.65);
+  playBassNote(midi, 0.75);
   triggerDotMove(bestS, fret, midi, alts, false);
   const fakeEv = { stringIdx: bestS, stringNum: STRINGS[bestS].num, fret, midi, info, alts, isRest: false };
   state.previewNote = fakeEv;
@@ -1780,14 +1942,17 @@ document.getElementById('btnTheme').addEventListener('click', () => {
 document.getElementById('btnPlay').addEventListener('click', togglePlayback);
 document.getElementById('btnRewind').addEventListener('click', rewindToStart);
 document.getElementById('btnRegen').addEventListener('click', () => {
+  if (getCurrentItem().kind === 'fixed') return;
+  stopActiveBassVoice();
   generateScore();
   if (state.isPlaying) startPlayback();
 });
 
 document.querySelectorAll('.measure-btn').forEach(btn => {
   btn.addEventListener('click', () => {
-    state.numMeasures = Number(btn.dataset.measures);
+    state.drillMeasures = Number(btn.dataset.measures);
     updateMeasureButtons();
+    stopActiveBassVoice();
     generateScore();
     if (state.isPlaying) startPlayback();
   });
@@ -1799,12 +1964,22 @@ document.getElementById('rhythmSelect').addEventListener('change', (e) => {
     state.randomRests = true;
     document.getElementById('chkRandomRest').checked = true;
   }
+  stopActiveBassVoice();
+  generateScore();
+  if (state.isPlaying) startPlayback();
+});
+
+document.getElementById('levelSelect').addEventListener('change', (e) => {
+  state.theoryLevel = Number(e.target.value);
+  updateContextControlsUI();
+  stopActiveBassVoice();
   generateScore();
   if (state.isPlaying) startPlayback();
 });
 
 document.getElementById('chkRandomRest').addEventListener('change', (e) => {
   state.randomRests = e.target.checked;
+  stopActiveBassVoice();
   generateScore();
   if (state.isPlaying) startPlayback();
 });
@@ -1848,7 +2023,10 @@ window.addEventListener('keydown', (e) => {
 // Boot
 const savedTheme = (() => { try { return localStorage.getItem('bass-roll-theme'); } catch (_) { return null; } })();
 applyTheme(savedTheme || 'dark');
-renderPresetButtons();
+populateLevelSelect();
+renderCourseTabs();
+renderItemControls();
 updateMeasureButtons();
+updateContextControlsUI();
 generateScore();
 requestAnimationFrame(tick);
