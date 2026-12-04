@@ -406,11 +406,35 @@ function midiToFreq(midi) {
   return 440 * Math.pow(2, (midi - 69) / 12);
 }
 
-function playBassNote(midi, durationSec = 0.6) {
+let activeBassVoice = null;
+
+function stopActiveBassVoice() {
+  if (!activeBassVoice || !audioCtx) return;
+  const { amp, oscs } = activeBassVoice;
+  activeBassVoice = null;
+  const now = audioCtx.currentTime;
+  try {
+    amp.gain.cancelScheduledValues(now);
+    amp.gain.setValueAtTime(Math.max(0.0001, amp.gain.value), now);
+    amp.gain.exponentialRampToValueAtTime(0.0005, now + 0.022);
+    for (const o of oscs) {
+      o.stop(now + 0.03);
+    }
+  } catch (_) {}
+}
+
+function playBassNote(midi, fullDurationSec = 0.75) {
   const ctx = ensureAudio();
+  stopActiveBassVoice();
+
   const now = ctx.currentTime;
   const freq = midiToFreq(midi);
-  const dur = Math.max(0.16, Math.min(durationSec, 2.6));
+  // True rhythmic duration up to 8s (supports whole notes even at slow BPM)
+  const fullDur = Math.max(0.12, Math.min(fullDurationSec, 8.0));
+  // Sustain clearly for 90% of the note's rhythmic value, then crisp finger-mute release
+  const gateDur = fullDur * 0.90;
+  const releaseSec = Math.min(0.042, Math.max(0.02, fullDur * 0.06));
+  const decayEnd = Math.min(0.12, gateDur * 0.35);
 
   const osc1 = ctx.createOscillator();
   osc1.type = 'triangle';
@@ -427,21 +451,31 @@ function playBassNote(midi, durationSec = 0.6) {
   const g1 = ctx.createGain();
   g1.gain.value = 0.65;
   const g2 = ctx.createGain();
-  g2.gain.value = 0.28;
+  g2.gain.value = 0.26;
   const gSub = ctx.createGain();
   gSub.gain.value = 0.14;
 
+  // Finger-pluck attack transitioning into a warm, full bass sustain
   const filter = ctx.createBiquadFilter();
   filter.type = 'lowpass';
-  filter.Q.value = 1.6;
+  filter.Q.value = 1.5;
   filter.frequency.setValueAtTime(Math.min(1800, freq * 14), now);
-  filter.frequency.exponentialRampToValueAtTime(Math.max(180, freq * 3.2), now + 0.18);
+  filter.frequency.exponentialRampToValueAtTime(Math.max(240, freq * 4.2), now + Math.min(0.18, gateDur));
+  if (gateDur > 0.20) {
+    filter.frequency.exponentialRampToValueAtTime(Math.max(190, freq * 3.0), now + gateDur);
+  }
 
+  // ADSR envelope: crisp pluck -> audible 90%-duration bass sustain -> clean mute at 90%
   const amp = ctx.createGain();
   amp.gain.setValueAtTime(0.0001, now);
-  amp.gain.linearRampToValueAtTime(0.55, now + 0.008);
-  amp.gain.exponentialRampToValueAtTime(0.32, now + 0.12);
-  amp.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+  amp.gain.linearRampToValueAtTime(0.58, now + 0.008);
+  amp.gain.exponentialRampToValueAtTime(0.42, now + decayEnd);
+  if (gateDur > decayEnd + 0.01) {
+    // Gentle, natural string sustain throughout the full 90% note length
+    amp.gain.exponentialRampToValueAtTime(0.30, now + gateDur);
+  }
+  // Clean muted release right after the 90% gate point
+  amp.gain.exponentialRampToValueAtTime(0.0006, now + gateDur + releaseSec);
 
   osc1.connect(g1).connect(filter);
   osc2.connect(g2).connect(filter);
@@ -451,10 +485,16 @@ function playBassNote(midi, durationSec = 0.6) {
   osc1.start(now);
   osc2.start(now);
   oscSub.start(now);
-  const stopAt = now + dur + 0.04;
+  const stopAt = now + gateDur + releaseSec + 0.02;
   osc1.stop(stopAt);
   osc2.stop(stopAt);
   oscSub.stop(stopAt);
+
+  const voice = { amp, oscs: [osc1, osc2, oscSub] };
+  activeBassVoice = voice;
+  osc1.onended = () => {
+    if (activeBassVoice === voice) activeBassVoice = null;
+  };
 }
 
 function playClick(isAccent) {
@@ -1471,12 +1511,14 @@ function startPlayback() {
 
 function stopPlayback() {
   state.isPlaying = false;
+  stopActiveBassVoice();
   resetToStart();
   updatePlayButton();
 }
 
 function rewindToStart() {
   const wasPlaying = state.isPlaying;
+  stopActiveBassVoice();
   resetToStart();
   if (wasPlaying) {
     startPlayback();
@@ -1571,11 +1613,12 @@ function tick(now) {
         const ev = state.events[evIdx];
         const nextEv = findNextNote(evIdx);
         if (ev.isRest) {
+          stopActiveBassVoice();
           triggerDotMove(0, 0, null, [], true);
           updateCallout(ev, nextEv, true);
         } else {
-          const durSec = (ev.duration / beatsPerSec) * 0.92;
-          playBassNote(ev.midi, durSec);
+          const fullNoteSec = ev.duration / beatsPerSec;
+          playBassNote(ev.midi, fullNoteSec);
           triggerDotMove(ev.stringIdx, ev.fret, ev.midi, ev.alts, false);
           updateCallout(ev, nextEv, true);
         }
@@ -1681,9 +1724,10 @@ staffCanvas.addEventListener('click', (e) => {
       updateBeatIndicator(ev.startBeat);
       state.lastTriggeredIndex = idx;
       if (!ev.isRest) {
-        playBassNote(ev.midi, 0.55);
+        playBassNote(ev.midi, ev.duration / (state.bpm / 60));
         triggerDotMove(ev.stringIdx, ev.fret, ev.midi, ev.alts, false);
       } else {
+        stopActiveBassVoice();
         triggerDotMove(0, 0, null, [], true);
       }
       updateCallout(ev, findNextNote(idx), true);
