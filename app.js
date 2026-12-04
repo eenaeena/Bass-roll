@@ -1086,16 +1086,16 @@ function renderFretboard(now) {
     fretCtx.stroke();
   }
 
-  // Prominent Nut bar between Open Strings (0F) and Fret 1
+  // Nut line between Open Strings (0F) and Fret 1 (~2x thicker than fret wire)
   {
     const nutX = fretXs[0];
-    const nutW = 8;
     fretCtx.save();
-    fretCtx.fillStyle = theme.isLight ? '#4b4237' : '#e7dcc6';
-    fretCtx.fillRect(nutX - nutW / 2, topPad - 2, nutW, neckH + 4);
-    fretCtx.strokeStyle = theme.isLight ? '#2c2620' : '#9c8e74';
-    fretCtx.lineWidth = 1.2;
-    fretCtx.strokeRect(nutX - nutW / 2, topPad - 2, nutW, neckH + 4);
+    fretCtx.strokeStyle = theme.isLight ? '#4b4237' : '#e7dcc6';
+    fretCtx.lineWidth = 3.2;
+    fretCtx.beginPath();
+    fretCtx.moveTo(nutX, topPad - 1);
+    fretCtx.lineTo(nutX, topPad + neckH + 1);
+    fretCtx.stroke();
     fretCtx.restore();
   }
 
