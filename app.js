@@ -530,12 +530,12 @@ function getStaffLayout(w, h) {
   const lineGap = 12.5;
   const topLineY = Math.round(h * 0.32);
   const bottomLineY = topLineY + lineGap * 4;
-  const firstBeatX = Math.max(122, Math.round(w * 0.125));
+  const firstBeatX = Math.max(134, Math.round(w * 0.135));
   const rightPad = 24;
   const gridW = Math.max(200, w - firstBeatX - rightPad);
   const beatPx = gridW / state.totalBeats;
-  // Standby playhead sits cleanly between time signature (~x=86) and first notehead/accidental
-  const standbyX = Math.round(86 + Math.max(10, (firstBeatX - 18 - 86)) * 0.45);
+  // Standby playhead sits cleanly in the open gap between 4/4 time signature (~x=82) and first notehead
+  const standbyX = Math.round((82 + (firstBeatX - 16)) * 0.5);
   const standbyBeat = -(firstBeatX - standbyX) / beatPx;
   return { lineGap, topLineY, bottomLineY, firstBeatX, gridW, beatPx, standbyX, standbyBeat };
 }
@@ -707,8 +707,8 @@ function renderStaff() {
     }
   }
 
-  drawBassClef(staffCtx, 26, layout, theme.fg);
-  drawTimeSignature(staffCtx, 78, layout, theme.fg);
+  drawBassClef(staffCtx, 24, layout, theme.fg);
+  drawTimeSignature(staffCtx, 74, layout, theme.fg);
 
   // Notes & Rests
   const activeIdx = findEventIndexAtBeat(state.currentBeat);
