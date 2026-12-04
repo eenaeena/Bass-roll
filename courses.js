@@ -330,8 +330,7 @@ window.BASS_COURSES = (function () {
     return events;
   }
 
-  // J.S. Bach — Cello Suite No.1 Prelude (BWV 1007), opening 12 bars in 8th notes (G Major)
-  // Sounding on 4-string bass (written Bass Clef G2..C4, playable cleanly in 0-5F!)
+  // J.S. Bach — Cello Suite No.1 Prelude (BWV 1007), iconic opening 8 bars verbatim (G Major, 0-5F)
   const BACH_PRELUDE_BARS = [
     [[31, 0.5], [38, 0.5], [47, 0.5], [45, 0.5], [47, 0.5], [38, 0.5], [47, 0.5], [38, 0.5]], // G
     [[31, 0.5], [38, 0.5], [47, 0.5], [45, 0.5], [47, 0.5], [38, 0.5], [47, 0.5], [38, 0.5]], // G
@@ -340,39 +339,61 @@ window.BASS_COURSES = (function () {
     [[31, 0.5], [42, 0.5], [48, 0.5], [47, 0.5], [48, 0.5], [42, 0.5], [48, 0.5], [42, 0.5]], // D7/G
     [[31, 0.5], [42, 0.5], [48, 0.5], [47, 0.5], [48, 0.5], [42, 0.5], [48, 0.5], [42, 0.5]], // D7/G
     [[31, 0.5], [43, 0.5], [47, 0.5], [45, 0.5], [47, 0.5], [43, 0.5], [47, 0.5], [43, 0.5]], // G
-    [[31, 0.5], [43, 0.5], [47, 0.5], [45, 0.5], [47, 0.5], [43, 0.5], [47, 0.5], [43, 0.5]], // G
-    [[31, 0.5], [40, 0.5], [47, 0.5], [45, 0.5], [47, 0.5], [43, 0.5], [42, 0.5], [43, 0.5]], // Em/G
-    [[40, 0.5], [43, 0.5], [42, 0.5], [43, 0.5], [35, 0.5], [38, 0.5], [37, 0.5], [35, 0.5]], // Em
-    [[37, 0.5], [43, 0.5], [45, 0.5], [43, 0.5], [45, 0.5], [43, 0.5], [45, 0.5], [43, 0.5]], // A7/C#
-    [[42, 0.5], [45, 0.5], [38, 0.5], [42, 0.5], [31, 2]],                                    // D -> G
+    [[31, 0.5], [43, 0.5], [47, 0.5], [45, 0.5], [47, 0.5], [43, 0.5], [47, 0.5], [42, 0.5]], // G -> lead back
   ];
-  const BACH_PRELUDE_CHORDS = ['G', 'G', 'C/G', 'C/G', 'D7/G', 'D7/G', 'G', 'G', 'Em/G', 'Em', 'A7/C♯', 'D → G'];
+  const BACH_PRELUDE_CHORDS = ['G', 'G', 'C/G', 'C/G', 'D7/G', 'D7/G', 'G', 'G'];
 
-  // J.S. Bach — Air on the G String (Orchestral Suite No.3 Bass Line, 8 bars in D Major)
+  // J.S. Bach — Air on the G String (Solo Melody Arrangement in G Major, 8 bars, 2F-9F)
   const BACH_AIR_BARS = [
-    [[38, 1], [50, 1], [37, 1], [49, 1]],
-    [[35, 1], [47, 1], [33, 1], [45, 1]],
-    [[31, 1], [43, 1], [32, 1], [44, 1]],
-    [[33, 1], [45, 1], [33, 1], [31, 1]],
-    [[30, 1], [42, 1], [35, 1], [33, 1]],
-    [[31, 1], [43, 1], [33, 1], [31, 1]],
-    [[30, 1], [31, 1], [33, 1], [33, 1]],
-    [[38, 2], [null, 2]],
+    [[47, 4]],                                                // B2 (long iconic singing opening note)
+    [[47, 1.5], [48, 0.5], [47, 1], [45, 1]],                 // B - C - B - A
+    [[52, 2], [49, 1], [45, 1]],                              // E3 - C#3 - A2 (iconic upward leap)
+    [[50, 1.5], [48, 0.5], [47, 1], [45, 1]],                 // D3 - C3 - B2 - A2
+    [[48, 2], [45, 1], [42, 1]],                              // C3 - A2 - F#2
+    [[47, 1.5], [45, 0.5], [43, 1], [42, 1]],                 // B2 - A2 - G2 - F#2
+    [[45, 1], [43, 0.5], [42, 0.5], [40, 1], [42, 1]],        // A2 - G2 - F#2 - E2 - F#2
+    [[43, 3], [null, 1]],                                     // G2 resolve
   ];
-  const BACH_AIR_CHORDS = ['D', 'Bm7', 'G → E7/G♯', 'A7', 'D/F♯', 'G', 'D/F♯ → A7', 'D'];
+  const BACH_AIR_CHORDS = ['G', 'Em → D', 'C → C♯dim', 'D7 → B7', 'Em → A7', 'D7', 'Am7 → D7', 'G'];
 
-  // Pachelbel — Canon Ground Bass in G Major (8 bars with gentle classical variation)
+  // Pachelbel — Canon Famous Melody Solo Arrangement in G Major (8 bars: theme + 8th variation)
   const CANON_BARS = [
-    [[43, 2], [38, 2]],
-    [[40, 2], [35, 2]],
-    [[36, 2], [31, 2]],
-    [[36, 2], [38, 2]],
-    [[43, 1], [42, 1], [38, 1], [40, 1]],
-    [[40, 1], [38, 1], [35, 1], [36, 1]],
-    [[36, 1], [35, 1], [31, 1], [33, 1]],
-    [[36, 1], [38, 1], [31, 2]],
+    [[47, 2], [45, 2]],                                       // B2 - A2
+    [[43, 2], [42, 2]],                                       // G2 - F#2
+    [[40, 2], [38, 2]],                                       // E2 - D2
+    [[40, 2], [42, 2]],                                       // E2 - F#2
+    [[43, 0.5], [47, 0.5], [50, 0.5], [48, 0.5], [47, 0.5], [43, 0.5], [47, 0.5], [45, 0.5]],
+    [[43, 0.5], [40, 0.5], [43, 0.5], [50, 0.5], [48, 0.5], [52, 0.5], [50, 0.5], [48, 0.5]],
+    [[47, 0.5], [43, 0.5], [45, 0.5], [47, 0.5], [48, 0.5], [47, 0.5], [45, 0.5], [43, 0.5]],
+    [[45, 0.5], [43, 0.5], [42, 0.5], [45, 0.5], [43, 2]],
   ];
   const CANON_CHORDS = ['G → D', 'Em → Bm', 'C → G', 'C → D', 'G → D', 'Em → Bm', 'C → G', 'C → D → G'];
+
+  // Beethoven — Ode to Joy (Symphony No.9 Complete 16-Bar Solo Melody in C Major, 0-3F!)
+  const ODE_TO_JOY_BARS = [
+    [[40, 1], [40, 1], [41, 1], [43, 1]],                     // E E F G
+    [[43, 1], [41, 1], [40, 1], [38, 1]],                     // G F E D
+    [[36, 1], [36, 1], [38, 1], [40, 1]],                     // C C D E
+    [[40, 1.5], [38, 0.5], [38, 2]],                          // E. D D-
+    [[40, 1], [40, 1], [41, 1], [43, 1]],                     // E E F G
+    [[43, 1], [41, 1], [40, 1], [38, 1]],                     // G F E D
+    [[36, 1], [36, 1], [38, 1], [40, 1]],                     // C C D E
+    [[38, 1.5], [36, 0.5], [36, 2]],                          // D. C C-
+    [[38, 1], [38, 1], [40, 1], [36, 1]],                     // D D E C
+    [[38, 1], [40, 0.5], [41, 0.5], [40, 1], [36, 1]],        // D E F E C
+    [[38, 1], [40, 0.5], [41, 0.5], [40, 1], [38, 1]],        // D E F E D
+    [[36, 1], [38, 1], [31, 2]],                              // C D G-
+    [[40, 1], [40, 1], [41, 1], [43, 1]],                     // E E F G
+    [[43, 1], [41, 1], [40, 1], [38, 1]],                     // G F E D
+    [[36, 1], [36, 1], [38, 1], [40, 1]],                     // C C D E
+    [[38, 1.5], [36, 0.5], [36, 2]],                          // D. C C-
+  ];
+  const ODE_TO_JOY_CHORDS = [
+    'C', 'G7', 'C', 'G7',
+    'C', 'G7', 'C → G7', 'C',
+    'G7 → C', 'G7 → C', 'G7', 'C → G7',
+    'C', 'G7', 'C → G7', 'C',
+  ];
 
   // Simandl-style Double Bass Method Etude #1: 1st Position C Major Scale & Thirds (8 bars)
   const SIMANDL_1_BARS = [
@@ -579,8 +600,8 @@ window.BASS_COURSES = (function () {
         {
           id: 'bach_prelude',
           kind: 'fixed',
-          label: 'バッハ：無伴奏チェロ組曲 第1番（12小節）',
-          desc: 'BWV 1007 プレリュード冒頭（パブリックドメイン・最適運指自動算出）',
+          label: 'バッハ：無伴奏チェロ組曲 第1番（8小節）',
+          desc: 'BWV 1007 プレリュード冒頭4小節原曲（4弦ベース 0〜5F ソロ）',
           fretRange: [0, 5],
           bars: BACH_PRELUDE_BARS,
           chords: BACH_PRELUDE_CHORDS,
@@ -588,25 +609,36 @@ window.BASS_COURSES = (function () {
           preferFlat: false,
         },
         {
-          id: 'bach_air',
+          id: 'pachelbel_canon',
           kind: 'fixed',
-          label: 'バッハ：G線上のアリア バス声部（8小節）',
-          desc: '管弦楽組曲第3番の有名なオクターブ下降ベースライン',
-          fretRange: [0, 7],
-          bars: BACH_AIR_BARS,
-          chords: BACH_AIR_CHORDS,
-          defaultBpm: 62,
+          label: 'パッヘルベル：カノン メロディーソロ（8小節）',
+          desc: '定番メロディー＆8分音符変奏を4弦ベースソロ用に編曲（Gメジャー）',
+          fretRange: [0, 9],
+          bars: CANON_BARS,
+          chords: CANON_CHORDS,
+          defaultBpm: 68,
           preferFlat: false,
         },
         {
-          id: 'pachelbel_canon',
+          id: 'bach_air',
           kind: 'fixed',
-          label: 'パッヘルベル：カノン バス進行（8小節）',
-          desc: '定番カノン進行を2分音符→4分音符の動きで弾く練習',
-          fretRange: [0, 5],
-          bars: CANON_BARS,
-          chords: CANON_CHORDS,
-          defaultBpm: 72,
+          label: 'バッハ：G線上のアリア メロディーソロ（8小節）',
+          desc: '誰もが知る美しい主旋律をベースソロ用に編曲（Gメジャー）',
+          fretRange: [2, 9],
+          bars: BACH_AIR_BARS,
+          chords: BACH_AIR_CHORDS,
+          defaultBpm: 58,
+          preferFlat: false,
+        },
+        {
+          id: 'ode_to_joy',
+          kind: 'fixed',
+          label: 'ベートーヴェン：歓喜の歌 ベースソロ（16小節）',
+          desc: '交響曲第9番の主旋律16小節完全版（Cメジャー・0〜3Fで弾ける！）',
+          fretRange: [0, 3],
+          bars: ODE_TO_JOY_BARS,
+          chords: ODE_TO_JOY_CHORDS,
+          defaultBpm: 92,
           preferFlat: false,
         },
       ],

@@ -860,6 +860,7 @@ function renderStaff() {
     // Notehead
     const isHollow = ev.duration >= 2;
     const isWhole = ev.duration >= 4;
+    const isDotted = ev.duration === 3 || ev.duration === 1.5 || ev.duration === 0.75;
     staffCtx.save();
     staffCtx.translate(x, y);
     staffCtx.rotate(isWhole ? 0 : -0.30);
@@ -886,6 +887,18 @@ function renderStaff() {
       }
     }
     staffCtx.restore();
+
+    // Augmentation dot (付点音符)
+    if (isDotted) {
+      const onLine = (ev.info.staffStep % 2 === 0);
+      const dotY = onLine ? y - 3.2 : y;
+      staffCtx.save();
+      staffCtx.fillStyle = noteColor;
+      staffCtx.beginPath();
+      staffCtx.arc(x + 11.2, dotY, 2.2, 0, Math.PI * 2);
+      staffCtx.fill();
+      staffCtx.restore();
+    }
 
     // Stem & 8th-note beaming
     const stemDown = ev.info.staffStep >= 4;
@@ -1502,11 +1515,28 @@ function startPlayback() {
     state.inStandby = false;
     state.currentBeat = sb;
     state.playOffsetBeats = sb;
+    state.lastTriggeredIndex = -1;
+    state.lastClickBeat = -1;
   } else {
     state.playOffsetBeats = state.currentBeat >= state.totalBeats - 0.05 ? 0 : state.currentBeat;
+    // Avoid awkward mid-note re-trigger when resuming from an in-place pause
+    const curIdx = findEventIndexAtBeat(state.playOffsetBeats);
+    if (curIdx !== -1 && (state.playOffsetBeats - state.events[curIdx].startBeat) > 0.06) {
+      state.lastTriggeredIndex = curIdx;
+    } else {
+      state.lastTriggeredIndex = -1;
+    }
+    state.lastClickBeat = (state.playOffsetBeats - Math.floor(state.playOffsetBeats)) > 0.06
+      ? Math.floor(state.playOffsetBeats)
+      : -1;
   }
-  state.lastTriggeredIndex = -1;
-  state.lastClickBeat = -1;
+  updatePlayButton();
+}
+
+function pausePlayback() {
+  state.isPlaying = false;
+  state.playOffsetBeats = state.currentBeat;
+  stopActiveBassVoice();
   updatePlayButton();
 }
 
@@ -1527,7 +1557,7 @@ function rewindToStart() {
 }
 
 function togglePlayback() {
-  if (state.isPlaying) stopPlayback();
+  if (state.isPlaying) pausePlayback();
   else startPlayback();
 }
 
@@ -1562,8 +1592,8 @@ function jumpToMeasure(m) {
 
 function updatePlayButton() {
   const btn = document.getElementById('btnPlay');
-  document.getElementById('playIcon').textContent = state.isPlaying ? '■' : '▶';
-  document.getElementById('playLabel').textContent = state.isPlaying ? '停止' : '再生';
+  document.getElementById('playIcon').textContent = state.isPlaying ? '⏸' : '▶';
+  document.getElementById('playLabel').textContent = state.isPlaying ? '一時停止' : '再生';
   btn.setAttribute('aria-pressed', String(state.isPlaying));
 }
 
