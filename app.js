@@ -207,6 +207,7 @@ const state = {
   totalBeats: 16,
 
   isPlaying: false,
+  inStandby: true,
   playStartAudioTime: 0,
   playOffsetBeats: 0,
   currentBeat: 0,
@@ -240,8 +241,10 @@ function getCurrentPreset() {
 }
 
 function resetToStart() {
-  state.currentBeat = 0;
-  state.playOffsetBeats = 0;
+  state.inStandby = true;
+  const sb = getCurrentStandbyBeat();
+  state.currentBeat = sb;
+  state.playOffsetBeats = sb;
   state.lastTriggeredIndex = -1;
   state.lastClickBeat = -1;
   state.trailBlobs = [];
@@ -527,11 +530,20 @@ function getStaffLayout(w, h) {
   const lineGap = 12.5;
   const topLineY = Math.round(h * 0.32);
   const bottomLineY = topLineY + lineGap * 4;
-  const firstBeatX = Math.max(102, Math.round(w * 0.11));
+  const firstBeatX = Math.max(122, Math.round(w * 0.125));
   const rightPad = 24;
   const gridW = Math.max(200, w - firstBeatX - rightPad);
   const beatPx = gridW / state.totalBeats;
-  return { lineGap, topLineY, bottomLineY, firstBeatX, gridW, beatPx };
+  // Standby playhead sits cleanly between time signature (~x=86) and first notehead/accidental
+  const standbyX = Math.round(86 + Math.max(10, (firstBeatX - 18 - 86)) * 0.45);
+  const standbyBeat = -(firstBeatX - standbyX) / beatPx;
+  return { lineGap, topLineY, bottomLineY, firstBeatX, gridW, beatPx, standbyX, standbyBeat };
+}
+
+function getCurrentStandbyBeat() {
+  const rect = staffCanvas.getBoundingClientRect();
+  const layout = getStaffLayout(rect.width || 800, rect.height || 152);
+  return layout.standbyBeat;
 }
 
 function stepToY(step, layout) {
@@ -873,7 +885,7 @@ function renderStaff() {
 
   if (!state.isPlaying && state.previewNote) {
     const py = stepToY(state.previewNote.info.staffStep, layout);
-    const px = firstBeatX - 24;
+    const px = firstBeatX - 14;
     const pcol = STRINGS[state.previewNote.stringIdx].color;
     staffCtx.save();
     staffCtx.beginPath();
@@ -884,7 +896,9 @@ function renderStaff() {
   }
 
   // DTM Vertical Playhead
-  const playX = firstBeatX + (state.currentBeat / state.totalBeats) * gridW;
+  const playX = (!state.isPlaying && state.inStandby)
+    ? layout.standbyX
+    : firstBeatX + (state.currentBeat / state.totalBeats) * gridW;
   staffCtx.save();
   const grad = staffCtx.createLinearGradient(playX - 18, 0, playX + 6, 0);
   grad.addColorStop(0, 'rgba(239,68,68,0)');
@@ -1318,7 +1332,14 @@ function startPlayback() {
   state.isPlaying = true;
   state.previewNote = null;
   state.playStartAudioTime = ctx.currentTime;
-  state.playOffsetBeats = state.currentBeat >= state.totalBeats - 0.05 ? 0 : state.currentBeat;
+  if (state.inStandby) {
+    const sb = getCurrentStandbyBeat();
+    state.inStandby = false;
+    state.currentBeat = sb;
+    state.playOffsetBeats = sb;
+  } else {
+    state.playOffsetBeats = state.currentBeat >= state.totalBeats - 0.05 ? 0 : state.currentBeat;
+  }
   state.lastTriggeredIndex = -1;
   state.lastClickBeat = -1;
   updatePlayButton();
@@ -1415,7 +1436,7 @@ function tick(now) {
       updateBeatIndicator(beat);
 
       const intBeat = Math.floor(beat);
-      if (intBeat !== state.lastClickBeat && intBeat < state.totalBeats) {
+      if (intBeat >= 0 && intBeat !== state.lastClickBeat && intBeat < state.totalBeats) {
         state.lastClickBeat = intBeat;
         playClick(intBeat % 4 === 0);
       }
@@ -1526,6 +1547,7 @@ staffCanvas.addEventListener('click', (e) => {
   const idx = findEventIndexAtBeat(targetBeat);
   if (idx !== -1) {
     const ev = state.events[idx];
+    state.inStandby = false;
     state.currentBeat = ev.startBeat;
     state.playOffsetBeats = ev.startBeat;
     if (state.isPlaying && audioCtx) {
