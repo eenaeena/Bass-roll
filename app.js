@@ -198,6 +198,8 @@ const state = {
   bpm: 76,
   loop: true,
   metronome: true,
+  showLookahead: true,
+  showAllNotes: true,
   showTrail: true,
   showGhost: true,
   showStringColor: true,
@@ -530,14 +532,57 @@ function getStaffLayout(w, h) {
   const lineGap = 12.5;
   const topLineY = Math.round(h * 0.32);
   const bottomLineY = topLineY + lineGap * 4;
-  const firstBeatX = Math.max(134, Math.round(w * 0.135));
+  const musicStartX = Math.max(106, Math.round(w * 0.105));
   const rightPad = 24;
-  const gridW = Math.max(200, w - firstBeatX - rightPad);
-  const beatPx = gridW / state.totalBeats;
+  const gridW = Math.max(220, w - musicStartX - rightPad);
+  const measureW = gridW / state.numMeasures;
+  // Generous leading padding after every barline so first notes/rests/accidentals never crowd barlines
+  const measurePadL = Math.min(34, Math.max(24, Math.round(measureW * 0.14)));
+  const measurePadR = 10;
+  const innerW = Math.max(40, measureW - measurePadL - measurePadR);
+  const innerBeatPx = innerW / 4;
+  const firstBeatX = musicStartX + measurePadL;
   // Standby playhead sits cleanly in the open gap between 4/4 time signature (~x=82) and first notehead
   const standbyX = Math.round((82 + (firstBeatX - 16)) * 0.5);
-  const standbyBeat = -(firstBeatX - standbyX) / beatPx;
-  return { lineGap, topLineY, bottomLineY, firstBeatX, gridW, beatPx, standbyX, standbyBeat };
+  const standbyBeat = -(firstBeatX - standbyX) / innerBeatPx;
+  return {
+    lineGap, topLineY, bottomLineY,
+    musicStartX, firstBeatX, gridW, measureW,
+    measurePadL, measurePadR, innerW, innerBeatPx,
+    standbyX, standbyBeat,
+  };
+}
+
+function beatToX(globalBeat, layout) {
+  const { musicStartX, firstBeatX, measureW, measurePadL, innerW, innerBeatPx } = layout;
+  if (globalBeat < 0) {
+    return firstBeatX + globalBeat * innerBeatPx;
+  }
+  if (globalBeat >= state.totalBeats) {
+    return musicStartX + state.numMeasures * measureW;
+  }
+  const m = Math.floor(globalBeat / 4);
+  const b = globalBeat - m * 4;
+  const barLeft = musicStartX + m * measureW;
+  if (b <= 3.5) {
+    return barLeft + measurePadL + (b / 4) * innerW;
+  }
+  const x35 = barLeft + measurePadL + (3.5 / 4) * innerW;
+  const xEnd = (m < state.numMeasures - 1)
+    ? (musicStartX + (m + 1) * measureW + measurePadL)
+    : (musicStartX + state.numMeasures * measureW);
+  const t = (b - 3.5) / 0.5;
+  return x35 + (xEnd - x35) * t;
+}
+
+function xToBeat(x, layout) {
+  const { musicStartX, measureW, measurePadL, innerW } = layout;
+  const maxX = musicStartX + state.numMeasures * measureW - 0.1;
+  const clampedX = Math.max(musicStartX, Math.min(maxX, x));
+  const m = Math.min(state.numMeasures - 1, Math.floor((clampedX - musicStartX) / measureW));
+  const localX = clampedX - (musicStartX + m * measureW) - measurePadL;
+  const b = Math.max(0, Math.min(3.99, (localX / innerW) * 4));
+  return m * 4 + b;
 }
 
 function getCurrentStandbyBeat() {
@@ -647,22 +692,24 @@ function renderStaff() {
 
   const theme = getThemeColors();
   const layout = getStaffLayout(w, h);
-  const { lineGap, topLineY, bottomLineY, firstBeatX, gridW, beatPx } = layout;
-  const barOffset = Math.min(13, beatPx * 0.24);
+  const { lineGap, topLineY, bottomLineY, musicStartX, firstBeatX, measureW } = layout;
 
-  // Beat grid
-  for (let b = 0; b < state.totalBeats; b++) {
-    const bx = firstBeatX + b * beatPx;
-    if (b % 4 === 0 && Math.floor(b / 4) % 2 === 1) {
+  // Measure alternating shading & subtle beat grid
+  for (let m = 0; m < state.numMeasures; m++) {
+    const mLeft = musicStartX + m * measureW;
+    if (m % 2 === 1) {
       staffCtx.fillStyle = theme.beatGrid;
-      staffCtx.fillRect(bx - barOffset, topLineY - 18, beatPx * 4, lineGap * 4 + 36);
+      staffCtx.fillRect(mLeft, topLineY - 18, measureW, lineGap * 4 + 36);
     }
-    staffCtx.strokeStyle = theme.beatGrid;
-    staffCtx.lineWidth = 1;
-    staffCtx.beginPath();
-    staffCtx.moveTo(bx, topLineY - 14);
-    staffCtx.lineTo(bx, bottomLineY + 18);
-    staffCtx.stroke();
+    for (let b = 0; b < 4; b++) {
+      const bx = beatToX(m * 4 + b, layout);
+      staffCtx.strokeStyle = theme.beatGrid;
+      staffCtx.lineWidth = 1;
+      staffCtx.beginPath();
+      staffCtx.moveTo(bx, topLineY - 14);
+      staffCtx.lineTo(bx, bottomLineY + 18);
+      staffCtx.stroke();
+    }
   }
 
   // 5 Staff Lines
@@ -686,9 +733,7 @@ function renderStaff() {
       staffCtx.fillText('1', firstBeatX - 4, 15);
       continue;
     }
-    const x = m === state.numMeasures
-      ? firstBeatX + gridW + 4
-      : firstBeatX + m * 4 * beatPx - barOffset;
+    const x = musicStartX + m * measureW;
 
     staffCtx.lineWidth = m === state.numMeasures ? 1.5 : 1.4;
     staffCtx.beginPath();
@@ -703,7 +748,7 @@ function renderStaff() {
       staffCtx.lineTo(x + 6, bottomLineY);
       staffCtx.stroke();
     } else {
-      staffCtx.fillText(String(m + 1), x + 5, 15);
+      staffCtx.fillText(String(m + 1), x + 6, 15);
     }
   }
 
@@ -717,7 +762,7 @@ function renderStaff() {
 
   for (let i = 0; i < state.events.length; i++) {
     const ev = state.events[i];
-    const x = firstBeatX + ev.startBeat * beatPx;
+    const x = beatToX(ev.startBeat, layout);
     const isCurrent = (i === activeIdx) && (state.isPlaying || state.lastTriggeredIndex === i);
     const isPast = state.isPlaying && (ev.startBeat + ev.duration <= state.currentBeat);
 
@@ -898,7 +943,7 @@ function renderStaff() {
   // DTM Vertical Playhead
   const playX = (!state.isPlaying && state.inStandby)
     ? layout.standbyX
-    : firstBeatX + (state.currentBeat / state.totalBeats) * gridW;
+    : beatToX(state.currentBeat, layout);
   staffCtx.save();
   const grad = staffCtx.createLinearGradient(playX - 18, 0, playX + 6, 0);
   grad.addColorStop(0, 'rgba(239,68,68,0)');
@@ -1169,6 +1214,33 @@ function renderFretboard(now) {
     fretCtx.restore();
   }
 
+  // 0) All Notes in Current Score (超初心者向け・全音薄表示)
+  if (state.showAllNotes && state.events.length > 0) {
+    const seen = new Set();
+    for (const ev of state.events) {
+      if (ev.isRest) continue;
+      const key = `${ev.stringIdx}:${ev.fret}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const pt = getFretXY(ev.stringIdx, ev.fret);
+      const col = state.showStringColor ? STRINGS[ev.stringIdx].color : theme.muted;
+      fretCtx.save();
+      fretCtx.beginPath();
+      fretCtx.arc(pt.x, pt.y, 12.5, 0, Math.PI * 2);
+      fretCtx.fillStyle = hexAlpha(col, theme.isLight ? 0.22 : 0.18);
+      fretCtx.fill();
+      fretCtx.strokeStyle = hexAlpha(col, theme.isLight ? 0.55 : 0.45);
+      fretCtx.lineWidth = 1.4;
+      fretCtx.stroke();
+      fretCtx.fillStyle = hexAlpha(theme.fg, 0.65);
+      fretCtx.font = '600 12px system-ui, sans-serif';
+      fretCtx.textAlign = 'center';
+      fretCtx.textBaseline = 'middle';
+      fretCtx.fillText(String(ev.fret), pt.x, pt.y + 0.5);
+      fretCtx.restore();
+    }
+  }
+
   // Dot glide & trail emission
   if (state.dot.visible && !state.dot.isRest) {
     const elapsed = now - state.dot.animStart;
@@ -1256,6 +1328,58 @@ function renderFretboard(now) {
       fretCtx.textAlign = 'center';
       fretCtx.textBaseline = 'middle';
       fretCtx.fillText(String(alt.fret), pt.x, pt.y + 0.5);
+      fretCtx.restore();
+    }
+  }
+
+  // 3.5) Lookahead Next-Note Cue (初心者向け・ちょい前先読み)
+  if (state.showLookahead && state.isPlaying && state.events.length > 0) {
+    const lookaheadBeats = 0.85;
+    let upcoming = null;
+    let beatsUntil = Infinity;
+    for (const ev of state.events) {
+      if (ev.isRest) continue;
+      const diff = ev.startBeat - state.currentBeat;
+      if (diff > 0.02 && diff < beatsUntil) {
+        beatsUntil = diff;
+        upcoming = ev;
+      }
+    }
+    if ((!upcoming || beatsUntil > lookaheadBeats) && state.loop) {
+      const firstNote = state.events.find(e => !e.isRest);
+      if (firstNote) {
+        const wrapDiff = (state.totalBeats - state.currentBeat) + firstNote.startBeat;
+        if (wrapDiff > 0.02 && wrapDiff < beatsUntil) {
+          beatsUntil = wrapDiff;
+          upcoming = firstNote;
+        }
+      }
+    }
+
+    if (upcoming && beatsUntil <= lookaheadBeats) {
+      const closeness = 1 - (beatsUntil / lookaheadBeats);
+      const pt = getFretXY(upcoming.stringIdx, upcoming.fret);
+      const col = state.showStringColor ? STRINGS[upcoming.stringIdx].color : theme.primary;
+      const ringR = 25 - closeness * 10;
+
+      fretCtx.save();
+      fretCtx.beginPath();
+      fretCtx.arc(pt.x, pt.y, 13.5, 0, Math.PI * 2);
+      fretCtx.fillStyle = hexAlpha(col, 0.16 + closeness * 0.28);
+      fretCtx.fill();
+
+      fretCtx.beginPath();
+      fretCtx.arc(pt.x, pt.y, ringR, 0, Math.PI * 2);
+      fretCtx.strokeStyle = hexAlpha(col, 0.45 + closeness * 0.5);
+      fretCtx.lineWidth = 2.2;
+      fretCtx.stroke();
+
+      const tagY = Math.max(topPad + 9, pt.y - 19);
+      fretCtx.fillStyle = theme.isLight ? '#111827' : '#f9fafb';
+      fretCtx.font = '700 12px system-ui, sans-serif';
+      fretCtx.textAlign = 'center';
+      fretCtx.textBaseline = 'middle';
+      fretCtx.fillText('次', pt.x, tagY);
       fretCtx.restore();
     }
   }
@@ -1542,8 +1666,7 @@ staffCanvas.addEventListener('click', (e) => {
   const rect = staffCanvas.getBoundingClientRect();
   const x = e.clientX - rect.left;
   const layout = getStaffLayout(rect.width, rect.height);
-  const ratio = Math.max(0, Math.min(0.999, (x - layout.firstBeatX) / layout.gridW));
-  const targetBeat = ratio * state.totalBeats;
+  const targetBeat = xToBeat(x, layout);
   const idx = findEventIndexAtBeat(targetBeat);
   if (idx !== -1) {
     const ev = state.events[idx];
@@ -1654,6 +1777,8 @@ document.getElementById('bpmSlider').addEventListener('input', (e) => {
 
 document.getElementById('chkLoop').addEventListener('change', e => state.loop = e.target.checked);
 document.getElementById('chkMetro').addEventListener('change', e => state.metronome = e.target.checked);
+document.getElementById('chkLookahead').addEventListener('change', e => state.showLookahead = e.target.checked);
+document.getElementById('chkAllNotes').addEventListener('change', e => state.showAllNotes = e.target.checked);
 document.getElementById('chkTrail').addEventListener('change', e => {
   state.showTrail = e.target.checked;
   if (!state.showTrail) { state.trailBlobs = []; state.visitedHistory = []; }

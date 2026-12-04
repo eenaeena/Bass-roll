@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Bass-roll — 4弦ベース 楽譜×指板 動的ビジュアライザー</title>
-  <link rel="stylesheet" href="style.css?v=5" />
+  <link rel="stylesheet" href="style.css?v=6" />
 </head>
 <body>
   <div class="container">
@@ -77,6 +77,14 @@
       <div class="card-header">
         <span class="section-label">4弦ベース指板（● リアルタイム移動＋残像）</span>
         <div class="visual-toggles">
+          <label class="checkbox-label" title="次の音を発音の少し前に指板上で予告表示します">
+            <input id="chkLookahead" type="checkbox" checked />
+            <span>先読み</span>
+          </label>
+          <label class="checkbox-label" title="この譜面に出てくる音をすべて薄く表示します（超初心者向け）">
+            <input id="chkAllNotes" type="checkbox" checked />
+            <span>全音薄表示</span>
+          </label>
           <label class="checkbox-label">
             <input id="chkTrail" type="checkbox" checked />
             <span>残像</span>
@@ -165,7 +173,7 @@
         <li><strong>⏮ 戻る</strong>：いつでも1小節目の先頭へ戻ります。</li>
         <li><strong>譜面・指板をクリック</strong>：任意の位置から確認・指板の直接試奏ができます。</li>
         <li><strong>↻ 新譜 / 休符ミックス</strong>：選んだ段階・リズムで新しい問題（適度に休符入り）を生成します。</li>
-        <li><strong>表示オプション</strong>：「残像」「同音 (○)」「弦カラー」「現在地表示」を個別にON/OFFできます。</li>
+        <li><strong>初心者ガイド</strong>：「先読み」で次の音を直前に予告、「全音薄表示」で譜面中の全ポジションを薄く表示できます。</li>
       </ul>
       <div class="modal-footer">
         <span class="modal-tip">※ 0〜4F（または任意の5フレット枠）は同音重複ゼロで1対1対応します</span>
@@ -174,6 +182,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=5"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>
