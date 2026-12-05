@@ -377,27 +377,19 @@ window.BASS_COURSES = (function () {
     'Em', 'A7', 'G → E7', 'Am → D7', 'D7', 'D',
   ];
 
-  // Johann Pachelbel — Canon in D (Verbatim Violin I Solo Melody: Half Theme -> Quarter Theme -> 8th Variation)
-  // Original Key: D Major (A1=33 .. D3=50 -> 0F-7F)
+  // Johann Pachelbel — Canon in D (The Iconic Cascading 16th-Note Violin I Melody!)
+  // Written as super-readable 8th notes (1 chord per bar, 8 bars total, D Major, F#1=30 .. G3=55)
   const CANON_BARS = [
-    [[42, 2], [40, 2]],                                                                       // Bar 1: F#2 - E2
-    [[38, 2], [37, 2]],                                                                       // Bar 2: D2 - C#2
-    [[35, 2], [33, 2]],                                                                       // Bar 3: B1 - A1
-    [[35, 2], [37, 2]],                                                                       // Bar 4: B1 - C#2
-    [[38, 1], [42, 1], [45, 1], [43, 1]],                                                     // Bar 5: D2 F#2 A2 G2
-    [[42, 1], [38, 1], [42, 1], [40, 1]],                                                     // Bar 6: F#2 D2 F#2 E2
-    [[38, 1], [35, 1], [38, 1], [45, 1]],                                                     // Bar 7: D2 B1 D2 A2
-    [[43, 1], [47, 1], [45, 1], [43, 1]],                                                     // Bar 8: G2 B2 A2 G2
-    [[50, 0.5], [49, 0.5], [50, 0.5], [38, 0.5], [37, 0.5], [45, 0.5], [40, 0.5], [42, 0.5]], // Bar 9: D3 C#3 D3 D2 C#2 A2 E2 F#2
-    [[38, 0.5], [50, 0.5], [49, 0.5], [47, 0.5], [49, 0.5], [42, 0.5], [45, 0.5], [47, 0.5]], // Bar 10: D2 D3 C#3 B2 C#3 F#2 A2 B2
-    [[43, 0.5], [42, 0.5], [40, 0.5], [43, 0.5], [42, 0.5], [40, 0.5], [38, 0.5], [49, 0.5]], // Bar 11: G2 F#2 E2 G2 F#2 E2 D2 C#3
-    [[47, 0.5], [45, 0.5], [43, 0.5], [42, 0.5], [40, 0.5], [43, 0.5], [42, 0.5], [40, 0.5]], // Bar 12: B2 A2 G2 F#2 E2 G2 F#2 E2
+    [[38, 1], [42, 0.5], [43, 0.5], [45, 1], [42, 0.5], [43, 0.5]],                           // Bar 1 (D):  D2 - F#2 G2 - A2 - F#2 G2
+    [[45, 0.5], [33, 0.5], [35, 0.5], [37, 0.5], [38, 0.5], [40, 0.5], [42, 0.5], [43, 0.5]], // Bar 2 (A):  A2 A1 B1 C#2 D2 E2 F#2 G2
+    [[42, 1], [38, 0.5], [40, 0.5], [42, 1], [30, 0.5], [31, 0.5]],                           // Bar 3 (Bm): F#2 - D2 E2 - F#2 - F#1 G1
+    [[33, 0.5], [35, 0.5], [33, 0.5], [31, 0.5], [33, 0.5], [30, 0.5], [31, 0.5], [33, 0.5]], // Bar 4 (F#m): A1 B1 A1 G1 A1 F#1 G1 A1
+    [[50, 1], [47, 0.5], [45, 0.5], [43, 1], [42, 0.5], [40, 0.5]],                           // Bar 5 (G):  D3 - B2 A2 - G2 - F#2 E2
+    [[42, 0.5], [40, 0.5], [38, 0.5], [40, 0.5], [42, 0.5], [43, 0.5], [45, 0.5], [47, 0.5]], // Bar 6 (D):  F#2 E2 D2 E2 F#2 G2 A2 B2
+    [[50, 1], [47, 0.5], [45, 0.5], [47, 1], [52, 0.5], [50, 0.5]],                           // Bar 7 (G):  D3 - B2 A2 - B2 - E3 D3
+    [[49, 0.5], [47, 0.5], [49, 0.5], [50, 0.5], [52, 0.5], [54, 0.5], [55, 0.5], [52, 0.5]], // Bar 8 (A):  C#3 B2 C#3 D3 E3 F#3 G3 E3
   ];
-  const CANON_CHORDS = [
-    'D → A', 'Bm → F♯m', 'G → D', 'G → A',
-    'D → A', 'Bm → F♯m', 'G → D', 'G → A',
-    'D → A', 'Bm → F♯m', 'G → D', 'G → A',
-  ];
+  const CANON_CHORDS = ['D', 'A', 'Bm', 'F♯m', 'G', 'D', 'G', 'A'];
 
   // Beethoven — Ode to Joy (Symphony No.9 Complete 16-Bar Solo Melody in C Major, 0-3F!)
   const ODE_TO_JOY_BARS = [
@@ -569,77 +561,115 @@ window.BASS_COURSES = (function () {
   }
 
   // =========================================================================
-  // Musical Drill Generator for 0-3F & 0-4F (Chord Progression × Rhythm Form)
+  // 12-Key Musical Drill Generator (Harmony × Rhythm × Motif Balance Engine)
   // =========================================================================
-  const DRILL_PROGRESSIONS = {
-    c_nat: {
+  const SHARP_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+  const FLAT_NAMES  = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B'];
+
+  const ALL_12_KEYS = [
+    { pc: 0,  majorFlat: false, minorFlat: true  },
+    { pc: 1,  majorFlat: true,  minorFlat: false },
+    { pc: 2,  majorFlat: false, minorFlat: true  },
+    { pc: 3,  majorFlat: true,  minorFlat: true  },
+    { pc: 4,  majorFlat: false, minorFlat: false },
+    { pc: 5,  majorFlat: true,  minorFlat: true  },
+    { pc: 6,  majorFlat: false, minorFlat: false },
+    { pc: 7,  majorFlat: false, minorFlat: true  },
+    { pc: 8,  majorFlat: true,  minorFlat: false },
+    { pc: 9,  majorFlat: false, minorFlat: false },
+    { pc: 10, majorFlat: true,  minorFlat: true  },
+    { pc: 11, majorFlat: false, minorFlat: false },
+  ];
+
+  const ROMAN_MAP = {
+    'I':    { offset: 0,  qual: '' },
+    'IIm':  { offset: 2,  qual: 'm' },
+    'IIIm': { offset: 4,  qual: 'm' },
+    'IV':   { offset: 5,  qual: '' },
+    'V':    { offset: 7,  qual: '' },
+    'V7':   { offset: 7,  qual: '7' },
+    'VIm':  { offset: 9,  qual: 'm' },
+    'Im':   { offset: 0,  qual: 'm' },
+    'IVm':  { offset: 5,  qual: 'm' },
+    '♭III': { offset: 3,  qual: '' },
+    '♭VI':  { offset: 8,  qual: '' },
+    '♭VII': { offset: 10, qual: '' },
+  };
+
+  const ROMAN_TEMPLATES = {
+    major: {
       bar4: [
-        { chords: ['C', 'G', 'Am', 'F'], flat: false },
-        { chords: ['C', 'Am', 'F', 'G'], flat: false },
-        { chords: ['C', 'F', 'G', 'C'], flat: false },
-        { chords: ['Dm', 'G', 'C', 'Am'], flat: false },
-        { chords: ['Am', 'F', 'C', 'G'], flat: false },
-        { chords: ['F', 'G', 'Em', 'Am'], flat: false },
+        ['I', 'V', 'VIm', 'IV'],
+        ['I', 'VIm', 'IV', 'V'],
+        ['IIm', 'V', 'I', 'VIm'],
+        ['I', 'IV', 'V', 'I'],
+        ['IV', 'V', 'IIIm', 'VIm'],
       ],
       bar2: [
-        { chords: ['C', 'C', 'G', 'G'], flat: false },
-        { chords: ['C', 'C', 'F', 'F'], flat: false },
-        { chords: ['Am', 'Am', 'G', 'G'], flat: false },
-        { chords: ['Dm', 'Dm', 'G', 'G'], flat: false },
-        { chords: ['F', 'F', 'C', 'C'], flat: false },
+        ['I', 'I', 'V', 'V'],
+        ['I', 'I', 'IV', 'IV'],
+        ['IIm', 'IIm', 'V', 'V'],
+        ['I', 'I', 'VIm', 'VIm'],
       ],
       one: [
-        { chords: ['C', 'C', 'C', 'C'], flat: false },
-        { chords: ['Am', 'Am', 'Am', 'Am'], flat: false },
-        { chords: ['G', 'G', 'G', 'G'], flat: false },
-        { chords: ['Dm', 'Dm', 'Dm', 'Dm'], flat: false },
+        ['I', 'I', 'I', 'I'],
+        ['VIm', 'VIm', 'VIm', 'VIm'],
       ],
     },
-    all_0_4: {
+    minor: {
       bar4: [
-        { chords: ['A', 'D', 'E', 'A'], flat: false },
-        { chords: ['E', 'A', 'B7', 'E'], flat: false },
-        { chords: ['G', 'Em', 'C', 'D'], flat: false },
-        { chords: ['Dm', 'G7', 'C', 'A7'], flat: false },
-        { chords: ['F', 'Dm', 'B♭', 'C'], flat: true },
-        { chords: ['Cm', 'A♭', 'B♭', 'G7'], flat: true },
+        ['Im', '♭VI', '♭III', '♭VII'],
+        ['Im', 'IVm', '♭VII', '♭III'],
+        ['Im', '♭VII', '♭VI', 'V7'],
+        ['Im', 'IVm', 'V7', 'Im'],
       ],
       bar2: [
-        { chords: ['A', 'A', 'D', 'D'], flat: false },
-        { chords: ['E', 'E', 'A', 'A'], flat: false },
-        { chords: ['G', 'G', 'D', 'D'], flat: false },
-        { chords: ['F', 'F', 'B♭', 'B♭'], flat: true },
-        { chords: ['Cm', 'Cm', 'F', 'F'], flat: true },
+        ['Im', 'Im', 'IVm', 'IVm'],
+        ['Im', 'Im', '♭VII', '♭VII'],
+        ['Im', 'Im', '♭VI', '♭VI'],
       ],
       one: [
-        { chords: ['A', 'A', 'A', 'A'], flat: false },
-        { chords: ['E', 'E', 'E', 'E'], flat: false },
-        { chords: ['G', 'G', 'G', 'G'], flat: false },
-        { chords: ['F', 'F', 'F', 'F'], flat: true },
-        { chords: ['B♭', 'B♭', 'B♭', 'B♭'], flat: true },
+        ['Im', 'Im', 'Im', 'Im'],
       ],
     },
   };
 
-  const DRILL_RHYTHMS = {
-    whole_half: [[4], [2, 2], [3, 1], [1, 3]],
-    quarter: [[2, 2], [1, 1, 1, 1], [2, 1, 1], [1, 1, 2], [1, 2, 1], [1.5, 0.5, 2]],
-    with_rests: [
-      [1, 1, -1, 1],
-      [2, -1, 1],
-      [1, -1, 1, 1],
-      [1, 1, 1, -1],
-      [2, 1, -1],
-      [-1, 1, 2],
-    ],
-    eighth: [
-      [1, 0.5, 0.5, 1, 1],
-      [0.5, 0.5, 1, 0.5, 0.5, 1],
-      [1, 1, 0.5, 0.5, 1],
-      [1.5, 0.5, 1, 1],
-      [2, 0.5, 0.5, 1],
-    ],
+  // Mostly whole..quarter notes, with occasional tasteful 8th-note patterns when rhythm moves
+  const DRILL_RHYTHMS_CORE = {
+    whole_half: [[4], [2, 2], [3, 1], [2, 1, 1]],
+    quarter:    [[1, 1, 1, 1], [2, 2], [2, 1, 1], [1, 1, 2], [1, 2, 1], [3, 1]],
+    with_rests: [[1, 1, -1, 1], [2, -1, 1], [1, -1, 1, 1], [1, 1, 1, -1], [2, 1, -1]],
+    eighth:     [[1, 1, 1, 1], [1, 0.5, 0.5, 1, 1], [1, 1, 0.5, 0.5, 1], [2, 0.5, 0.5, 1], [1.5, 0.5, 1, 1]],
   };
+
+  const LIGHT_EIGHTH_ACCENTS = [
+    [1, 0.5, 0.5, 1, 1],
+    [1, 1, 0.5, 0.5, 1],
+    [2, 0.5, 0.5, 1],
+  ];
+
+  const VOCABULARIES = [
+    {
+      id: 'triad',
+      label: 'トライアド',
+      motifs: [[0, 1, 2, 1], [0, 2, 1, 2], [0, 1, 2, 0], [0, 2, 0, 1]],
+    },
+    {
+      id: 'seventh',
+      label: '7th',
+      motifs: [[0, 1, 2, 3], [0, 2, 1, 3], [0, 3, 2, 1], [0, 1, 3, 2]],
+    },
+    {
+      id: 'penta',
+      label: 'ペンタ',
+      motifs: [[0, 1, 2, 3], [0, 2, 3, 2], [0, 1, 3, 4], [0, 3, 2, 1]],
+    },
+    {
+      id: 'scale',
+      label: 'スケール',
+      motifs: [[0, 1, 2, 3], [0, 2, 1, 3], [0, 1, 2, 4], [0, 4, 3, 2]],
+    },
+  ];
 
   function pickOne(arr) {
     return arr[Math.floor(Math.random() * arr.length)];
@@ -654,11 +684,52 @@ window.BASS_COURSES = (function () {
     return out;
   }
 
-  function generateMusicalDrill(item, numMeasures, rhythmMode, mixRests) {
-    const progSet = DRILL_PROGRESSIONS[item.musicalDrill] || DRILL_PROGRESSIONS.c_nat;
-    const pool = item.allowedMidis;
+  function romanToChordSymbol(roman, keyPc, preferFlat) {
+    const def = ROMAN_MAP[roman] || { offset: 0, qual: '' };
+    const rootPc = (keyPc + def.offset) % 12;
+    const rootName = (preferFlat ? FLAT_NAMES : SHARP_NAMES)[rootPc];
+    return rootName + def.qual;
+  }
 
-    // ① Choose chord progression form randomly (4-bar / 2-bar / 1-chord)
+  function getOrderedChordVocabNotes(ch, vocabId, pool) {
+    let intervals;
+    if (vocabId === 'triad') intervals = ch.def.triad;
+    else if (vocabId === 'seventh') intervals = ch.def.seventh;
+    else if (vocabId === 'penta') intervals = ch.def.penta;
+    else intervals = ch.def.scale;
+
+    const matching = pool.filter(n => intervals.includes(((n - ch.pc) % 12 + 12) % 12));
+    const roots = pool.filter(n => ((n % 12) + 12) % 12 === ch.pc);
+    if (matching.length === 0) return pool.slice();
+
+    // Anchor index 0 on the lowest playable root, ascending through matching tones then wrapping cleanly
+    const anchorRoot = roots.length > 0 ? roots[0] : matching[0];
+    const above = matching.filter(n => n >= anchorRoot).sort((a, b) => a - b);
+    const below = matching.filter(n => n < anchorRoot).sort((a, b) => b - a);
+    return above.concat(below);
+  }
+
+  function generateMusicalDrill(item, numMeasures, rhythmMode, mixRests) {
+    const pool = item.allowedMidis;
+    const isCOnly = item.musicalDrill === 'c_nat';
+
+    // 1) Pick Key & Scale (12 keys fully random for 0-4F; C Major / A Minor for 0-3F white keys)
+    let keyPc, isMinor, preferFlat, keyLabel;
+    if (isCOnly) {
+      isMinor = Math.random() < 0.35;
+      keyPc = isMinor ? 9 : 0; // A Minor or C Major (both 100% white keys!)
+      preferFlat = false;
+      keyLabel = isMinor ? 'Aマイナー' : 'Cメジャー';
+    } else {
+      const k = pickOne(ALL_12_KEYS);
+      isMinor = Math.random() < 0.42;
+      keyPc = k.pc;
+      preferFlat = isMinor ? k.minorFlat : k.majorFlat;
+      const rootName = (preferFlat ? FLAT_NAMES : SHARP_NAMES)[keyPc];
+      keyLabel = `${rootName}${isMinor ? 'マイナー' : 'メジャー'}`;
+    }
+
+    // 2) Pick Harmonic Rhythm Form (4-bar / 2-bar / 1-chord) & Roman Template
     let chordForm;
     if (numMeasures === 1) {
       chordForm = 'one';
@@ -667,91 +738,113 @@ window.BASS_COURSES = (function () {
     } else {
       chordForm = pickOne(['bar4', 'bar2', 'one']);
     }
-    const chosenProg = pickOne(progSet[chordForm]);
-    const chords = chosenProg.chords.slice(0, numMeasures);
-    const chordFormLabel = chordForm === 'bar4'
-      ? '4小節進行'
-      : (chordForm === 'bar2' ? '2小節進行' : '1コード');
 
-    // ② Choose rhythm structure randomly (same / 2-bar repeat / all-different)
-    const rPool = DRILL_RHYTHMS[rhythmMode] || DRILL_RHYTHMS.quarter;
-    const shuffled = shuffleCopy(rPool);
-    let rhythmForm;
+    const scaleGroup = isMinor ? ROMAN_TEMPLATES.minor : ROMAN_TEMPLATES.major;
+    const romanTemplate = pickOne(scaleGroup[chordForm]).slice(0, numMeasures);
+    const chords = romanTemplate.map(r => romanToChordSymbol(r, keyPc, preferFlat));
+    const parsedChords = chords.map(parseChord);
+
+    // 3) Pick Vocabulary randomly (トライアド / 7th / ペンタ / スケール)
+    const vocab = pickOne(VOCABULARIES);
+
+    // 4) Golden Balance Law:
+    //    - Frequent chord changes (bar4) -> steady rhythm & consistent motif!
+    //    - Moderate changes (bar2)       -> 2-bar paired rhythm & paired motif!
+    //    - Static harmony (one chord)    -> active varied rhythm & varied motif (+ subtle 8th accents)!
+    let rPool = (DRILL_RHYTHMS_CORE[rhythmMode] || DRILL_RHYTHMS_CORE.quarter).slice();
+    if (chordForm === 'one' && rhythmMode !== 'whole_half' && rhythmMode !== 'eighth') {
+      // Allow subtle 8th-note accents when harmony is static, while staying mostly quarter-based
+      rPool = rPool.concat([pickOne(LIGHT_EIGHTH_ACCENTS)]);
+    }
+    const shuffledR = shuffleCopy(rPool);
+
+    let rhythmForm, motifMode;
     if (numMeasures === 1) {
       rhythmForm = 'same';
-    } else if (numMeasures === 2) {
-      rhythmForm = Math.random() < 0.5 ? 'same' : 'diff';
+      motifMode = 'fixed';
+    } else if (chordForm === 'bar4') {
+      // Fast chord changes: keep rhythm & note pattern steady!
+      rhythmForm = Math.random() < 0.82 ? 'same' : 'repeat2';
+      motifMode = 'fixed';
+    } else if (chordForm === 'bar2') {
+      // 2-bar harmonic rhythm: moderate paired motion
+      rhythmForm = Math.random() < 0.72 ? 'repeat2' : 'same';
+      motifMode = 'paired';
     } else {
-      rhythmForm = pickOne(['same', 'repeat2', 'diff']);
+      // 1 static chord: animate rhythm & melodic motif!
+      rhythmForm = numMeasures === 2 ? 'diff' : (Math.random() < 0.75 ? 'diff' : 'repeat2');
+      motifMode = 'varied';
     }
 
     const barRhythms = [];
     if (rhythmForm === 'same') {
-      const p0 = shuffled[0];
+      const p0 = shuffledR[0];
       for (let m = 0; m < numMeasures; m++) barRhythms.push(p0.slice());
     } else if (rhythmForm === 'repeat2') {
-      const p0 = shuffled[0];
-      const p1 = shuffled[1 % shuffled.length];
-      const abab = Math.random() < 0.65;
-      const seq = abab ? [p0, p1, p0, p1] : [p0, p0, p1, p1];
+      const p0 = shuffledR[0];
+      const p1 = shuffledR[1 % shuffledR.length];
+      const seq = Math.random() < 0.65 ? [p0, p1, p0, p1] : [p0, p0, p1, p1];
       for (let m = 0; m < numMeasures; m++) barRhythms.push(seq[m].slice());
     } else {
       for (let m = 0; m < numMeasures; m++) {
-        barRhythms.push(shuffled[m % shuffled.length].slice());
+        barRhythms.push(shuffledR[m % shuffledR.length].slice());
       }
     }
 
-    const rhythmFormLabel = rhythmForm === 'same'
-      ? '同リズム統一'
-      : (rhythmForm === 'repeat2' ? '2小節リピート' : '全小節変化リズム');
-
-    // Apply optional random rests cleanly (consistent with rhythm form when 'same' or 'repeat2')
+    // Apply optional rests cleanly (preserving beat-1 root & rhythm unity)
     const shouldMixRests = mixRests || rhythmMode === 'with_rests';
     if (shouldMixRests) {
-      for (let m = 0; m < numMeasures; m++) {
-        const pat = barRhythms[m];
-        if (pat.length < 2) continue;
-        const hasRest = pat.some(v => v < 0);
-        let restCount = pat.filter(v => v < 0).length;
-        const maxRests = pat.length >= 4 ? 2 : 1;
-        for (let i = 0; i < pat.length; i++) {
-          if (pat[i] < 0) continue;
-          if (restCount >= maxRests) break;
-          if (i === 0) continue; // Keep downbeat chord root solid!
-          if (i > 0 && pat[i - 1] < 0) continue;
-          if (Math.abs(pat[i]) >= 4) continue;
-          const prob = hasRest ? 0.06 : 0.18;
-          if (Math.random() < prob) {
-            pat[i] = -Math.abs(pat[i]);
-            restCount++;
+      if (rhythmForm === 'same' && barRhythms[0].length >= 2) {
+        const pat0 = barRhythms[0];
+        if (!pat0.some(v => v < 0) && Math.random() < 0.45) {
+          const restSlot = 1 + Math.floor(Math.random() * (pat0.length - 1));
+          if (Math.abs(pat0[restSlot]) < 4) {
+            for (let m = 0; m < numMeasures; m++) {
+              barRhythms[m][restSlot] = -Math.abs(barRhythms[m][restSlot]);
+            }
+          }
+        }
+      } else {
+        for (let m = 0; m < numMeasures; m++) {
+          const pat = barRhythms[m];
+          if (pat.length < 2) continue;
+          let restCount = pat.filter(v => v < 0).length;
+          const maxRests = pat.length >= 4 ? 2 : 1;
+          for (let i = 1; i < pat.length; i++) {
+            if (pat[i] < 0 || restCount >= maxRests) continue;
+            if (pat[i - 1] < 0 || Math.abs(pat[i]) >= 4) continue;
+            if (Math.random() < 0.16) {
+              pat[i] = -Math.abs(pat[i]);
+              restCount++;
+            }
           }
         }
       }
     }
 
-    // ③ Combine Chord Progression × Rhythm Structure into a musical bassline strictly inside `pool`
-    const parsedChords = chords.map(parseChord);
-    const events = [];
-    let prevMidi = null;
+    // 5) Build Notes using Balanced Motif Mode (fixed / paired / varied) strictly inside `pool`
+    const shuffledMotifs = shuffleCopy(vocab.motifs);
+    const barMotifs = [];
+    if (motifMode === 'fixed') {
+      for (let m = 0; m < numMeasures; m++) barMotifs.push(shuffledMotifs[0]);
+    } else if (motifMode === 'paired') {
+      const m0 = shuffledMotifs[0];
+      const m1 = shuffledMotifs[1 % shuffledMotifs.length];
+      for (let m = 0; m < numMeasures; m++) barMotifs.push(m % 2 === 0 ? m0 : m1);
+    } else {
+      for (let m = 0; m < numMeasures; m++) barMotifs.push(shuffledMotifs[m % shuffledMotifs.length]);
+    }
 
+    const events = [];
     for (let m = 0; m < numMeasures; m++) {
       const ch = parsedChords[m];
-      const nextCh = parsedChords[(m + 1) % numMeasures];
       const pat = barRhythms[m];
-
-      const roots = pool.filter(n => ((n % 12) + 12) % 12 === ch.pc);
-      const chordTones = pool.filter(n => ch.def.seventh.includes(((n - ch.pc) % 12 + 12) % 12));
-      const triadTones = pool.filter(n => ch.def.triad.includes(((n - ch.pc) % 12 + 12) % 12));
-      const scaleTones = pool.filter(n => ch.def.scale.includes(((n - ch.pc) % 12 + 12) % 12));
-      const nextRoots = pool.filter(n => ((n % 12) + 12) % 12 === nextCh.pc);
-
-      const effectiveRoots = roots.length > 0 ? roots : pool;
-      const effectiveTriad = triadTones.length > 0 ? triadTones : effectiveRoots;
-      const effectiveChord = chordTones.length > 0 ? chordTones : effectiveTriad;
-      const effectiveScale = scaleTones.length > 0 ? scaleTones : pool;
+      const motif = barMotifs[m];
+      const orderedNotes = getOrderedChordVocabNotes(ch, vocab.id, pool);
+      const len = orderedNotes.length;
 
       let beatCursor = m * 4;
-      let firstNoteInBar = true;
+      let noteSlot = 0;
 
       for (let i = 0; i < pat.length; i++) {
         const raw = pat[i];
@@ -759,62 +852,35 @@ window.BASS_COURSES = (function () {
         const dur = Math.abs(raw);
         if (isRest) {
           events.push({ startBeat: beatCursor, duration: dur, isRest: true, midi: null });
-          beatCursor += dur;
-          continue;
-        }
-
-        let chosen;
-        const isLastInBar = (i === pat.length - 1) || pat.slice(i + 1).every(v => v < 0);
-
-        if (firstNoteInBar) {
-          // Establish chord strongly with Root on beat 1
-          firstNoteInBar = false;
-          if (prevMidi !== null && effectiveRoots.length > 1) {
-            const sorted = effectiveRoots.slice().sort((a, b) => Math.abs(a - prevMidi) - Math.abs(b - prevMidi));
-            chosen = Math.random() < 0.75 ? sorted[0] : sorted[1];
-          } else {
-            chosen = effectiveRoots[0]; // Prefer solid lower root
-          }
-        } else if (isLastInBar && nextCh.pc !== ch.pc && nextRoots.length > 0 && Math.random() < 0.65) {
-          // Musical lead-in toward next bar's root using chord/scale tones inside allowed range
-          const targetRoot = nextRoots[0];
-          const approachCands = effectiveScale.filter(n => n !== prevMidi && Math.abs(n - targetRoot) <= 3 && n !== targetRoot);
-          if (approachCands.length > 0) {
-            approachCands.sort((a, b) => Math.abs(a - targetRoot) - Math.abs(b - targetRoot));
-            chosen = approachCands[0];
-          } else {
-            chosen = pickOne(effectiveChord);
-          }
         } else {
-          // 70% chord tones (triad/7th), 30% stepwise scale tones — smooth bassline contour
-          const useChord = Math.random() < 0.72;
-          const candSource = useChord ? effectiveChord : effectiveScale;
-          const nearby = candSource.filter(n => n !== prevMidi && Math.abs(n - prevMidi) <= 7);
-          if (nearby.length > 0) {
-            // Bias slightly toward closer musical steps
-            nearby.sort((a, b) => Math.abs(a - prevMidi) - Math.abs(b - prevMidi));
-            const topK = nearby.slice(0, Math.min(3, nearby.length));
-            chosen = pickOne(topK);
+          let degreeIdx;
+          if (noteSlot === 0) {
+            degreeIdx = 0; // Root on beat 1
+          } else if (motifMode === 'varied' && m > 0 && Math.random() < 0.35) {
+            degreeIdx = Math.floor(Math.random() * Math.min(len, 5));
           } else {
-            chosen = pickOne(candSource);
+            degreeIdx = motif[noteSlot % motif.length];
           }
+          const chosen = orderedNotes[degreeIdx % len];
+          events.push({ startBeat: beatCursor, duration: dur, isRest: false, midi: chosen });
+          noteSlot++;
         }
-
-        prevMidi = chosen;
-        events.push({ startBeat: beatCursor, duration: dur, isRest: false, midi: chosen });
         beatCursor += dur;
       }
     }
 
-    const progStr = chordForm === 'one'
-      ? chords[0]
-      : (chordForm === 'bar2' && chords.length === 4 ? `${chords[0]}→${chords[2]}` : chords.join('-'));
+    const romanStr = chordForm === 'one'
+      ? `[${romanTemplate[0]}×${numMeasures}]`
+      : `[${romanTemplate.join('-')}]`;
+    const balanceTag = motifMode === 'fixed'
+      ? '一定リズム＆統一音型'
+      : (motifMode === 'paired' ? '2小節ペア構成' : '変化リズム＆自由音型');
 
     return {
       events,
       chords,
-      preferFlat: chosenProg.flat,
-      subtitle: `${item.label.replace(/^\d+\.\s*/, '')} ・ ${chordFormLabel}(${progStr}) × ${rhythmFormLabel}`,
+      preferFlat,
+      subtitle: `${keyLabel} ${romanStr} ・ ${vocab.label} ・ ${balanceTag}`,
     };
   }
 
@@ -1010,12 +1076,12 @@ window.BASS_COURSES = (function () {
         {
           id: 'pachelbel_canon',
           kind: 'fixed',
-          label: 'パッヘルベル：カノン バイオリン主旋律（12小節）',
-          desc: '原調Dメジャー・有名な2分→4分→8分音符主旋律を原曲忠実に収録（0〜7F）',
-          fretRange: [0, 7],
+          label: 'パッヘルベル：カノン 16分音符主旋律（8小節）',
+          desc: '原調Dメジャー・有名な16分音符が連なる主旋律パート（見やすい倍テンポ8分表記）',
+          fretRange: [0, 12],
           bars: CANON_BARS,
           chords: CANON_CHORDS,
-          defaultBpm: 72,
+          defaultBpm: 114,
           preferFlat: false,
         },
         {
