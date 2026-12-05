@@ -109,6 +109,7 @@ const {
   computeOptimalFingering,
   generateProgressionEvents,
   generateSimandlEtude,
+  generateMusicalDrill,
   buildFixedEvents,
 } = window.BASS_COURSES;
 
@@ -314,8 +315,16 @@ function generateScore() {
 
   if (item.kind === 'drill') {
     state.totalMeasures = state.drillMeasures;
-    state.chords = null;
-    rawEvents = generateDrillEvents(item);
+    if (item.musicalDrill) {
+      const res = generateMusicalDrill(item, state.drillMeasures, state.rhythmMode, state.randomRests);
+      state.chords = res.chords;
+      state.dynamicSubtitle = res.subtitle;
+      preferFlatOverride = res.preferFlat;
+      rawEvents = res.events;
+    } else {
+      state.chords = null;
+      rawEvents = generateDrillEvents(item);
+    }
   } else if (item.kind === 'simandl') {
     const res = generateSimandlEtude(item, state.randomRests);
     state.totalMeasures = 8;

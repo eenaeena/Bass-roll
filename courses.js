@@ -40,6 +40,20 @@ window.BASS_COURSES = (function () {
       penta: [0, 3, 5, 7, 10], // blues/minor-penta flavor
       fifth: 7,
     },
+    '': {
+      triad: [0, 4, 7],
+      seventh: [0, 4, 7, 11],
+      scale: [0, 2, 4, 5, 7, 9, 11],
+      penta: [0, 2, 4, 7, 9],
+      fifth: 7,
+    },
+    'm': {
+      triad: [0, 3, 7],
+      seventh: [0, 3, 7, 10],
+      scale: [0, 2, 3, 5, 7, 8, 10],
+      penta: [0, 3, 5, 7, 10],
+      fifth: 7,
+    },
     'm7b5': {
       triad: [0, 3, 6],
       seventh: [0, 3, 6, 10],
@@ -50,12 +64,12 @@ window.BASS_COURSES = (function () {
   };
 
   function parseChord(symbol) {
-    const m = symbol.match(/^([A-G](?:[#b♯♭])?)(maj7|m7b5|m7♭5|m7|7)?$/);
-    if (!m) return { symbol, pc: 0, quality: '7', def: QUALITIES['7'] };
+    const m = symbol.match(/^([A-G](?:[#b♯♭])?)(maj7|m7b5|m7♭5|m7|m|7)?$/);
+    if (!m) return { symbol, pc: 0, quality: '', def: QUALITIES[''] };
     const rawRoot = m[1].replace('♯', '#').replace('♭', 'b');
     const pc = NOTE_PC[rawRoot] ?? 0;
-    const rawQual = (m[2] || '7').replace('♭', 'b');
-    const quality = QUALITIES[rawQual] ? rawQual : '7';
+    const rawQual = (m[2] || '').replace('♭', 'b');
+    const quality = QUALITIES[rawQual] ? rawQual : '';
     return { symbol, pc, quality, def: QUALITIES[quality] };
   }
 
@@ -555,6 +569,256 @@ window.BASS_COURSES = (function () {
   }
 
   // =========================================================================
+  // Musical Drill Generator for 0-3F & 0-4F (Chord Progression × Rhythm Form)
+  // =========================================================================
+  const DRILL_PROGRESSIONS = {
+    c_nat: {
+      bar4: [
+        { chords: ['C', 'G', 'Am', 'F'], flat: false },
+        { chords: ['C', 'Am', 'F', 'G'], flat: false },
+        { chords: ['C', 'F', 'G', 'C'], flat: false },
+        { chords: ['Dm', 'G', 'C', 'Am'], flat: false },
+        { chords: ['Am', 'F', 'C', 'G'], flat: false },
+        { chords: ['F', 'G', 'Em', 'Am'], flat: false },
+      ],
+      bar2: [
+        { chords: ['C', 'C', 'G', 'G'], flat: false },
+        { chords: ['C', 'C', 'F', 'F'], flat: false },
+        { chords: ['Am', 'Am', 'G', 'G'], flat: false },
+        { chords: ['Dm', 'Dm', 'G', 'G'], flat: false },
+        { chords: ['F', 'F', 'C', 'C'], flat: false },
+      ],
+      one: [
+        { chords: ['C', 'C', 'C', 'C'], flat: false },
+        { chords: ['Am', 'Am', 'Am', 'Am'], flat: false },
+        { chords: ['G', 'G', 'G', 'G'], flat: false },
+        { chords: ['Dm', 'Dm', 'Dm', 'Dm'], flat: false },
+      ],
+    },
+    all_0_4: {
+      bar4: [
+        { chords: ['A', 'D', 'E', 'A'], flat: false },
+        { chords: ['E', 'A', 'B7', 'E'], flat: false },
+        { chords: ['G', 'Em', 'C', 'D'], flat: false },
+        { chords: ['Dm', 'G7', 'C', 'A7'], flat: false },
+        { chords: ['F', 'Dm', 'B♭', 'C'], flat: true },
+        { chords: ['Cm', 'A♭', 'B♭', 'G7'], flat: true },
+      ],
+      bar2: [
+        { chords: ['A', 'A', 'D', 'D'], flat: false },
+        { chords: ['E', 'E', 'A', 'A'], flat: false },
+        { chords: ['G', 'G', 'D', 'D'], flat: false },
+        { chords: ['F', 'F', 'B♭', 'B♭'], flat: true },
+        { chords: ['Cm', 'Cm', 'F', 'F'], flat: true },
+      ],
+      one: [
+        { chords: ['A', 'A', 'A', 'A'], flat: false },
+        { chords: ['E', 'E', 'E', 'E'], flat: false },
+        { chords: ['G', 'G', 'G', 'G'], flat: false },
+        { chords: ['F', 'F', 'F', 'F'], flat: true },
+        { chords: ['B♭', 'B♭', 'B♭', 'B♭'], flat: true },
+      ],
+    },
+  };
+
+  const DRILL_RHYTHMS = {
+    whole_half: [[4], [2, 2], [3, 1], [1, 3]],
+    quarter: [[2, 2], [1, 1, 1, 1], [2, 1, 1], [1, 1, 2], [1, 2, 1], [1.5, 0.5, 2]],
+    with_rests: [
+      [1, 1, -1, 1],
+      [2, -1, 1],
+      [1, -1, 1, 1],
+      [1, 1, 1, -1],
+      [2, 1, -1],
+      [-1, 1, 2],
+    ],
+    eighth: [
+      [1, 0.5, 0.5, 1, 1],
+      [0.5, 0.5, 1, 0.5, 0.5, 1],
+      [1, 1, 0.5, 0.5, 1],
+      [1.5, 0.5, 1, 1],
+      [2, 0.5, 0.5, 1],
+    ],
+  };
+
+  function pickOne(arr) {
+    return arr[Math.floor(Math.random() * arr.length)];
+  }
+
+  function shuffleCopy(arr) {
+    const out = arr.slice();
+    for (let i = out.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [out[i], out[j]] = [out[j], out[i]];
+    }
+    return out;
+  }
+
+  function generateMusicalDrill(item, numMeasures, rhythmMode, mixRests) {
+    const progSet = DRILL_PROGRESSIONS[item.musicalDrill] || DRILL_PROGRESSIONS.c_nat;
+    const pool = item.allowedMidis;
+
+    // ① Choose chord progression form randomly (4-bar / 2-bar / 1-chord)
+    let chordForm;
+    if (numMeasures === 1) {
+      chordForm = 'one';
+    } else if (numMeasures === 2) {
+      chordForm = Math.random() < 0.55 ? 'bar4' : 'one';
+    } else {
+      chordForm = pickOne(['bar4', 'bar2', 'one']);
+    }
+    const chosenProg = pickOne(progSet[chordForm]);
+    const chords = chosenProg.chords.slice(0, numMeasures);
+    const chordFormLabel = chordForm === 'bar4'
+      ? '4小節進行'
+      : (chordForm === 'bar2' ? '2小節進行' : '1コード');
+
+    // ② Choose rhythm structure randomly (same / 2-bar repeat / all-different)
+    const rPool = DRILL_RHYTHMS[rhythmMode] || DRILL_RHYTHMS.quarter;
+    const shuffled = shuffleCopy(rPool);
+    let rhythmForm;
+    if (numMeasures === 1) {
+      rhythmForm = 'same';
+    } else if (numMeasures === 2) {
+      rhythmForm = Math.random() < 0.5 ? 'same' : 'diff';
+    } else {
+      rhythmForm = pickOne(['same', 'repeat2', 'diff']);
+    }
+
+    const barRhythms = [];
+    if (rhythmForm === 'same') {
+      const p0 = shuffled[0];
+      for (let m = 0; m < numMeasures; m++) barRhythms.push(p0.slice());
+    } else if (rhythmForm === 'repeat2') {
+      const p0 = shuffled[0];
+      const p1 = shuffled[1 % shuffled.length];
+      const abab = Math.random() < 0.65;
+      const seq = abab ? [p0, p1, p0, p1] : [p0, p0, p1, p1];
+      for (let m = 0; m < numMeasures; m++) barRhythms.push(seq[m].slice());
+    } else {
+      for (let m = 0; m < numMeasures; m++) {
+        barRhythms.push(shuffled[m % shuffled.length].slice());
+      }
+    }
+
+    const rhythmFormLabel = rhythmForm === 'same'
+      ? '同リズム統一'
+      : (rhythmForm === 'repeat2' ? '2小節リピート' : '全小節変化リズム');
+
+    // Apply optional random rests cleanly (consistent with rhythm form when 'same' or 'repeat2')
+    const shouldMixRests = mixRests || rhythmMode === 'with_rests';
+    if (shouldMixRests) {
+      for (let m = 0; m < numMeasures; m++) {
+        const pat = barRhythms[m];
+        if (pat.length < 2) continue;
+        const hasRest = pat.some(v => v < 0);
+        let restCount = pat.filter(v => v < 0).length;
+        const maxRests = pat.length >= 4 ? 2 : 1;
+        for (let i = 0; i < pat.length; i++) {
+          if (pat[i] < 0) continue;
+          if (restCount >= maxRests) break;
+          if (i === 0) continue; // Keep downbeat chord root solid!
+          if (i > 0 && pat[i - 1] < 0) continue;
+          if (Math.abs(pat[i]) >= 4) continue;
+          const prob = hasRest ? 0.06 : 0.18;
+          if (Math.random() < prob) {
+            pat[i] = -Math.abs(pat[i]);
+            restCount++;
+          }
+        }
+      }
+    }
+
+    // ③ Combine Chord Progression × Rhythm Structure into a musical bassline strictly inside `pool`
+    const parsedChords = chords.map(parseChord);
+    const events = [];
+    let prevMidi = null;
+
+    for (let m = 0; m < numMeasures; m++) {
+      const ch = parsedChords[m];
+      const nextCh = parsedChords[(m + 1) % numMeasures];
+      const pat = barRhythms[m];
+
+      const roots = pool.filter(n => ((n % 12) + 12) % 12 === ch.pc);
+      const chordTones = pool.filter(n => ch.def.seventh.includes(((n - ch.pc) % 12 + 12) % 12));
+      const triadTones = pool.filter(n => ch.def.triad.includes(((n - ch.pc) % 12 + 12) % 12));
+      const scaleTones = pool.filter(n => ch.def.scale.includes(((n - ch.pc) % 12 + 12) % 12));
+      const nextRoots = pool.filter(n => ((n % 12) + 12) % 12 === nextCh.pc);
+
+      const effectiveRoots = roots.length > 0 ? roots : pool;
+      const effectiveTriad = triadTones.length > 0 ? triadTones : effectiveRoots;
+      const effectiveChord = chordTones.length > 0 ? chordTones : effectiveTriad;
+      const effectiveScale = scaleTones.length > 0 ? scaleTones : pool;
+
+      let beatCursor = m * 4;
+      let firstNoteInBar = true;
+
+      for (let i = 0; i < pat.length; i++) {
+        const raw = pat[i];
+        const isRest = raw < 0;
+        const dur = Math.abs(raw);
+        if (isRest) {
+          events.push({ startBeat: beatCursor, duration: dur, isRest: true, midi: null });
+          beatCursor += dur;
+          continue;
+        }
+
+        let chosen;
+        const isLastInBar = (i === pat.length - 1) || pat.slice(i + 1).every(v => v < 0);
+
+        if (firstNoteInBar) {
+          // Establish chord strongly with Root on beat 1
+          firstNoteInBar = false;
+          if (prevMidi !== null && effectiveRoots.length > 1) {
+            const sorted = effectiveRoots.slice().sort((a, b) => Math.abs(a - prevMidi) - Math.abs(b - prevMidi));
+            chosen = Math.random() < 0.75 ? sorted[0] : sorted[1];
+          } else {
+            chosen = effectiveRoots[0]; // Prefer solid lower root
+          }
+        } else if (isLastInBar && nextCh.pc !== ch.pc && nextRoots.length > 0 && Math.random() < 0.65) {
+          // Musical lead-in toward next bar's root using chord/scale tones inside allowed range
+          const targetRoot = nextRoots[0];
+          const approachCands = effectiveScale.filter(n => n !== prevMidi && Math.abs(n - targetRoot) <= 3 && n !== targetRoot);
+          if (approachCands.length > 0) {
+            approachCands.sort((a, b) => Math.abs(a - targetRoot) - Math.abs(b - targetRoot));
+            chosen = approachCands[0];
+          } else {
+            chosen = pickOne(effectiveChord);
+          }
+        } else {
+          // 70% chord tones (triad/7th), 30% stepwise scale tones — smooth bassline contour
+          const useChord = Math.random() < 0.72;
+          const candSource = useChord ? effectiveChord : effectiveScale;
+          const nearby = candSource.filter(n => n !== prevMidi && Math.abs(n - prevMidi) <= 7);
+          if (nearby.length > 0) {
+            // Bias slightly toward closer musical steps
+            nearby.sort((a, b) => Math.abs(a - prevMidi) - Math.abs(b - prevMidi));
+            const topK = nearby.slice(0, Math.min(3, nearby.length));
+            chosen = pickOne(topK);
+          } else {
+            chosen = pickOne(candSource);
+          }
+        }
+
+        prevMidi = chosen;
+        events.push({ startBeat: beatCursor, duration: dur, isRest: false, midi: chosen });
+        beatCursor += dur;
+      }
+    }
+
+    const progStr = chordForm === 'one'
+      ? chords[0]
+      : (chordForm === 'bar2' && chords.length === 4 ? `${chords[0]}→${chords[2]}` : chords.join('-'));
+
+    return {
+      events,
+      chords,
+      preferFlat: chosenProg.flat,
+      subtitle: `${item.label.replace(/^\d+\.\s*/, '')} ・ ${chordFormLabel}(${progStr}) × ${rhythmFormLabel}`,
+    };
+  }
+
+  // =========================================================================
   // 4 Courses Registry
   // =========================================================================
   const COURSES = [
@@ -591,8 +855,9 @@ window.BASS_COURSES = (function () {
         {
           id: 'nat_0_3',
           kind: 'drill',
+          musicalDrill: 'c_nat',
           label: '3. 0〜3F（Cメジャー）',
-          desc: '開放〜3Fのナチュラル音（♯/♭なし）',
+          desc: '開放〜3Fのナチュラル音（定番コード進行×リズム構造で自動生成）',
           fretRange: [0, 3],
           allowedMidis: [28, 29, 31, 33, 35, 36, 38, 40, 41, 43, 45],
           lockPerMeasure: false,
@@ -605,13 +870,14 @@ window.BASS_COURSES = (function () {
         {
           id: 'zone_0_4',
           kind: 'drill',
+          musicalDrill: 'all_0_4',
           label: '4. 0〜4F 全音域',
-          desc: '重複ゼロの1対1ゾーン（半音あり）',
+          desc: '重複ゼロの1対1ゾーン（定番コード進行×リズム構造・♯/♭込み）',
           fretRange: [0, 4],
           allowedMidis: Array.from({ length: 20 }, (_, i) => 28 + i),
           lockPerMeasure: false,
           stepwiseBias: 0.65,
-          defaultRhythm: 'with_rests',
+          defaultRhythm: 'quarter',
           defaultMeasures: 4,
           defaultBpm: 76,
           preferFlat: false,
@@ -784,6 +1050,7 @@ window.BASS_COURSES = (function () {
     computeOptimalFingering,
     generateProgressionEvents,
     generateSimandlEtude,
+    generateMusicalDrill,
     buildFixedEvents,
   };
 })();
