@@ -343,31 +343,47 @@ window.BASS_COURSES = (function () {
   ];
   const BACH_PRELUDE_CHORDS = ['G', 'G', 'C/G', 'C/G', 'D7/G', 'D7/G', 'G', 'G'];
 
-  // J.S. Bach — Air on the G String (Solo Melody Arrangement in G Major, 8 bars, 2F-9F)
+  // J.S. Bach — Air on the G String (BWV 1068, Verbatim Violin I / Solo Melody from Bach-Gesellschaft)
+  // Transposed to G Major (D2=38 .. E3=52 -> 0F-9F), 16ths written as clean 8th notes at Adagio pulse
   const BACH_AIR_BARS = [
-    [[47, 4]],                                                // B2 (long iconic singing opening note)
-    [[47, 1.5], [48, 0.5], [47, 1], [45, 1]],                 // B - C - B - A
-    [[52, 2], [49, 1], [45, 1]],                              // E3 - C#3 - A2 (iconic upward leap)
-    [[50, 1.5], [48, 0.5], [47, 1], [45, 1]],                 // D3 - C3 - B2 - A2
-    [[48, 2], [45, 1], [42, 1]],                              // C3 - A2 - F#2
-    [[47, 1.5], [45, 0.5], [43, 1], [42, 1]],                 // B2 - A2 - G2 - F#2
-    [[45, 1], [43, 0.5], [42, 0.5], [40, 1], [42, 1]],        // A2 - G2 - F#2 - E2 - F#2
-    [[43, 3], [null, 1]],                                     // G2 resolve
+    [[47, 4]],                                                                                // Bar 1: B2 whole
+    [[47, 1], [52, 0.5], [48, 0.5], [45, 0.5], [43, 0.5], [42, 0.5], [43, 0.5]],              // Bar 2: B2 E3 C3 A2 G2 F#2 G2
+    [[42, 2], [38, 2]],                                                                       // Bar 3: F#2 - D2
+    [[50, 4]],                                                                                // Bar 4: D3 whole
+    [[50, 0.5], [47, 0.5], [41, 0.5], [40, 0.5], [45, 0.5], [44, 0.5], [50, 0.5], [48, 0.5]], // Bar 5: D3 B2 F2 E2 A2 G#2 D3 C3
+    [[48, 4]],                                                                                // Bar 6: C3 whole
+    [[48, 0.5], [45, 0.5], [40, 0.5], [38, 0.5], [43, 0.5], [42, 0.5], [48, 0.5], [47, 0.5]], // Bar 7: C3 A2 E2 D2 G2 F#2 C3 B2
+    [[47, 3], [49, 0.5], [50, 0.5]],                                                          // Bar 8: B2. C#3 D3
+    [[43, 1], [43, 0.5], [45, 0.5], [47, 1], [45, 0.5], [43, 0.5]],                           // Bar 9: G2 G2 A2 B2 A2 G2
+    [[42, 0.5], [40, 0.5], [43, 1.5], [42, 0.5], [40, 1]],                                    // Bar 10: F#2 E2 G2. F#2 E2
+    [[38, 3], [null, 1]],                                                                     // Bar 11: D2. (Part 1 cadence)
   ];
-  const BACH_AIR_CHORDS = ['G', 'Em → D', 'C → C♯dim', 'D7 → B7', 'Em → A7', 'D7', 'Am7 → D7', 'G'];
+  const BACH_AIR_CHORDS = [
+    'G', 'Em → A7', 'D', 'D7/F♯', 'B7',
+    'Em', 'A7', 'G → E7', 'Am → D7', 'D7', 'D',
+  ];
 
-  // Pachelbel — Canon Famous Melody Solo Arrangement in G Major (8 bars: theme + 8th variation)
+  // Johann Pachelbel — Canon in D (Verbatim Violin I Solo Melody: Half Theme -> Quarter Theme -> 8th Variation)
+  // Original Key: D Major (A1=33 .. D3=50 -> 0F-7F)
   const CANON_BARS = [
-    [[47, 2], [45, 2]],                                       // B2 - A2
-    [[43, 2], [42, 2]],                                       // G2 - F#2
-    [[40, 2], [38, 2]],                                       // E2 - D2
-    [[40, 2], [42, 2]],                                       // E2 - F#2
-    [[43, 0.5], [47, 0.5], [50, 0.5], [48, 0.5], [47, 0.5], [43, 0.5], [47, 0.5], [45, 0.5]],
-    [[43, 0.5], [40, 0.5], [43, 0.5], [50, 0.5], [48, 0.5], [52, 0.5], [50, 0.5], [48, 0.5]],
-    [[47, 0.5], [43, 0.5], [45, 0.5], [47, 0.5], [48, 0.5], [47, 0.5], [45, 0.5], [43, 0.5]],
-    [[45, 0.5], [43, 0.5], [42, 0.5], [45, 0.5], [43, 2]],
+    [[42, 2], [40, 2]],                                                                       // Bar 1: F#2 - E2
+    [[38, 2], [37, 2]],                                                                       // Bar 2: D2 - C#2
+    [[35, 2], [33, 2]],                                                                       // Bar 3: B1 - A1
+    [[35, 2], [37, 2]],                                                                       // Bar 4: B1 - C#2
+    [[38, 1], [42, 1], [45, 1], [43, 1]],                                                     // Bar 5: D2 F#2 A2 G2
+    [[42, 1], [38, 1], [42, 1], [40, 1]],                                                     // Bar 6: F#2 D2 F#2 E2
+    [[38, 1], [35, 1], [38, 1], [45, 1]],                                                     // Bar 7: D2 B1 D2 A2
+    [[43, 1], [47, 1], [45, 1], [43, 1]],                                                     // Bar 8: G2 B2 A2 G2
+    [[50, 0.5], [49, 0.5], [50, 0.5], [38, 0.5], [37, 0.5], [45, 0.5], [40, 0.5], [42, 0.5]], // Bar 9: D3 C#3 D3 D2 C#2 A2 E2 F#2
+    [[38, 0.5], [50, 0.5], [49, 0.5], [47, 0.5], [49, 0.5], [42, 0.5], [45, 0.5], [47, 0.5]], // Bar 10: D2 D3 C#3 B2 C#3 F#2 A2 B2
+    [[43, 0.5], [42, 0.5], [40, 0.5], [43, 0.5], [42, 0.5], [40, 0.5], [38, 0.5], [49, 0.5]], // Bar 11: G2 F#2 E2 G2 F#2 E2 D2 C#3
+    [[47, 0.5], [45, 0.5], [43, 0.5], [42, 0.5], [40, 0.5], [43, 0.5], [42, 0.5], [40, 0.5]], // Bar 12: B2 A2 G2 F#2 E2 G2 F#2 E2
   ];
-  const CANON_CHORDS = ['G → D', 'Em → Bm', 'C → G', 'C → D', 'G → D', 'Em → Bm', 'C → G', 'C → D → G'];
+  const CANON_CHORDS = [
+    'D → A', 'Bm → F♯m', 'G → D', 'G → A',
+    'D → A', 'Bm → F♯m', 'G → D', 'G → A',
+    'D → A', 'Bm → F♯m', 'G → D', 'G → A',
+  ];
 
   // Beethoven — Ode to Joy (Symphony No.9 Complete 16-Bar Solo Melody in C Major, 0-3F!)
   const ODE_TO_JOY_BARS = [
@@ -395,29 +411,148 @@ window.BASS_COURSES = (function () {
     'C', 'G7', 'C → G7', 'C',
   ];
 
-  // Simandl-style Double Bass Method Etude #1: 1st Position C Major Scale & Thirds (8 bars)
-  const SIMANDL_1_BARS = [
-    [[36, 1], [38, 1], [40, 1], [41, 1]], // C D E F
-    [[43, 1], [45, 1], [47, 1], [48, 1]], // G A B C
-    [[48, 1], [47, 1], [45, 1], [43, 1]], // C B A G
-    [[41, 1], [40, 1], [38, 1], [36, 1]], // F E D C
-    [[36, 1], [40, 1], [38, 1], [41, 1]], // C E D F (thirds)
-    [[40, 1], [43, 1], [41, 1], [45, 1]], // E G F A
-    [[43, 1], [40, 1], [38, 1], [35, 1]], // G E D B
-    [[36, 2], [null, 2]],                 // C half + rest
+  // =========================================================================
+  // Algorithmic Simandl-Style Method Etude Generator (Infinite Fresh Studies!)
+  // =========================================================================
+  const SIMANDL_KEYS = [
+    { name: 'Cメジャー', root: 36, intervals: [0, 2, 4, 5, 7, 9, 11], preferFlat: false },
+    { name: 'Gメジャー', root: 31, intervals: [0, 2, 4, 5, 7, 9, 11], preferFlat: false },
+    { name: 'Fメジャー', root: 29, intervals: [0, 2, 4, 5, 7, 9, 11], preferFlat: true },
+    { name: 'Dメジャー', root: 38, intervals: [0, 2, 4, 5, 7, 9, 11], preferFlat: false },
+    { name: 'Aマイナー', root: 33, intervals: [0, 2, 3, 5, 7, 8, 10], preferFlat: false },
   ];
 
-  // Simandl-style Method Etude #2: Low-to-Mid Position Shift (0-4F -> 5-8F, 8 bars)
-  const SIMANDL_2_BARS = [
-    [[28, 1], [31, 1], [33, 1], [35, 1]], // E G A B (0-3F)
-    [[36, 1], [38, 1], [40, 1], [43, 1]], // C D E G
-    [[45, 1], [47, 1], [48, 1], [50, 1]], // A B C D (shift up)
-    [[52, 2], [50, 1], [48, 1]],          // E D C
-    [[47, 1], [45, 1], [43, 1], [40, 1]], // B A G E
-    [[38, 1], [36, 1], [33, 1], [31, 1]], // D C A G
-    [[28, 1], [31, 1], [33, 1], [35, 1]], // E G A B
-    [[33, 2], [null, 2]],                 // A resolve
-  ];
+  function buildScaleDegrees(key, minMidi, maxMidi) {
+    const notes = [];
+    for (let oct = -1; oct <= 2; oct++) {
+      for (const iv of key.intervals) {
+        const m = key.root + oct * 12 + iv;
+        if (m >= minMidi && m <= maxMidi) notes.push(m);
+      }
+    }
+    return notes;
+  }
+
+  function generateSimandlEtude(item, mixRests) {
+    const isShift = item.simandlMode === 'shift';
+    const keyPool = isShift
+      ? SIMANDL_KEYS.filter(k => k.root <= 38)
+      : SIMANDL_KEYS;
+    const key = keyPool[Math.floor(Math.random() * keyPool.length)];
+    const minMidi = isShift ? 28 : 28;
+    const maxMidi = isShift ? 52 : 48;
+    const scale = buildScaleDegrees(key, minMidi, maxMidi);
+    const rootIdx = Math.max(0, scale.indexOf(key.root));
+
+    const bars = [];
+    let motifLabel = '';
+
+    const pickDegree = (idx) => scale[Math.max(0, Math.min(scale.length - 1, idx))];
+
+    if (!isShift) {
+      // Simandl 1st Position Study: Scale + Broken Interval Motif + Arpeggio + Cadence (8 bars)
+      const motifs = [
+        { skip: 2, label: '3度跳躍' },
+        { skip: 3, label: '4度跳躍' },
+        { skip: 4, label: '5度跳躍' },
+      ];
+      const motif = motifs[Math.floor(Math.random() * motifs.length)];
+      motifLabel = `${key.name}・${motif.label}（0〜5F）`;
+
+      const startIdx = Math.min(rootIdx, Math.max(0, scale.length - 8));
+      const asc = Math.random() < 0.7;
+
+      // Bars 1-2: Diatonic scale flow (quarter or occasional 8th pair)
+      const dir = asc ? 1 : -1;
+      const base1 = asc ? startIdx : Math.min(scale.length - 1, startIdx + 7);
+      bars.push([
+        [pickDegree(base1), 1],
+        [pickDegree(base1 + dir * 1), 1],
+        [pickDegree(base1 + dir * 2), 1],
+        [pickDegree(base1 + dir * 3), 1],
+      ]);
+      bars.push([
+        [pickDegree(base1 + dir * 4), 1],
+        [pickDegree(base1 + dir * 5), 1],
+        [pickDegree(base1 + dir * 6), 1],
+        mixRests && Math.random() < 0.35 ? [null, 1] : [pickDegree(base1 + dir * 7), 1],
+      ]);
+
+      // Bars 3-4: Broken interval sequence (1-3-2-4-3-5-4-6 style)
+      const s = motif.skip;
+      const seqStart = Math.min(startIdx, Math.max(0, scale.length - s - 4));
+      bars.push([
+        [pickDegree(seqStart), 1],
+        [pickDegree(seqStart + s), 1],
+        [pickDegree(seqStart + 1), 1],
+        [pickDegree(seqStart + 1 + s), 1],
+      ]);
+      bars.push([
+        [pickDegree(seqStart + 2), 1],
+        [pickDegree(seqStart + 2 + s), 1],
+        [pickDegree(seqStart + 3), 1],
+        mixRests && Math.random() < 0.35 ? [null, 1] : [pickDegree(seqStart + 3 + s), 1],
+      ]);
+
+      // Bars 5-6: Descending sequence & Triad arpeggio (I -> IV -> V)
+      const peak = Math.min(scale.length - 1, startIdx + 7);
+      bars.push([
+        [pickDegree(peak), 1],
+        [pickDegree(peak - s), 1],
+        [pickDegree(peak - 1), 1],
+        [pickDegree(peak - 1 - s), 1],
+      ]);
+      bars.push([
+        [pickDegree(startIdx + 3), 1], // IV
+        [pickDegree(startIdx + 5), 1],
+        [pickDegree(startIdx + 4), 1], // V
+        [pickDegree(startIdx + 6), 1],
+      ]);
+
+      // Bars 7-8: Classical stepwise cadence to tonic
+      bars.push([
+        [pickDegree(startIdx + 4), 1],
+        [pickDegree(startIdx + 3), 1],
+        [pickDegree(startIdx + 2), 1],
+        [pickDegree(startIdx + 1), 1],
+      ]);
+      bars.push(mixRests ? [[pickDegree(startIdx), 2], [null, 2]] : [[pickDegree(startIdx), 4]]);
+    } else {
+      // Simandl Position-Shift Study: Low (0-4F) -> High (5-9F) -> Return (8 bars)
+      const shiftStyle = Math.random() < 0.5 ? '音階クライム' : 'アルペジオ移動';
+      motifLabel = `${key.name}・${shiftStyle}（0〜9F移動）`;
+
+      const low = Math.max(0, Math.min(rootIdx, scale.length - 11));
+      const high = Math.min(scale.length - 1, low + 10);
+
+      if (shiftStyle === '音階クライム') {
+        bars.push([[pickDegree(low), 1], [pickDegree(low + 1), 1], [pickDegree(low + 2), 1], [pickDegree(low + 3), 1]]);
+        bars.push([[pickDegree(low + 4), 1], [pickDegree(low + 5), 1], [pickDegree(low + 6), 1], [pickDegree(low + 7), 1]]);
+        bars.push([[pickDegree(low + 8), 1], [pickDegree(low + 9), 1], [pickDegree(high), 2]]);
+        bars.push([[pickDegree(high), 1], [pickDegree(high - 1), 1], [pickDegree(high - 2), 1], mixRests ? [null, 1] : [pickDegree(high - 3), 1]]);
+        bars.push([[pickDegree(high - 2), 1], [pickDegree(high - 4), 1], [pickDegree(high - 3), 1], [pickDegree(high - 5), 1]]);
+        bars.push([[pickDegree(low + 5), 1], [pickDegree(low + 4), 1], [pickDegree(low + 3), 1], [pickDegree(low + 2), 1]]);
+        bars.push([[pickDegree(low + 4), 1], [pickDegree(low + 2), 1], [pickDegree(low + 1), 1], [pickDegree(low + 4), 1]]);
+        bars.push(mixRests ? [[pickDegree(low), 2], [null, 2]] : [[pickDegree(low), 4]]);
+      } else {
+        // Broken octave & triad climb across neck positions
+        bars.push([[pickDegree(low), 1], [pickDegree(low + 2), 1], [pickDegree(low + 4), 1], [pickDegree(low + 7), 1]]);
+        bars.push([[pickDegree(low + 4), 1], [pickDegree(low + 7), 1], [pickDegree(low + 9), 1], [pickDegree(high), 1]]);
+        bars.push([[pickDegree(high), 2], [pickDegree(high - 1), 1], [pickDegree(high - 2), 1]]);
+        bars.push([[pickDegree(high - 3), 1], [pickDegree(high - 1), 1], [pickDegree(high - 2), 1], mixRests ? [null, 1] : [pickDegree(high - 4), 1]]);
+        bars.push([[pickDegree(low + 7), 1], [pickDegree(low + 5), 1], [pickDegree(low + 4), 1], [pickDegree(low + 2), 1]]);
+        bars.push([[pickDegree(low + 3), 1], [pickDegree(low + 5), 1], [pickDegree(low + 7), 1], [pickDegree(low + 5), 1]]);
+        bars.push([[pickDegree(low + 4), 1], [pickDegree(low + 2), 1], [pickDegree(low + 1), 1], [pickDegree(low - 1 >= 0 ? low - 1 : low + 1), 1]]);
+        bars.push(mixRests ? [[pickDegree(low), 2], [null, 2]] : [[pickDegree(low), 4]]);
+      }
+    }
+
+    return {
+      events: buildFixedEvents(bars),
+      subtitle: `シマンドル式・${motifLabel}`,
+      preferFlat: key.preferFlat,
+    };
+  }
 
   // =========================================================================
   // 4 Courses Registry
@@ -483,23 +618,21 @@ window.BASS_COURSES = (function () {
         },
         {
           id: 'simandl_1',
-          kind: 'fixed',
-          label: '5. シマンドル式 C音階＆3度（8小節）',
-          desc: 'コントラバス教本スタイル・1stポジション順次進行＆3度跳躍',
+          kind: 'simandl',
+          simandlMode: 'intervals',
+          label: '5. シマンドル式 音階＆跳躍（8小節・新譜生成）',
+          desc: 'コントラバス教本スタイル・調と跳躍度数を変えて無限生成（↻ 新譜対応）',
           fretRange: [0, 5],
-          bars: SIMANDL_1_BARS,
-          chords: null,
           defaultBpm: 78,
           preferFlat: false,
         },
         {
           id: 'simandl_2',
-          kind: 'fixed',
-          label: '6. シマンドル式 ポジション移動（8小節）',
-          desc: 'コントラバス教本スタイル・ロー〜ハイポジション移動練習',
+          kind: 'simandl',
+          simandlMode: 'shift',
+          label: '6. シマンドル式 ポジション移動（8小節・新譜生成）',
+          desc: 'コントラバス教本スタイル・0〜9F移動エチュードを無限生成（↻ 新譜対応）',
           fretRange: [0, 9],
-          bars: SIMANDL_2_BARS,
-          chords: null,
           defaultBpm: 74,
           preferFlat: false,
         },
@@ -611,23 +744,23 @@ window.BASS_COURSES = (function () {
         {
           id: 'pachelbel_canon',
           kind: 'fixed',
-          label: 'パッヘルベル：カノン メロディーソロ（8小節）',
-          desc: '定番メロディー＆8分音符変奏を4弦ベースソロ用に編曲（Gメジャー）',
-          fretRange: [0, 9],
+          label: 'パッヘルベル：カノン バイオリン主旋律（12小節）',
+          desc: '原調Dメジャー・有名な2分→4分→8分音符主旋律を原曲忠実に収録（0〜7F）',
+          fretRange: [0, 7],
           bars: CANON_BARS,
           chords: CANON_CHORDS,
-          defaultBpm: 68,
+          defaultBpm: 72,
           preferFlat: false,
         },
         {
           id: 'bach_air',
           kind: 'fixed',
-          label: 'バッハ：G線上のアリア メロディーソロ（8小節）',
-          desc: '誰もが知る美しい主旋律をベースソロ用に編曲（Gメジャー）',
-          fretRange: [2, 9],
+          label: 'バッハ：G線上のアリア 主旋律ソロ（11小節）',
+          desc: 'BWV 1068 バイオリン1原曲主旋律（Gメジャー移調・0〜9Fで弾けるソロ版）',
+          fretRange: [0, 9],
           bars: BACH_AIR_BARS,
           chords: BACH_AIR_CHORDS,
-          defaultBpm: 58,
+          defaultBpm: 96,
           preferFlat: false,
         },
         {
@@ -650,6 +783,7 @@ window.BASS_COURSES = (function () {
     THEORY_LEVELS,
     computeOptimalFingering,
     generateProgressionEvents,
+    generateSimandlEtude,
     buildFixedEvents,
   };
 })();

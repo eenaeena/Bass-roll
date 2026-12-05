@@ -108,6 +108,7 @@ const {
   THEORY_LEVELS,
   computeOptimalFingering,
   generateProgressionEvents,
+  generateSimandlEtude,
   buildFixedEvents,
 } = window.BASS_COURSES;
 
@@ -130,6 +131,7 @@ const state = {
 
   events: [],
   chords: null,
+  dynamicSubtitle: '',
   totalMeasures: 4,
   totalBeats: 16,
   viewStartMeasure: 0, // smoothly animated left edge of 4-bar sliding window
@@ -189,8 +191,8 @@ function getTargetViewStartMeasure(beat) {
 // =========================================================================
 // 3. Score Generation & Reset
 // =========================================================================
-function enrichEvents(rawEvents, item) {
-  const preferFlat = Boolean(item.preferFlat);
+function enrichEvents(rawEvents, item, preferFlatOverride = null) {
+  const preferFlat = preferFlatOverride !== null ? preferFlatOverride : Boolean(item.preferFlat);
   computeOptimalFingering(rawEvents, item.fretRange);
   for (const ev of rawEvents) {
     if (ev.isRest) continue;
@@ -307,11 +309,20 @@ function resetToStart() {
 function generateScore() {
   const item = getCurrentItem();
   let rawEvents;
+  let preferFlatOverride = null;
+  state.dynamicSubtitle = '';
 
   if (item.kind === 'drill') {
     state.totalMeasures = state.drillMeasures;
     state.chords = null;
     rawEvents = generateDrillEvents(item);
+  } else if (item.kind === 'simandl') {
+    const res = generateSimandlEtude(item, state.randomRests);
+    state.totalMeasures = 8;
+    state.chords = null;
+    state.dynamicSubtitle = res.subtitle;
+    preferFlatOverride = res.preferFlat;
+    rawEvents = res.events;
   } else if (item.kind === 'progression') {
     state.totalMeasures = item.chords.length;
     state.chords = item.chords;
@@ -322,8 +333,11 @@ function generateScore() {
     rawEvents = buildFixedEvents(item.bars);
   }
 
-  state.events = enrichEvents(rawEvents, item);
+  state.events = enrichEvents(rawEvents, item, preferFlatOverride);
   state.totalBeats = state.totalMeasures * 4;
+  if (state.dynamicSubtitle) {
+    document.getElementById('lessonBadge').textContent = state.dynamicSubtitle;
+  }
   buildMeasureProgressUI();
   resetToStart();
 }
