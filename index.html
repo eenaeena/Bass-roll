@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Bass-roll — 4弦ベース 楽譜×指板 動的ビジュアライザー</title>
-  <link rel="stylesheet" href="style.css?v=13" />
+  <link rel="stylesheet" href="style.css?v=14" />
 </head>
 <body>
   <div class="container">
@@ -128,10 +128,26 @@
           </select>
         </div>
 
-        <!-- Progression-only controls (Lv.1 .. Lv.6) -->
+        <!-- Root-study-only motif selector (1-note Root / 2-note / 3-note Triad) -->
+        <div id="rootMotifGroup" class="mini-group hidden" title="使う音数と定番モチーフを切り替え（1音＝3〜4弦限定／2・3音＝3〜4弦中心＋2弦）">
+          <span class="param-label">音数</span>
+          <div class="btn-group" id="rootMotifButtons">
+            <button data-motif="1" class="motif-btn active">1音(ルート)</button>
+            <button data-motif="2" class="motif-btn">2音</button>
+            <button data-motif="3" class="motif-btn">3音(トライアド)</button>
+          </div>
+        </div>
+
+        <!-- Progression-only controls (Lv.1 .. Lv.8) -->
         <div id="progressionLevelGroup" class="mini-group hidden">
           <label for="levelSelect" class="param-label">理論レベル</label>
           <select id="levelSelect" class="select-input"></select>
+        </div>
+
+        <!-- Fret-Zone Position Lock (for Root Studies & Jazz Progressions) -->
+        <div id="fretZoneGroup" class="mini-group hidden" title="3〜7F / 5〜9F / 7〜12F 縛りで指板ポジションを集中的に習得">
+          <label for="fretZoneSelect" class="param-label">指板枠</label>
+          <select id="fretZoneSelect" class="select-input"></select>
         </div>
 
         <!-- Fixed score info badge -->
@@ -139,7 +155,7 @@
           <span class="param-label">原曲スコア（最適運指を自動算出）</span>
         </div>
 
-        <!-- Random rest mix (for drills & progressions) -->
+        <!-- Random rest mix (for drills & Lv.1-6 progressions) -->
         <div id="restMixGroup" class="mini-group">
           <label class="checkbox-label" title="ランダム生成時に適度に休符を混ぜます">
             <input id="chkRandomRest" type="checkbox" checked />
@@ -170,10 +186,10 @@
       </div>
       <ul class="help-list">
         <li><strong>▶ 再生 / ⏸ 一時停止（Spaceキー）</strong>：その場で一時停止・再開できます。先頭へ戻すときは <strong>⏮ 戻る</strong> を押します。</li>
-        <li><strong>調号とキーモード</strong>：譜面先頭にキーに応じた♯／♭の調号を表示します。初心者の方は下部ドックの「<strong>Cメジャー</strong>」で調号なしに固定できます。</li>
-        <li><strong>音名リンク表示</strong>：譜面の音符の下と指板上の丸の中に音名を表示します。弦ごとの固定カラーで視覚的に対応づけできます。</li>
-        <li><strong>指板ガイド</strong>：「先読み」で次の音を直前に予告、「全音薄表示（全域）」で使用予定の音階を0〜12F全域に薄く表示します。</li>
-        <li><strong>4つのコース</strong>：下部ドックで「教本」「ブルース」「ジャズ」「クラシック」を切り替えられます。</li>
+        <li><strong>3つのコース</strong>：「<strong>基本</strong>（指板・3〜4弦ルート進行・12小節ブルース・シマンドル）」「<strong>ジャズ</strong>（ウォーキング＆2〜3音モチーフソロ）」「<strong>クラシック</strong>（ベースソロ名曲）」を切り替えられます。</li>
+        <li><strong>モチーフ練習＆指板枠縛り</strong>：1音ルート／2音／3音モチーフを定番リズムで練習でき、応用として <strong>3〜7F / 5〜9F / 7〜12F 縛り</strong> も選べます。</li>
+        <li><strong>調号とキーモード</strong>：譜面先頭にキーに応じた♯／♭の調号を表示します。初心者の方は「<strong>Cメジャー</strong>」で調号なしに固定できます。</li>
+        <li><strong>音名リンク＆全域ガイド</strong>：譜面の音符の下と指板の丸の中に音名を表示。「全音薄表示（全域）」で使用音階を0〜12F全域に薄く表示します。</li>
       </ul>
       <div class="modal-footer">
         <span class="modal-tip">※ 譜面クリックで移動・確認、指板クリックで直接試奏できます</span>
@@ -182,7 +198,7 @@
     </div>
   </div>
 
-  <script src="courses.js?v=13"></script>
-  <script src="app.js?v=13"></script>
+  <script src="courses.js?v=14"></script>
+  <script src="app.js?v=14"></script>
 </body>
 </html>

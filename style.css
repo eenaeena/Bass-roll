@@ -426,7 +426,8 @@ body {
 }
 
 .measure-btn,
-.keymode-btn {
+.keymode-btn,
+.motif-btn {
   border: none;
   border-radius: 5px;
   padding: 2px 8px;
@@ -439,7 +440,8 @@ body {
 }
 
 .measure-btn.active,
-.keymode-btn.active {
+.keymode-btn.active,
+.motif-btn.active {
   background: var(--primary);
   color: var(--primary-fg);
 }

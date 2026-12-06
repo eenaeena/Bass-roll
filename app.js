@@ -199,8 +199,11 @@ const RHYTHM_PATTERNS = {
 const {
   COURSES,
   THEORY_LEVELS,
+  FRET_ZONES,
+  getZoneById,
   computeOptimalFingering,
   generateProgressionEvents,
+  generateRootStudy,
   generateSimandlEtude,
   generateMusicalDrill,
   buildFixedEvents,
@@ -212,6 +215,8 @@ const state = {
   courseId: 'method',
   itemId: 'nat_0_3',
   keyMode: 'random', // 'random' | 'c_major'
+  rootMotifCount: 1, // 1 (Root) | 2 (2-note) | 3 (Triad)
+  fretZoneId: 'auto', // 'auto' | '0_4' | '3_7' | '5_9' | '7_12'
   drillMeasures: 4,
   rhythmMode: 'quarter',
   theoryLevel: 3,
@@ -284,15 +289,14 @@ function getTargetViewStartMeasure(beat) {
   const visible = getVisibleBarCount();
   if (state.totalMeasures <= visible) return 0;
   const curM = Math.max(0, Math.floor(Math.max(0, beat) / 4));
-  // Keep focus on slot 1 (2nd visible measure) once reaching measure 2 -> always 2 measures lookahead
   return Math.max(0, Math.min(state.totalMeasures - visible, curM - 1));
 }
 
 // =========================================================================
 // 3. Score Generation & Reset
 // =========================================================================
-function enrichEvents(rawEvents, fretRange, keySig = 0, preferFlat = false) {
-  computeOptimalFingering(rawEvents, fretRange);
+function enrichEvents(rawEvents, fretRange, keySig = 0, preferFlat = false, fingeringOptions = {}) {
+  computeOptimalFingering(rawEvents, fretRange, fingeringOptions);
   for (const ev of rawEvents) {
     if (ev.isRest) continue;
     ev.info = midiToInfo(ev.midi, keySig, preferFlat);
@@ -413,6 +417,7 @@ function generateScore() {
   let keySig = item.keySig || 0;
   let preferFlat = Boolean(item.preferFlat);
   let fretRange = item.fretRange || [0, 5];
+  let fingeringOptions = {};
   state.dynamicSubtitle = '';
 
   if (item.kind === 'drill') {
@@ -430,6 +435,16 @@ function generateScore() {
       preferFlat = false;
       rawEvents = generateDrillEvents(item);
     }
+  } else if (item.kind === 'root_study') {
+    const res = generateRootStudy(item, state.rootMotifCount, state.keyMode, state.fretZoneId);
+    state.totalMeasures = res.chords.length;
+    state.chords = res.chords;
+    state.dynamicSubtitle = res.subtitle;
+    keySig = res.keySig;
+    preferFlat = res.preferFlat;
+    fretRange = res.fretRange;
+    fingeringOptions = res.fingeringOptions || {};
+    rawEvents = res.events;
   } else if (item.kind === 'simandl') {
     const res = generateSimandlEtude(item, state.randomRests, state.keyMode);
     state.totalMeasures = 8;
@@ -448,10 +463,25 @@ function generateScore() {
     if (shift) {
       keySig = 0;
       preferFlat = false;
-      const lvInfo = THEORY_LEVELS.find(l => l.id === state.theoryLevel) || THEORY_LEVELS[0];
-      state.dynamicSubtitle = `${item.label}（Cメジャー移調）・ ${lvInfo.desc}`;
     }
-    rawEvents = generateProgressionEvents(activeChords, state.theoryLevel, state.randomRests);
+    const zone = getZoneById(state.fretZoneId);
+    const isBoxLocked = zone.range !== null;
+    if (isBoxLocked) {
+      fretRange = zone.range;
+      fingeringOptions = { allowedStrings: [0, 1, 2, 3], strictFretRange: true };
+    }
+    const res = generateProgressionEvents(activeChords, state.theoryLevel, state.randomRests, {
+      fretRange,
+      allowedStrings: [0, 1, 2, 3],
+      strictFretRange: isBoxLocked,
+    });
+    rawEvents = res.events;
+    const lvInfo = THEORY_LEVELS.find(l => l.id === state.theoryLevel) || THEORY_LEVELS[0];
+    const parts = [shift ? `${item.label}（Cメジャー移調）` : item.label];
+    if (res.motifLabel) parts.push(res.motifLabel);
+    else parts.push(lvInfo.label);
+    if (isBoxLocked) parts.push(zone.label);
+    state.dynamicSubtitle = parts.join(' ・ ');
   } else {
     state.totalMeasures = item.bars.length;
     const shift = (isCMajorMode && item.cMajorShift) ? item.cMajorShift : 0;
@@ -471,7 +501,7 @@ function generateScore() {
   state.keySig = keySig;
   state.activePreferFlat = preferFlat;
   state.activeFretRange = fretRange;
-  state.events = enrichEvents(rawEvents, fretRange, keySig, preferFlat);
+  state.events = enrichEvents(rawEvents, fretRange, keySig, preferFlat, fingeringOptions);
   state.totalBeats = state.totalMeasures * 4;
 
   // Build full-neck scale pitch-class set for experimental neck-wide dimmed guide
@@ -487,9 +517,6 @@ function generateScore() {
 
   if (state.dynamicSubtitle) {
     document.getElementById('lessonBadge').textContent = state.dynamicSubtitle;
-  } else if (item.kind === 'progression') {
-    const lvInfo = THEORY_LEVELS.find(l => l.id === state.theoryLevel) || THEORY_LEVELS[0];
-    document.getElementById('lessonBadge').textContent = `${item.label} ・ ${lvInfo.desc}`;
   } else {
     document.getElementById('lessonBadge').textContent = item.desc;
   }
@@ -1927,7 +1954,7 @@ function tick(now) {
 }
 
 // =========================================================================
-// 9. UI Controls (4 Courses, Items, Key Mode, Theory Levels & Direct Input)
+// 9. UI Controls (3 Courses, Items, Key Mode, Motifs, Fret Zones & Input)
 // =========================================================================
 function syncBpmUI(newBpm) {
   state.bpm = newBpm;
@@ -1938,14 +1965,24 @@ function syncBpmUI(newBpm) {
 function updateContextControlsUI() {
   const item = getCurrentItem();
   const isDrill = item.kind === 'drill';
+  const isRootStudy = item.kind === 'root_study';
   const isProg = item.kind === 'progression';
   const isFixed = item.kind === 'fixed';
+  const isJazzMotif = isProg && (state.theoryLevel === 7 || state.theoryLevel === 8);
 
   document.getElementById('drillMeasuresGroup').classList.toggle('hidden', !isDrill);
   document.getElementById('drillRhythmGroup').classList.toggle('hidden', !isDrill);
+  document.getElementById('rootMotifGroup').classList.toggle('hidden', !isRootStudy);
   document.getElementById('progressionLevelGroup').classList.toggle('hidden', !isProg);
+  document.getElementById('fretZoneGroup').classList.toggle('hidden', !(isRootStudy || isProg));
   document.getElementById('fixedScoreGroup').classList.toggle('hidden', !isFixed);
-  document.getElementById('restMixGroup').classList.toggle('hidden', isFixed);
+  document.getElementById('restMixGroup').classList.toggle('hidden', isFixed || isRootStudy || isJazzMotif);
+
+  // Update "auto" option label contextually so users immediately see 3-4弦中心 vs 標準
+  const zoneSel = document.getElementById('fretZoneSelect');
+  if (zoneSel && zoneSel.options && zoneSel.options.length > 0) {
+    zoneSel.options[0].textContent = isRootStudy ? '3〜4弦中心（標準）' : '標準（自動）';
+  }
 
   const btnRegen = document.getElementById('btnRegen');
   btnRegen.disabled = isFixed;
@@ -1975,9 +2012,15 @@ function selectItem(itemId) {
         state.rhythmMode = found.defaultRhythm || 'quarter';
         state.drillMeasures = found.defaultMeasures || 4;
         document.getElementById('rhythmSelect').value = state.rhythmMode;
+      } else if (found.kind === 'root_study') {
+        state.rootMotifCount = found.defaultMotifCount || 1;
+        state.fretZoneId = found.defaultFretZone || 'auto';
+        document.getElementById('fretZoneSelect').value = state.fretZoneId;
       } else if (found.kind === 'progression') {
         state.theoryLevel = found.defaultLevel || 3;
+        state.fretZoneId = found.defaultFretZone || 'auto';
         document.getElementById('levelSelect').value = String(state.theoryLevel);
+        document.getElementById('fretZoneSelect').value = state.fretZoneId;
       }
       if (found.defaultBpm) {
         syncBpmUI(found.defaultBpm);
@@ -1991,6 +2034,7 @@ function selectItem(itemId) {
   renderItemControls();
   updateMeasureButtons();
   updateKeyModeButtons();
+  updateMotifButtons();
   updateContextControlsUI();
   generateScore();
   if (state.isPlaying) startPlayback();
@@ -2052,6 +2096,18 @@ function populateLevelSelect() {
   }
 }
 
+function populateFretZoneSelect() {
+  const sel = document.getElementById('fretZoneSelect');
+  sel.innerHTML = '';
+  for (const z of FRET_ZONES) {
+    const opt = document.createElement('option');
+    opt.value = z.id;
+    opt.textContent = z.label;
+    if (z.id === state.fretZoneId) opt.selected = true;
+    sel.appendChild(opt);
+  }
+}
+
 function updateMeasureButtons() {
   document.querySelectorAll('.measure-btn').forEach(btn => {
     const m = Number(btn.dataset.measures);
@@ -2062,6 +2118,13 @@ function updateMeasureButtons() {
 function updateKeyModeButtons() {
   document.querySelectorAll('.keymode-btn').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.keymode === state.keyMode);
+  });
+}
+
+function updateMotifButtons() {
+  document.querySelectorAll('.motif-btn').forEach(btn => {
+    const cnt = Number(btn.dataset.motif);
+    btn.classList.toggle('active', cnt === state.rootMotifCount);
   });
 }
 
@@ -2179,6 +2242,24 @@ document.querySelectorAll('.keymode-btn').forEach(btn => {
   });
 });
 
+document.querySelectorAll('.motif-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const nextCnt = Number(btn.dataset.motif);
+    state.rootMotifCount = nextCnt;
+    updateMotifButtons();
+    stopActiveBassVoice();
+    generateScore();
+    if (state.isPlaying) startPlayback();
+  });
+});
+
+document.getElementById('fretZoneSelect').addEventListener('change', (e) => {
+  state.fretZoneId = e.target.value;
+  stopActiveBassVoice();
+  generateScore();
+  if (state.isPlaying) startPlayback();
+});
+
 document.querySelectorAll('.measure-btn').forEach(btn => {
   btn.addEventListener('click', () => {
     state.drillMeasures = Number(btn.dataset.measures);
@@ -2250,10 +2331,12 @@ window.addEventListener('keydown', (e) => {
 const savedTheme = (() => { try { return localStorage.getItem('bass-roll-theme'); } catch (_) { return null; } })();
 applyTheme(savedTheme || 'dark');
 populateLevelSelect();
+populateFretZoneSelect();
 renderCourseTabs();
 renderItemControls();
 updateMeasureButtons();
 updateKeyModeButtons();
+updateMotifButtons();
 updateContextControlsUI();
 generateScore();
 requestAnimationFrame(tick);
