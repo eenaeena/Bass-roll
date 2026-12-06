@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Bass-roll — 4弦ベース 楽譜×指板 動的ビジュアライザー</title>
-  <link rel="stylesheet" href="style.css?v=8" />
+  <link rel="stylesheet" href="style.css?v=13" />
 </head>
 <body>
   <div class="container">
@@ -36,85 +36,58 @@
       </div>
     </header>
 
-    <!-- Staff View (DTM Playhead + 4-Bar Sliding Window for Long Pieces) -->
-    <section class="card card-tight">
-      <div class="card-header">
-        <div class="card-header-left">
-          <span class="section-label">ヘ音記号スコア</span>
-          <span id="lessonBadge" class="badge"></span>
+    <!-- Tightly Coupled Staff + Fretboard Stage -->
+    <div class="stage-stack">
+      <!-- Staff View (Bass Clef + Key Signature + Note Names + 4-Bar Sliding Window) -->
+      <section class="card card-stage">
+        <div class="card-header">
+          <div class="card-header-left">
+            <span class="section-label">ヘ音記号スコア</span>
+            <span id="lessonBadge" class="badge"></span>
+          </div>
+          <div class="card-header-right">
+            <div id="measureProgressWrap" class="measure-progress hidden" title="クリックで任意の小節へジャンプ"></div>
+            <span id="beatIndicator" class="beat-indicator">小節 1 / 4 ・ 拍 1</span>
+          </div>
         </div>
-        <div class="card-header-right">
-          <div id="measureProgressWrap" class="measure-progress hidden" title="クリックで任意の小節へジャンプ"></div>
-          <span id="beatIndicator" class="beat-indicator">小節 1 / 4 ・ 拍 1</span>
+        <div class="canvas-frame">
+          <canvas id="staffCanvas" class="staff-canvas"></canvas>
         </div>
-      </div>
-      <div class="canvas-frame">
-        <canvas id="staffCanvas" class="staff-canvas"></canvas>
-      </div>
-    </section>
+      </section>
 
-    <!-- Large Live Position Callout ("○弦○F-C") -->
-    <section id="calloutCard" class="card callout-card">
-      <div class="callout-left">
-        <div id="calloutDot" class="callout-dot"></div>
-        <div class="callout-text-wrap">
-          <div id="calloutMain" class="callout-main">— 弦 — F - —</div>
+      <!-- Fretboard Canvas (Header removed; visual checkboxes placed below) -->
+      <section class="card card-stage fretboard-card">
+        <div class="canvas-frame">
+          <canvas id="fretCanvas" class="fret-canvas"></canvas>
         </div>
-        <span id="openTag" class="open-tag hidden">開放弦</span>
-      </div>
-
-      <div class="callout-right">
-        <div id="chordMeta" class="callout-meta hidden">
-          <span class="callout-caption">コード</span>
-          <span id="currentChord" class="callout-chord">—</span>
+        <div class="fret-footer">
+          <div class="visual-toggles">
+            <label class="checkbox-label" title="次の音を発音の少し前に指板上で予告表示します">
+              <input id="chkLookahead" type="checkbox" checked />
+              <span>先読み</span>
+            </label>
+            <label class="checkbox-label" title="使用予定の音階・音を0〜12F指板全域に薄く表示します（実験機能）">
+              <input id="chkAllNotes" type="checkbox" checked />
+              <span>全音薄表示（全域）</span>
+            </label>
+            <label class="checkbox-label">
+              <input id="chkTrail" type="checkbox" checked />
+              <span>残像</span>
+            </label>
+            <label class="checkbox-label" title="現在発音中の音と同じ高さの異弦ポジションを破線丸で表示">
+              <input id="chkGhost" type="checkbox" checked />
+              <span>同音 (○)</span>
+            </label>
+          </div>
+          <div class="legend-items">
+            <span class="legend-item"><span class="dot-swatch" style="background:#38bdf8"></span>1G</span>
+            <span class="legend-item"><span class="dot-swatch" style="background:#34d399"></span>2D</span>
+            <span class="legend-item"><span class="dot-swatch" style="background:#fbbf24"></span>3A</span>
+            <span class="legend-item"><span class="dot-swatch" style="background:#fb7185"></span>4E</span>
+          </div>
         </div>
-        <div class="callout-meta callout-meta-divider">
-          <span class="callout-caption">次の音</span>
-          <span id="nextCallout" class="callout-next">—</span>
-        </div>
-        <div class="callout-meta callout-meta-divider">
-          <span class="callout-caption">同音</span>
-          <span id="altCount" class="callout-alt">—</span>
-        </div>
-      </div>
-    </section>
-
-    <!-- Fretboard Canvas -->
-    <section class="card card-tight fretboard-card">
-      <div class="card-header">
-        <span class="section-label">4弦ベース指板（● リアルタイム移動＋残像）</span>
-        <div class="visual-toggles">
-          <label class="checkbox-label" title="次の音を発音の少し前に指板上で予告表示します">
-            <input id="chkLookahead" type="checkbox" checked />
-            <span>先読み</span>
-          </label>
-          <label class="checkbox-label" title="表示中の小節に出てくる音をすべて薄く表示します（超初心者向け）">
-            <input id="chkAllNotes" type="checkbox" checked />
-            <span>全音薄表示</span>
-          </label>
-          <label class="checkbox-label">
-            <input id="chkTrail" type="checkbox" checked />
-            <span>残像</span>
-          </label>
-          <label class="checkbox-label">
-            <input id="chkGhost" type="checkbox" checked />
-            <span>同音 (○)</span>
-          </label>
-          <label class="checkbox-label">
-            <input id="chkStringColor" type="checkbox" checked />
-            <span>弦カラー</span>
-          </label>
-          <label class="checkbox-label">
-            <input id="chkCallout" type="checkbox" checked />
-            <span>現在地表示</span>
-          </label>
-        </div>
-      </div>
-
-      <div class="canvas-frame">
-        <canvas id="fretCanvas" class="fret-canvas"></canvas>
-      </div>
-    </section>
+      </section>
+    </div>
 
     <!-- Compact Course & Controls Dock (Below Fretboard) -->
     <section class="card card-tight controls-dock">
@@ -126,6 +99,15 @@
 
       <!-- Row 2: Context-Aware Controls -->
       <div class="dock-row dock-params">
+        <!-- Key Mode Selector (Random / Beginner C Major) -->
+        <div id="keyModeGroup" class="mini-group" title="ランダム調（12キー／原調）と初心者向けCメジャー固定を切り替え">
+          <span class="param-label">キー</span>
+          <div class="btn-group" id="keyModeButtons">
+            <button data-keymode="random" class="keymode-btn active">ランダム</button>
+            <button data-keymode="c_major" class="keymode-btn">Cメジャー</button>
+          </div>
+        </div>
+
         <!-- Drill-only controls (Measures & Rhythm) -->
         <div id="drillMeasuresGroup" class="mini-group">
           <span class="param-label">小節</span>
@@ -175,13 +157,6 @@
             <span>クリック</span>
           </label>
         </div>
-
-        <div class="legend-items">
-          <span class="legend-item"><span class="dot-swatch" style="background:#38bdf8"></span>1G</span>
-          <span class="legend-item"><span class="dot-swatch" style="background:#34d399"></span>2D</span>
-          <span class="legend-item"><span class="dot-swatch" style="background:#fbbf24"></span>3A</span>
-          <span class="legend-item"><span class="dot-swatch" style="background:#fb7185"></span>4E</span>
-        </div>
       </div>
     </section>
   </div>
@@ -195,10 +170,10 @@
       </div>
       <ul class="help-list">
         <li><strong>▶ 再生 / ⏸ 一時停止（Spaceキー）</strong>：その場で一時停止・再開できます。先頭へ戻すときは <strong>⏮ 戻る</strong> を押します。</li>
+        <li><strong>調号とキーモード</strong>：譜面先頭にキーに応じた♯／♭の調号を表示します。初心者の方は下部ドックの「<strong>Cメジャー</strong>」で調号なしに固定できます。</li>
+        <li><strong>音名リンク表示</strong>：譜面の音符の下と指板上の丸の中に音名を表示します。弦ごとの固定カラーで視覚的に対応づけできます。</li>
+        <li><strong>指板ガイド</strong>：「先読み」で次の音を直前に予告、「全音薄表示（全域）」で使用予定の音階を0〜12F全域に薄く表示します。</li>
         <li><strong>4つのコース</strong>：下部ドックで「教本」「ブルース」「ジャズ」「クラシック」を切り替えられます。</li>
-        <li><strong>長尺スライド表示</strong>：8〜32小節の曲は1段4小節で左へ滑らかにスライドします（右上バーで任意の小節へジャンプ可）。</li>
-        <li><strong>理論レベル（ブルース／ジャズ）</strong>：同じコード進行のまま Lv.1 ルート弾き〜Lv.6 ペンタ・8分装飾まで段階練習できます。</li>
-        <li><strong>初心者ガイド</strong>：「先読み」で次の音を直前に予告、「全音薄表示」で表示中の全ポジションを薄く表示できます。</li>
       </ul>
       <div class="modal-footer">
         <span class="modal-tip">※ 譜面クリックで移動・確認、指板クリックで直接試奏できます</span>
@@ -207,7 +182,7 @@
     </div>
   </div>
 
-  <script src="courses.js?v=12"></script>
-  <script src="app.js?v=12"></script>
+  <script src="courses.js?v=13"></script>
+  <script src="app.js?v=13"></script>
 </body>
 </html>

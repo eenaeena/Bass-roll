@@ -3,64 +3,157 @@
 // =========================================================================
 // Top-to-bottom on fretboard: String 1 (G) -> String 4 (E)
 const STRINGS = [
-  { num: 1, name: 'G', openMidi: 43, color: '#38bdf8', gauge: 1.8 }, // G2 (written G3)
-  { num: 2, name: 'D', openMidi: 38, color: '#34d399', gauge: 2.6 }, // D2 (written D3)
-  { num: 3, name: 'A', openMidi: 33, color: '#fbbf24', gauge: 3.6 }, // A1 (written A2)
-  { num: 4, name: 'E', openMidi: 28, color: '#fb7185', gauge: 4.8 }, // E1 (written E2)
+  { num: 1, name: 'G', openMidi: 43, color: '#38bdf8', lightText: '#0284c7', gauge: 1.8 }, // G2 (written G3)
+  { num: 2, name: 'D', openMidi: 38, color: '#34d399', lightText: '#059669', gauge: 2.6 }, // D2 (written D3)
+  { num: 3, name: 'A', openMidi: 33, color: '#fbbf24', lightText: '#b45309', gauge: 3.6 }, // A1 (written A2)
+  { num: 4, name: 'E', openMidi: 28, color: '#fb7185', lightText: '#e11d48', gauge: 4.8 }, // E1 (written E2)
 ];
 
 const MAX_FRET = 12;
 
+const DIATONIC_LETTERS = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
+const NAT_PC = [0, 2, 4, 5, 7, 9, 11];
+const SHARP_ORDER_DIATONIC = [3, 0, 4, 1, 5, 2, 6]; // F, C, G, D, A, E, B
+const FLAT_ORDER_DIATONIC  = [6, 2, 5, 1, 4, 0, 3]; // B, E, A, D, G, C, F
+// Textbook Bass Clef staffStep positions for Key Signatures (Line 1 G2 = 0)
+const BASS_SHARP_STEPS = [6, 3, 7, 4, 1, 5, 2];     // F#, C#, G#, D#, A#, E#, B#
+const BASS_FLAT_STEPS  = [2, 5, 1, 4, 0, 3, -1];    // Bb, Eb, Ab, Db, Gb, Cb, Fb
+
 const PITCH_SPELLING_SHARP = [
-  { letter: 'C', acc: '', diatonic: 0 },
-  { letter: 'C', acc: '♯', diatonic: 0 },
-  { letter: 'D', acc: '', diatonic: 1 },
-  { letter: 'D', acc: '♯', diatonic: 1 },
-  { letter: 'E', acc: '', diatonic: 2 },
-  { letter: 'F', acc: '', diatonic: 3 },
-  { letter: 'F', acc: '♯', diatonic: 3 },
-  { letter: 'G', acc: '', diatonic: 4 },
-  { letter: 'G', acc: '♯', diatonic: 4 },
-  { letter: 'A', acc: '', diatonic: 5 },
-  { letter: 'A', acc: '♯', diatonic: 5 },
-  { letter: 'B', acc: '', diatonic: 6 },
+  { letter: 'C', acc: '',  alt: 0, diatonic: 0 },
+  { letter: 'C', acc: '♯', alt: 1, diatonic: 0 },
+  { letter: 'D', acc: '',  alt: 0, diatonic: 1 },
+  { letter: 'D', acc: '♯', alt: 1, diatonic: 1 },
+  { letter: 'E', acc: '',  alt: 0, diatonic: 2 },
+  { letter: 'F', acc: '',  alt: 0, diatonic: 3 },
+  { letter: 'F', acc: '♯', alt: 1, diatonic: 3 },
+  { letter: 'G', acc: '',  alt: 0, diatonic: 4 },
+  { letter: 'G', acc: '♯', alt: 1, diatonic: 4 },
+  { letter: 'A', acc: '',  alt: 0, diatonic: 5 },
+  { letter: 'A', acc: '♯', alt: 1, diatonic: 5 },
+  { letter: 'B', acc: '',  alt: 0, diatonic: 6 },
 ];
 
 const PITCH_SPELLING_FLAT = [
-  { letter: 'C', acc: '', diatonic: 0 },
-  { letter: 'D', acc: '♭', diatonic: 1 },
-  { letter: 'D', acc: '', diatonic: 1 },
-  { letter: 'E', acc: '♭', diatonic: 2 },
-  { letter: 'E', acc: '', diatonic: 2 },
-  { letter: 'F', acc: '', diatonic: 3 },
-  { letter: 'G', acc: '♭', diatonic: 4 },
-  { letter: 'G', acc: '', diatonic: 4 },
-  { letter: 'A', acc: '♭', diatonic: 5 },
-  { letter: 'A', acc: '', diatonic: 5 },
-  { letter: 'B', acc: '♭', diatonic: 6 },
-  { letter: 'B', acc: '', diatonic: 6 },
+  { letter: 'C', acc: '',  alt: 0,  diatonic: 0 },
+  { letter: 'D', acc: '♭', alt: -1, diatonic: 1 },
+  { letter: 'D', acc: '',  alt: 0,  diatonic: 1 },
+  { letter: 'E', acc: '♭', alt: -1, diatonic: 2 },
+  { letter: 'E', acc: '',  alt: 0,  diatonic: 2 },
+  { letter: 'F', acc: '',  alt: 0,  diatonic: 3 },
+  { letter: 'G', acc: '♭', alt: -1, diatonic: 4 },
+  { letter: 'G', acc: '',  alt: 0,  diatonic: 4 },
+  { letter: 'A', acc: '♭', alt: -1, diatonic: 5 },
+  { letter: 'A', acc: '',  alt: 0,  diatonic: 5 },
+  { letter: 'B', acc: '♭', alt: -1, diatonic: 6 },
+  { letter: 'B', acc: '',  alt: 0,  diatonic: 6 },
 ];
 
-function midiToInfo(soundingMidi, preferFlat = false) {
+function getKeyAltMap(keySig = 0) {
+  const alts = [0, 0, 0, 0, 0, 0, 0];
+  if (keySig > 0) {
+    const n = Math.min(7, keySig);
+    for (let i = 0; i < n; i++) alts[SHARP_ORDER_DIATONIC[i]] = 1;
+  } else if (keySig < 0) {
+    const n = Math.min(7, -keySig);
+    for (let i = 0; i < n; i++) alts[FLAT_ORDER_DIATONIC[i]] = -1;
+  }
+  return alts;
+}
+
+function getKeyScalePcs(keySig = 0) {
+  const alts = getKeyAltMap(keySig);
+  const pcs = new Set();
+  for (let d = 0; d < 7; d++) {
+    pcs.add(((NAT_PC[d] + alts[d]) % 12 + 12) % 12);
+  }
+  return pcs;
+}
+
+function midiToInfo(soundingMidi, keySig = 0, preferFlat = false) {
   const writtenMidi = soundingMidi + 12;
   const pc = ((writtenMidi % 12) + 12) % 12;
-  const octave = Math.floor(writtenMidi / 12) - 1;
-  let sp;
-  if (preferFlat) {
-    sp = PITCH_SPELLING_FLAT[pc];
-  } else {
-    if (pc === 10 || pc === 3) sp = PITCH_SPELLING_FLAT[pc];
-    else sp = PITCH_SPELLING_SHARP[pc];
+  const keyAlts = getKeyAltMap(keySig);
+
+  // 1) Prefer diatonic spelling belonging to the active key signature
+  for (let d = 0; d < 7; d++) {
+    const alt = keyAlts[d];
+    if (((NAT_PC[d] + alt) % 12 + 12) % 12 === pc) {
+      const oct = Math.round((writtenMidi - NAT_PC[d] - alt) / 12) - 1;
+      const letter = DIATONIC_LETTERS[d];
+      const acc = alt === 1 ? '♯' : (alt === -1 ? '♭' : '');
+      const absDiatonic = oct * 7 + d;
+      const staffStep = absDiatonic - 18; // G2 = 2 * 7 + 4 = 18
+      return {
+        midi: soundingMidi,
+        pc,
+        letter,
+        alt,
+        acc,
+        name: letter + acc,
+        fullName: letter + acc + (oct - 1),
+        diatonic: d,
+        absDiatonic,
+        staffStep,
+      };
+    }
   }
+
+  // 2) Chromatic / non-diatonic tone:
+  //    If pitch class is a natural white key (e.g. F natural in G major), spell as natural (triggers ♮)
+  const octave = Math.floor(writtenMidi / 12) - 1;
+  const natIdx = NAT_PC.indexOf(pc);
+  let sp;
+  if (natIdx !== -1) {
+    sp = { letter: DIATONIC_LETTERS[natIdx], acc: '', alt: 0, diatonic: natIdx };
+  } else if (keySig < 0 || preferFlat) {
+    sp = PITCH_SPELLING_FLAT[pc];
+  } else if (keySig > 0) {
+    sp = PITCH_SPELLING_SHARP[pc];
+  } else {
+    sp = (pc === 10 || pc === 3) ? PITCH_SPELLING_FLAT[pc] : PITCH_SPELLING_SHARP[pc];
+  }
+
   const absDiatonic = octave * 7 + sp.diatonic;
-  const staffStep = absDiatonic - 18; // G2 = 2 * 7 + 4 = 18
+  const staffStep = absDiatonic - 18;
   return {
     midi: soundingMidi,
+    pc,
+    letter: sp.letter,
+    alt: sp.alt,
+    acc: sp.acc,
     name: sp.letter + sp.acc,
     fullName: sp.letter + sp.acc + (octave - 1),
-    acc: sp.acc,
+    diatonic: sp.diatonic,
+    absDiatonic,
     staffStep,
   };
+}
+
+function assignDisplayAccidentals(events, keySig = 0) {
+  const keyAlts = getKeyAltMap(keySig);
+  let currentMeasure = -1;
+  let measureState = {};
+
+  for (const ev of events) {
+    if (ev.isRest || !ev.info) {
+      ev.displayAcc = '';
+      continue;
+    }
+    const m = Math.floor(ev.startBeat / 4);
+    if (m !== currentMeasure) {
+      currentMeasure = m;
+      measureState = {};
+    }
+    const key = ev.info.absDiatonic;
+    const expectedAlt = (key in measureState) ? measureState[key] : keyAlts[ev.info.diatonic];
+    if (ev.info.alt !== expectedAlt) {
+      ev.displayAcc = ev.info.alt === 1 ? '♯' : (ev.info.alt === -1 ? '♭' : '♮');
+      measureState[key] = ev.info.alt;
+    } else {
+      ev.displayAcc = '';
+    }
+  }
 }
 
 function getAllPositionsForMidi(midi) {
@@ -111,11 +204,14 @@ const {
   generateSimandlEtude,
   generateMusicalDrill,
   buildFixedEvents,
+  transposeChordSymbol,
+  transposeBars,
 } = window.BASS_COURSES;
 
 const state = {
   courseId: 'method',
   itemId: 'nat_0_3',
+  keyMode: 'random', // 'random' | 'c_major'
   drillMeasures: 4,
   rhythmMode: 'quarter',
   theoryLevel: 3,
@@ -127,11 +223,13 @@ const state = {
   showAllNotes: true,
   showTrail: true,
   showGhost: true,
-  showStringColor: true,
-  showCallout: true,
 
   events: [],
   chords: null,
+  keySig: 0,
+  activePreferFlat: false,
+  activeFretRange: [0, 5],
+  activeScalePcs: new Set([0, 2, 4, 5, 7, 9, 11]),
   dynamicSubtitle: '',
   totalMeasures: 4,
   totalBeats: 16,
@@ -157,6 +255,7 @@ const state = {
     stringIdx: 0,
     fret: 0,
     midi: null,
+    name: '',
     alts: [],
     attackTime: 0,
     isRest: false,
@@ -192,14 +291,14 @@ function getTargetViewStartMeasure(beat) {
 // =========================================================================
 // 3. Score Generation & Reset
 // =========================================================================
-function enrichEvents(rawEvents, item, preferFlatOverride = null) {
-  const preferFlat = preferFlatOverride !== null ? preferFlatOverride : Boolean(item.preferFlat);
-  computeOptimalFingering(rawEvents, item.fretRange);
+function enrichEvents(rawEvents, fretRange, keySig = 0, preferFlat = false) {
+  computeOptimalFingering(rawEvents, fretRange);
   for (const ev of rawEvents) {
     if (ev.isRest) continue;
-    ev.info = midiToInfo(ev.midi, preferFlat);
+    ev.info = midiToInfo(ev.midi, keySig, preferFlat);
     ev.alts = getAllPositionsForMidi(ev.midi);
   }
+  assignDisplayAccidentals(rawEvents, keySig);
   return rawEvents;
 }
 
@@ -298,10 +397,10 @@ function resetToStart() {
     state.dot.stringIdx = firstNote.stringIdx;
     state.dot.fret = firstNote.fret;
     state.dot.midi = firstNote.midi;
+    state.dot.name = firstNote.info ? firstNote.info.name : '';
     state.dot.alts = firstNote.alts;
     state.dot.color = STRINGS[firstNote.stringIdx].color;
     state.dot.isRest = Boolean(firstEvent && firstEvent.isRest);
-    updateCallout(firstEvent || firstNote, findNextNote(0), false, 0);
   }
   updateBeatIndicator(0);
   updateMeasureProgressUI(0, true);
@@ -309,56 +408,94 @@ function resetToStart() {
 
 function generateScore() {
   const item = getCurrentItem();
+  const isCMajorMode = state.keyMode === 'c_major';
   let rawEvents;
-  let preferFlatOverride = null;
+  let keySig = item.keySig || 0;
+  let preferFlat = Boolean(item.preferFlat);
+  let fretRange = item.fretRange || [0, 5];
   state.dynamicSubtitle = '';
 
   if (item.kind === 'drill') {
     state.totalMeasures = state.drillMeasures;
     if (item.musicalDrill) {
-      const res = generateMusicalDrill(item, state.drillMeasures, state.rhythmMode, state.randomRests);
+      const res = generateMusicalDrill(item, state.drillMeasures, state.rhythmMode, state.randomRests, state.keyMode);
       state.chords = res.chords;
       state.dynamicSubtitle = res.subtitle;
-      preferFlatOverride = res.preferFlat;
+      keySig = res.keySig;
+      preferFlat = res.preferFlat;
       rawEvents = res.events;
     } else {
       state.chords = null;
+      keySig = 0;
+      preferFlat = false;
       rawEvents = generateDrillEvents(item);
     }
   } else if (item.kind === 'simandl') {
-    const res = generateSimandlEtude(item, state.randomRests);
+    const res = generateSimandlEtude(item, state.randomRests, state.keyMode);
     state.totalMeasures = 8;
     state.chords = null;
     state.dynamicSubtitle = res.subtitle;
-    preferFlatOverride = res.preferFlat;
+    keySig = res.keySig;
+    preferFlat = res.preferFlat;
     rawEvents = res.events;
   } else if (item.kind === 'progression') {
     state.totalMeasures = item.chords.length;
-    state.chords = item.chords;
-    rawEvents = generateProgressionEvents(item.chords, state.theoryLevel, state.randomRests);
+    const shift = (isCMajorMode && item.cMajorShift) ? item.cMajorShift : 0;
+    const activeChords = shift
+      ? item.chords.map(c => transposeChordSymbol(c, shift, false))
+      : item.chords;
+    state.chords = activeChords;
+    if (shift) {
+      keySig = 0;
+      preferFlat = false;
+      const lvInfo = THEORY_LEVELS.find(l => l.id === state.theoryLevel) || THEORY_LEVELS[0];
+      state.dynamicSubtitle = `${item.label}（Cメジャー移調）・ ${lvInfo.desc}`;
+    }
+    rawEvents = generateProgressionEvents(activeChords, state.theoryLevel, state.randomRests);
   } else {
     state.totalMeasures = item.bars.length;
-    state.chords = item.chords || null;
-    rawEvents = buildFixedEvents(item.bars);
+    const shift = (isCMajorMode && item.cMajorShift) ? item.cMajorShift : 0;
+    if (shift) {
+      keySig = 0;
+      preferFlat = false;
+      fretRange = item.cMajorFretRange || item.fretRange;
+      state.chords = item.chords ? item.chords.map(c => transposeChordSymbol(c, shift, false)) : null;
+      state.dynamicSubtitle = `${item.desc}（Cメジャー移調）`;
+      rawEvents = buildFixedEvents(transposeBars(item.bars, shift));
+    } else {
+      state.chords = item.chords || null;
+      rawEvents = buildFixedEvents(item.bars);
+    }
   }
 
-  state.events = enrichEvents(rawEvents, item, preferFlatOverride);
+  state.keySig = keySig;
+  state.activePreferFlat = preferFlat;
+  state.activeFretRange = fretRange;
+  state.events = enrichEvents(rawEvents, fretRange, keySig, preferFlat);
   state.totalBeats = state.totalMeasures * 4;
+
+  // Build full-neck scale pitch-class set for experimental neck-wide dimmed guide
+  if (item.id === 'open_basic' || item.id === 'open_move') {
+    state.activeScalePcs = new Set(item.allowedMidis.map(m => ((m % 12) + 12) % 12));
+  } else {
+    const pcs = getKeyScalePcs(keySig);
+    for (const ev of state.events) {
+      if (!ev.isRest && ev.info) pcs.add(ev.info.pc);
+    }
+    state.activeScalePcs = pcs;
+  }
+
   if (state.dynamicSubtitle) {
     document.getElementById('lessonBadge').textContent = state.dynamicSubtitle;
+  } else if (item.kind === 'progression') {
+    const lvInfo = THEORY_LEVELS.find(l => l.id === state.theoryLevel) || THEORY_LEVELS[0];
+    document.getElementById('lessonBadge').textContent = `${item.label} ・ ${lvInfo.desc}`;
+  } else {
+    document.getElementById('lessonBadge').textContent = item.desc;
   }
+
   buildMeasureProgressUI();
   resetToStart();
-}
-
-function findNextNote(fromIdx) {
-  for (let i = fromIdx + 1; i < state.events.length; i++) {
-    if (!state.events[i].isRest) return state.events[i];
-  }
-  if (state.loop) {
-    return state.events.find(e => !e.isRest) || null;
-  }
-  return null;
 }
 
 // =========================================================================
@@ -541,22 +678,28 @@ const staffCtx = staffCanvas.getContext('2d');
 function getStaffLayout(w, h) {
   const visibleBars = getVisibleBarCount();
   const lineGap = 12.5;
-  const topLineY = Math.round(h * 0.35);
+  const topLineY = Math.round(h * 0.32);
   const bottomLineY = topLineY + lineGap * 4;
-  const musicStartX = Math.max(106, Math.round(w * 0.105));
+  const keySigCount = Math.abs(state.keySig || 0);
+  const keySigStartX = 62;
+  const keySigStepX = 9.5;
+  const keySigWidth = keySigCount > 0 ? (keySigCount * keySigStepX + 6) : 0;
+  const timeSigX = keySigCount > 0 ? Math.round(keySigStartX + keySigWidth + 10) : 74;
+  const musicStartX = Math.max(timeSigX + 32, Math.round(w * 0.105));
   const rightPad = 24;
   const gridW = Math.max(220, w - musicStartX - rightPad);
   const measureW = gridW / visibleBars;
-  const measurePadL = Math.min(34, Math.max(24, Math.round(measureW * 0.14)));
+  const measurePadL = Math.min(34, Math.max(22, Math.round(measureW * 0.14)));
   const measurePadR = 10;
   const innerW = Math.max(40, measureW - measurePadL - measurePadR);
   const innerBeatPx = innerW / 4;
   const firstBeatX = musicStartX + measurePadL;
-  const standbyX = Math.round((82 + (firstBeatX - 16)) * 0.5);
+  const standbyX = Math.round(((timeSigX + 10) + (firstBeatX - 16)) * 0.5);
   const standbyBeat = -(firstBeatX - standbyX) / innerBeatPx;
   return {
     visibleBars,
     lineGap, topLineY, bottomLineY,
+    keySigStartX, keySigStepX, timeSigX,
     musicStartX, firstBeatX, gridW, measureW,
     measurePadL, measurePadR, innerW, innerBeatPx,
     standbyX, standbyBeat,
@@ -603,7 +746,7 @@ function xToBeat(x, layout) {
 
 function getCurrentStandbyBeat() {
   const rect = staffCanvas.getBoundingClientRect();
-  const layout = getStaffLayout(rect.width || 800, rect.height || 158);
+  const layout = getStaffLayout(rect.width || 800, rect.height || 172);
   return layout.standbyBeat;
 }
 
@@ -642,6 +785,27 @@ function drawBassClef(ctx, x, layout, color) {
   ctx.arc(x + g * 2.25, fLineY - g * 0.48, 2.5, 0, Math.PI * 2);
   ctx.arc(x + g * 2.25, fLineY + g * 0.48, 2.5, 0, Math.PI * 2);
   ctx.fill();
+  ctx.restore();
+}
+
+function drawKeySignature(ctx, keySig, layout, color) {
+  if (!keySig) return;
+  const isSharp = keySig > 0;
+  const count = Math.min(7, Math.abs(keySig));
+  const steps = isSharp ? BASS_SHARP_STEPS : BASS_FLAT_STEPS;
+  const glyph = isSharp ? '♯' : '♭';
+  const yOffset = isSharp ? 0.5 : -2.2;
+
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.font = 'bold 16px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i < count; i++) {
+    const gx = layout.keySigStartX + i * layout.keySigStepX + 4;
+    const gy = stepToY(steps[i], layout) + yOffset;
+    ctx.fillText(glyph, gx, gy);
+  }
   ctx.restore();
 }
 
@@ -730,9 +894,10 @@ function renderStaff() {
     staffCtx.stroke();
   }
 
-  // Static Bass Clef & 4/4 Time Signature on Left
+  // Static Bass Clef, Key Signature & 4/4 Time Signature on Left
   drawBassClef(staffCtx, 24, layout, theme.fg);
-  drawTimeSignature(staffCtx, 74, layout, theme.fg);
+  drawKeySignature(staffCtx, state.keySig, layout, theme.fg);
+  drawTimeSignature(staffCtx, layout.timeSigX, layout, theme.fg);
 
   // Clipped Sliding Musical Window
   staffCtx.save();
@@ -816,6 +981,7 @@ function renderStaff() {
   const activeIdx = findEventIndexAtBeat(state.currentBeat);
   const eighthBeamGroups = [];
   let curGroup = [];
+  const noteLabelY = h - 13;
 
   for (let i = 0; i < state.events.length; i++) {
     const ev = state.events[i];
@@ -832,7 +998,9 @@ function renderStaff() {
     }
 
     const y = stepToY(ev.info.staffStep, layout);
-    const strColor = state.showStringColor ? STRINGS[ev.stringIdx].color : theme.primary;
+    const strObj = STRINGS[ev.stringIdx];
+    const strColor = strObj.color;
+    const strTextColor = theme.isLight ? strObj.lightText : strColor;
     const noteColor = isCurrent ? strColor : (isPast ? theme.muted : theme.fg);
 
     if (isCurrent) {
@@ -869,14 +1037,15 @@ function renderStaff() {
     }
     staffCtx.restore();
 
-    // Accidental
-    if (ev.info.acc) {
+    // Measure-local Accidental (♯ / ♭ / ♮ only when differing from Key Signature)
+    if (ev.displayAcc) {
       staffCtx.save();
       staffCtx.fillStyle = noteColor;
       staffCtx.font = 'bold 15px system-ui, sans-serif';
       staffCtx.textAlign = 'right';
       staffCtx.textBaseline = 'middle';
-      staffCtx.fillText(ev.info.acc, x - 9, y + 1);
+      const accYOffset = ev.displayAcc === '♭' ? -1.5 : 0.8;
+      staffCtx.fillText(ev.displayAcc, x - 9, y + accYOffset);
       staffCtx.restore();
     }
 
@@ -893,7 +1062,7 @@ function renderStaff() {
       staffCtx.lineWidth = isCurrent ? 2.8 : 2.1;
       staffCtx.strokeStyle = noteColor;
       staffCtx.stroke();
-      if (state.showStringColor && !isCurrent) {
+      if (!isCurrent) {
         staffCtx.save();
         staffCtx.globalAlpha = 0.16;
         staffCtx.fillStyle = strColor;
@@ -903,7 +1072,7 @@ function renderStaff() {
     } else {
       staffCtx.fillStyle = isCurrent ? strColor : noteColor;
       staffCtx.fill();
-      if (state.showStringColor && !isCurrent && !isPast) {
+      if (!isCurrent && !isPast) {
         staffCtx.lineWidth = 1.9;
         staffCtx.strokeStyle = strColor;
         staffCtx.stroke();
@@ -923,15 +1092,34 @@ function renderStaff() {
       staffCtx.restore();
     }
 
+    // Note Name Label below the staff (aligned with each note's X)
+    staffCtx.save();
+    staffCtx.textAlign = 'center';
+    staffCtx.textBaseline = 'middle';
+    if (isCurrent) {
+      staffCtx.fillStyle = hexAlpha(strColor, theme.isLight ? 0.22 : 0.26);
+      staffCtx.beginPath();
+      const pillW = ev.info.name.length >= 2 ? 24 : 18;
+      if (staffCtx.roundRect) staffCtx.roundRect(x - pillW / 2, noteLabelY - 8.5, pillW, 17, 5);
+      else staffCtx.rect(x - pillW / 2, noteLabelY - 8.5, pillW, 17);
+      staffCtx.fill();
+      staffCtx.fillStyle = strTextColor;
+      staffCtx.font = '800 12px system-ui, sans-serif';
+    } else {
+      staffCtx.fillStyle = isPast ? hexAlpha(theme.muted, 0.72) : strTextColor;
+      staffCtx.font = '700 11px system-ui, sans-serif';
+    }
+    staffCtx.fillText(ev.info.name, x, noteLabelY);
+    staffCtx.restore();
+
     // Stem & 8th-note beaming
     const stemDown = ev.info.staffStep >= 4;
-    const stemLen = 34;
+    const stemLen = 33;
     const stemX = stemDown ? x - 6.3 : x + 6.3;
     const stemEndY = stemDown ? y + stemLen : y - stemLen;
 
     if (!isWhole) {
       if (ev.duration === 0.5) {
-        // Beam in pairs of beats (beats 0-1.5 or 2-3.5 within the same measure, max 4 notes)
         const beatGroupId = Math.floor(ev.startBeat / 2);
         if (curGroup.length > 0 && (Math.floor(curGroup[0].ev.startBeat / 2) !== beatGroupId || curGroup.length >= 4)) {
           eighthBeamGroups.push(curGroup);
@@ -975,8 +1163,8 @@ function renderStaff() {
       const avgStep = grp.reduce((acc, g) => acc + g.ev.info.staffStep, 0) / grp.length;
       const stemDown = avgStep >= 4;
       const beamY = stemDown
-        ? Math.max(...grp.map(g => g.y)) + 32
-        : Math.min(...grp.map(g => g.y)) - 32;
+        ? Math.max(...grp.map(g => g.y)) + 30
+        : Math.min(...grp.map(g => g.y)) - 30;
 
       staffCtx.save();
       for (const g of grp) {
@@ -1085,7 +1273,7 @@ function getFretLayout(w, h) {
 
 function getFretXY(stringIdx, fret) {
   const rect = fretCanvas.getBoundingClientRect();
-  const layout = getFretLayout(rect.width || 800, rect.height || 184);
+  const layout = getFretLayout(rect.width || 800, rect.height || 186);
   const y = layout.stringYs[stringIdx];
   const x = fret === 0
     ? layout.leftLabelW + layout.openColW * 0.5
@@ -1093,7 +1281,15 @@ function getFretXY(stringIdx, fret) {
   return { x, y };
 }
 
-function triggerDotMove(stringIdx, fret, midi, alts, isRest) {
+function drawFretNoteText(ctx, text, x, y, baseSize = 13, weight = '800') {
+  const size = text.length >= 2 ? Math.max(9.5, baseSize - 1.6) : baseSize;
+  ctx.font = `${weight} ${size}px system-ui, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, x, y + 0.5);
+}
+
+function triggerDotMove(stringIdx, fret, midi, alts, isRest, noteName = '') {
   const now = performance.now();
   const prevVisible = state.dot.visible && !state.dot.isRest;
   const prevX = state.dot.x;
@@ -1106,7 +1302,7 @@ function triggerDotMove(stringIdx, fret, midi, alts, isRest) {
   }
 
   const target = getFretXY(stringIdx, fret);
-  const color = state.showStringColor ? STRINGS[stringIdx].color : getThemeColors().fg;
+  const color = STRINGS[stringIdx].color;
 
   if (prevVisible) {
     state.visitedHistory.push({
@@ -1137,6 +1333,7 @@ function triggerDotMove(stringIdx, fret, midi, alts, isRest) {
   state.dot.stringIdx = stringIdx;
   state.dot.fret = fret;
   state.dot.midi = midi;
+  state.dot.name = noteName || (midi !== null ? midiToInfo(midi, state.keySig, state.activePreferFlat).name : '');
   state.dot.alts = alts || [];
   state.dot.color = color;
 
@@ -1180,8 +1377,7 @@ function renderFretboard(now) {
   fretCtx.fillRect(neckLeft, topPad, neckW, neckH);
 
   // Position Window Highlight
-  const item = getCurrentItem();
-  const [zMin, zMax] = item.fretRange || [0, 5];
+  const [zMin, zMax] = state.activeFretRange || [0, 5];
   const zoneLeft = zMin === 0 ? leftLabelW : fretXs[zMin - 1];
   const zoneRight = zMax === 0 ? neckLeft : fretXs[Math.min(MAX_FRET, zMax)];
   fretCtx.save();
@@ -1245,7 +1441,7 @@ function renderFretboard(now) {
     fretCtx.fillText(String(f), cx, topPad - 14);
   }
 
-  // Strings & vibration
+  // Strings & vibration (string colors permanently ON)
   for (let s = 0; s < STRINGS.length; s++) {
     const str = STRINGS[s];
     const sy = stringYs[s];
@@ -1253,16 +1449,14 @@ function renderFretboard(now) {
     if (state.stringVib[s] > 0.005) state.stringVib[s] *= 0.91;
     else state.stringVib[s] = 0;
 
-    fretCtx.fillStyle = state.showStringColor ? str.color : theme.fg;
+    fretCtx.fillStyle = theme.isLight ? str.lightText : str.color;
     fretCtx.font = 'bold 13px system-ui, sans-serif';
     fretCtx.textAlign = 'right';
     fretCtx.textBaseline = 'middle';
     fretCtx.fillText(`${str.num}弦 ${str.name}`, leftLabelW - 8, sy);
 
     fretCtx.save();
-    fretCtx.strokeStyle = state.stringVib[s] > 0.08 && state.showStringColor
-      ? str.color
-      : theme.stringMetal;
+    fretCtx.strokeStyle = state.stringVib[s] > 0.08 ? str.color : theme.stringMetal;
     fretCtx.lineWidth = str.gauge;
     fretCtx.beginPath();
     const vib = state.stringVib[s];
@@ -1288,33 +1482,59 @@ function renderFretboard(now) {
     fretCtx.restore();
   }
 
-  // 0) All Notes in Visible 4-Bar Window (超初心者向け・全音薄表示)
+  // 0) Experimental Full-Neck Dimmed Scale & Visible-Bar Note Map (0〜12F 全域薄表示)
   if (state.showAllNotes && state.events.length > 0) {
     const winStartBeat = Math.floor(state.viewStartMeasure) * 4;
     const winEndBeat = (Math.floor(state.viewStartMeasure) + getVisibleBarCount()) * 4;
-    const seen = new Set();
+    const visibleExact = new Set();
+    const visiblePcs = new Set();
+
     for (const ev of state.events) {
-      if (ev.isRest) continue;
+      if (ev.isRest || !ev.info) continue;
       if (ev.startBeat < winStartBeat || ev.startBeat >= winEndBeat) continue;
-      const key = `${ev.stringIdx}:${ev.fret}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      const pt = getFretXY(ev.stringIdx, ev.fret);
-      const col = state.showStringColor ? STRINGS[ev.stringIdx].color : theme.muted;
-      fretCtx.save();
-      fretCtx.beginPath();
-      fretCtx.arc(pt.x, pt.y, 12.5, 0, Math.PI * 2);
-      fretCtx.fillStyle = hexAlpha(col, theme.isLight ? 0.22 : 0.18);
-      fretCtx.fill();
-      fretCtx.strokeStyle = hexAlpha(col, theme.isLight ? 0.55 : 0.45);
-      fretCtx.lineWidth = 1.4;
-      fretCtx.stroke();
-      fretCtx.fillStyle = hexAlpha(theme.fg, 0.65);
-      fretCtx.font = '600 12px system-ui, sans-serif';
-      fretCtx.textAlign = 'center';
-      fretCtx.textBaseline = 'middle';
-      fretCtx.fillText(String(ev.fret), pt.x, pt.y + 0.5);
-      fretCtx.restore();
+      visibleExact.add(`${ev.stringIdx}:${ev.fret}`);
+      visiblePcs.add(ev.info.pc);
+    }
+
+    for (let s = 0; s < STRINGS.length; s++) {
+      const col = STRINGS[s].color;
+      for (let f = 0; f <= MAX_FRET; f++) {
+        const midi = STRINGS[s].openMidi + f;
+        const pc = ((midi % 12) + 12) % 12;
+        const key = `${s}:${f}`;
+        const isExactVisible = visibleExact.has(key);
+        const isInScale = state.activeScalePcs.has(pc) || visiblePcs.has(pc);
+        if (!isExactVisible && !isInScale) continue;
+
+        const pt = getFretXY(s, f);
+        const info = midiToInfo(midi, state.keySig, state.activePreferFlat);
+
+        fretCtx.save();
+        if (isExactVisible) {
+          // Primary scheduled position in the visible 4-bar window
+          fretCtx.beginPath();
+          fretCtx.arc(pt.x, pt.y, 12.6, 0, Math.PI * 2);
+          fretCtx.fillStyle = hexAlpha(col, theme.isLight ? 0.26 : 0.22);
+          fretCtx.fill();
+          fretCtx.strokeStyle = hexAlpha(col, theme.isLight ? 0.68 : 0.58);
+          fretCtx.lineWidth = 1.5;
+          fretCtx.stroke();
+          fretCtx.fillStyle = hexAlpha(theme.fg, 0.88);
+          drawFretNoteText(fretCtx, info.name, pt.x, pt.y, 11.8, '700');
+        } else {
+          // Experimental neck-wide same-scale / same-pitch dim guide across 0-12F
+          fretCtx.beginPath();
+          fretCtx.arc(pt.x, pt.y, 11.0, 0, Math.PI * 2);
+          fretCtx.fillStyle = hexAlpha(col, theme.isLight ? 0.11 : 0.09);
+          fretCtx.fill();
+          fretCtx.strokeStyle = hexAlpha(col, theme.isLight ? 0.30 : 0.25);
+          fretCtx.lineWidth = 1.1;
+          fretCtx.stroke();
+          fretCtx.fillStyle = hexAlpha(theme.fg, theme.isLight ? 0.52 : 0.46);
+          drawFretNoteText(fretCtx, info.name, pt.x, pt.y, 10.6, '600');
+        }
+        fretCtx.restore();
+      }
     }
   }
 
@@ -1384,27 +1604,24 @@ function renderFretboard(now) {
     }
   }
 
-  // 3) Same-pitch ghost positions (同音異弦 ○)
+  // 3) Same-pitch ghost positions (同音異弦 ○ — displays Note Name)
   if (state.showGhost && state.dot.visible && !state.dot.isRest && state.dot.alts.length > 1) {
     for (const alt of state.dot.alts) {
       if (alt.stringIdx === state.dot.stringIdx && alt.fret === state.dot.fret) continue;
       const pt = getFretXY(alt.stringIdx, alt.fret);
-      const col = state.showStringColor ? STRINGS[alt.stringIdx].color : theme.muted;
+      const col = STRINGS[alt.stringIdx].color;
       fretCtx.save();
       fretCtx.beginPath();
-      fretCtx.arc(pt.x, pt.y, 12, 0, Math.PI * 2);
-      fretCtx.fillStyle = hexAlpha(col, 0.14);
+      fretCtx.arc(pt.x, pt.y, 12.6, 0, Math.PI * 2);
+      fretCtx.fillStyle = hexAlpha(col, 0.22);
       fretCtx.fill();
-      fretCtx.strokeStyle = hexAlpha(col, 0.78);
-      fretCtx.lineWidth = 2;
+      fretCtx.strokeStyle = hexAlpha(col, 0.88);
+      fretCtx.lineWidth = 2.1;
       fretCtx.setLineDash([4, 3]);
       fretCtx.stroke();
       fretCtx.setLineDash([]);
       fretCtx.fillStyle = theme.fg;
-      fretCtx.font = 'bold 12px system-ui, sans-serif';
-      fretCtx.textAlign = 'center';
-      fretCtx.textBaseline = 'middle';
-      fretCtx.fillText(String(alt.fret), pt.x, pt.y + 0.5);
+      drawFretNoteText(fretCtx, state.dot.name, pt.x, pt.y, 12, '700');
       fretCtx.restore();
     }
   }
@@ -1436,7 +1653,7 @@ function renderFretboard(now) {
     if (upcoming && beatsUntil <= lookaheadBeats) {
       const closeness = 1 - (beatsUntil / lookaheadBeats);
       const pt = getFretXY(upcoming.stringIdx, upcoming.fret);
-      const col = state.showStringColor ? STRINGS[upcoming.stringIdx].color : theme.primary;
+      const col = STRINGS[upcoming.stringIdx].color;
       const ringR = 25 - closeness * 10;
 
       fretCtx.save();
@@ -1476,12 +1693,12 @@ function renderFretboard(now) {
     fretCtx.restore();
   }
 
-  // 5) Main Moving Dot (●)
+  // 5) Main Moving Dot (● — displays Note Name)
   if (state.dot.visible) {
     const attackElapsed = now - state.dot.attackTime;
     const bounce = attackElapsed < 140 ? 1 + 0.22 * Math.sin((attackElapsed / 140) * Math.PI) : 1;
-    const r = 14.2 * bounce;
-    const dotColor = state.showStringColor ? STRINGS[state.dot.stringIdx].color : theme.fg;
+    const r = 14.5 * bounce;
+    const dotColor = STRINGS[state.dot.stringIdx].color;
 
     fretCtx.save();
     if (state.dot.isRest) {
@@ -1494,7 +1711,7 @@ function renderFretboard(now) {
     } else {
       fretCtx.beginPath();
       fretCtx.arc(state.dot.x, state.dot.y, r + 6, 0, Math.PI * 2);
-      fretCtx.fillStyle = hexAlpha(dotColor, 0.26);
+      fretCtx.fillStyle = hexAlpha(dotColor, 0.28);
       fretCtx.fill();
 
       fretCtx.beginPath();
@@ -1505,11 +1722,8 @@ function renderFretboard(now) {
       fretCtx.strokeStyle = theme.isLight ? '#ffffff' : '#0b0f19';
       fretCtx.stroke();
 
-      fretCtx.fillStyle = (!state.showStringColor && theme.isLight) ? '#ffffff' : '#0b0f19';
-      fretCtx.font = '800 13px system-ui, sans-serif';
-      fretCtx.textAlign = 'center';
-      fretCtx.textBaseline = 'middle';
-      fretCtx.fillText(String(state.dot.fret), state.dot.x, state.dot.y + 0.5);
+      fretCtx.fillStyle = '#0b0f19';
+      drawFretNoteText(fretCtx, state.dot.name, state.dot.x, state.dot.y, 13.2, '800');
     }
     fretCtx.restore();
   }
@@ -1603,12 +1817,11 @@ function jumpToMeasure(m) {
       state.lastTriggeredIndex = idx;
       if (!ev.isRest) {
         playBassNote(ev.midi, ev.duration / (state.bpm / 60));
-        triggerDotMove(ev.stringIdx, ev.fret, ev.midi, ev.alts, false);
+        triggerDotMove(ev.stringIdx, ev.fret, ev.midi, ev.alts, false, ev.info ? ev.info.name : '');
       } else {
         stopActiveBassVoice();
         triggerDotMove(0, 0, null, [], true);
       }
-      updateCallout(ev, findNextNote(idx), true, m);
     }
   }
 }
@@ -1662,52 +1875,6 @@ function updateMeasureProgressUI(activeMeasure, force = false) {
   }
 }
 
-function updateCallout(ev, nextEv, animate = true, measureIdx = null) {
-  const mainEl = document.getElementById('calloutMain');
-  const dotEl = document.getElementById('calloutDot');
-  const openTag = document.getElementById('openTag');
-  const nextEl = document.getElementById('nextCallout');
-  const altEl = document.getElementById('altCount');
-  const chordMeta = document.getElementById('chordMeta');
-  const chordEl = document.getElementById('currentChord');
-
-  if (state.chords) {
-    chordMeta.classList.remove('hidden');
-    const m = measureIdx !== null
-      ? measureIdx
-      : Math.max(0, Math.min(state.totalMeasures - 1, Math.floor((ev ? ev.startBeat : 0) / 4)));
-    chordEl.textContent = state.chords[m] || '—';
-  } else {
-    chordMeta.classList.add('hidden');
-  }
-
-  if (!ev || ev.isRest) {
-    mainEl.textContent = '休符 (REST)';
-    dotEl.style.backgroundColor = 'transparent';
-    openTag.classList.add('hidden');
-    altEl.textContent = '—';
-  } else {
-    const strCol = state.showStringColor ? STRINGS[ev.stringIdx].color : 'var(--fg)';
-    mainEl.textContent = `${ev.stringNum}弦 ${ev.fret}F - ${ev.info.name}`;
-    dotEl.style.backgroundColor = strCol;
-    if (ev.fret === 0) openTag.classList.remove('hidden');
-    else openTag.classList.add('hidden');
-    altEl.textContent = `${ev.alts.length} 箇所`;
-  }
-
-  if (nextEv && !nextEv.isRest) {
-    nextEl.textContent = `${nextEv.stringNum}弦 ${nextEv.fret}F - ${nextEv.info.name}`;
-  } else {
-    nextEl.textContent = '—';
-  }
-
-  if (animate) {
-    mainEl.classList.remove('callout-pop');
-    void mainEl.offsetWidth;
-    mainEl.classList.add('callout-pop');
-  }
-}
-
 function tick(now) {
   if (state.isPlaying && audioCtx) {
     const elapsedSec = audioCtx.currentTime - state.playStartAudioTime;
@@ -1742,16 +1909,13 @@ function tick(now) {
       if (evIdx !== -1 && evIdx !== state.lastTriggeredIndex) {
         state.lastTriggeredIndex = evIdx;
         const ev = state.events[evIdx];
-        const nextEv = findNextNote(evIdx);
         if (ev.isRest) {
           stopActiveBassVoice();
           triggerDotMove(0, 0, null, [], true);
-          updateCallout(ev, nextEv, true, activeM);
         } else {
           const fullNoteSec = ev.duration / beatsPerSec;
           playBassNote(ev.midi, fullNoteSec);
-          triggerDotMove(ev.stringIdx, ev.fret, ev.midi, ev.alts, false);
-          updateCallout(ev, nextEv, true, activeM);
+          triggerDotMove(ev.stringIdx, ev.fret, ev.midi, ev.alts, false, ev.info ? ev.info.name : '');
         }
       }
     }
@@ -1763,7 +1927,7 @@ function tick(now) {
 }
 
 // =========================================================================
-// 9. UI Controls (4 Courses, Items, Theory Levels, Modals & Direct Input)
+// 9. UI Controls (4 Courses, Items, Key Mode, Theory Levels & Direct Input)
 // =========================================================================
 function syncBpmUI(newBpm) {
   state.bpm = newBpm;
@@ -1802,7 +1966,6 @@ function selectCourse(courseId) {
 }
 
 function selectItem(itemId) {
-  // Locate course containing itemId
   for (const c of COURSES) {
     const found = c.items.find(it => it.id === itemId);
     if (found) {
@@ -1827,6 +1990,7 @@ function selectItem(itemId) {
   renderCourseTabs();
   renderItemControls();
   updateMeasureButtons();
+  updateKeyModeButtons();
   updateContextControlsUI();
   generateScore();
   if (state.isPlaying) startPlayback();
@@ -1860,7 +2024,6 @@ function renderItemControls() {
     btnWrap.appendChild(btn);
   }
 
-  // Topbar quick select groups all 4 courses via optgroup
   const selectEl = document.getElementById('presetSelect');
   selectEl.innerHTML = '';
   for (const c of COURSES) {
@@ -1893,6 +2056,12 @@ function updateMeasureButtons() {
   document.querySelectorAll('.measure-btn').forEach(btn => {
     const m = Number(btn.dataset.measures);
     btn.classList.toggle('active', m === state.drillMeasures);
+  });
+}
+
+function updateKeyModeButtons() {
+  document.querySelectorAll('.keymode-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.keymode === state.keyMode);
   });
 }
 
@@ -1939,12 +2108,11 @@ staffCanvas.addEventListener('click', (e) => {
       state.lastTriggeredIndex = idx;
       if (!ev.isRest) {
         playBassNote(ev.midi, ev.duration / (state.bpm / 60));
-        triggerDotMove(ev.stringIdx, ev.fret, ev.midi, ev.alts, false);
+        triggerDotMove(ev.stringIdx, ev.fret, ev.midi, ev.alts, false, ev.info ? ev.info.name : '');
       } else {
         stopActiveBassVoice();
         triggerDotMove(0, 0, null, [], true);
       }
-      updateCallout(ev, findNextNote(idx), true, m);
     }
   }
 });
@@ -1978,13 +2146,11 @@ fretCanvas.addEventListener('click', (e) => {
   if (fret < 0) return;
 
   const midi = STRINGS[bestS].openMidi + fret;
-  const info = midiToInfo(midi, Boolean(getCurrentItem().preferFlat));
+  const info = midiToInfo(midi, state.keySig, state.activePreferFlat);
   const alts = getAllPositionsForMidi(midi);
   playBassNote(midi, 0.75);
-  triggerDotMove(bestS, fret, midi, alts, false);
-  const fakeEv = { stringIdx: bestS, stringNum: STRINGS[bestS].num, fret, midi, info, alts, isRest: false };
-  state.previewNote = fakeEv;
-  updateCallout(fakeEv, null, true);
+  triggerDotMove(bestS, fret, midi, alts, false, info.name);
+  state.previewNote = { stringIdx: bestS, stringNum: STRINGS[bestS].num, fret, midi, info, alts, isRest: false };
 });
 
 document.getElementById('btnTheme').addEventListener('click', () => {
@@ -1999,6 +2165,18 @@ document.getElementById('btnRegen').addEventListener('click', () => {
   stopActiveBassVoice();
   generateScore();
   if (state.isPlaying) startPlayback();
+});
+
+document.querySelectorAll('.keymode-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const nextMode = btn.dataset.keymode;
+    if (nextMode === state.keyMode) return;
+    state.keyMode = nextMode;
+    updateKeyModeButtons();
+    stopActiveBassVoice();
+    generateScore();
+    if (state.isPlaying) startPlayback();
+  });
 });
 
 document.querySelectorAll('.measure-btn').forEach(btn => {
@@ -2056,11 +2234,6 @@ document.getElementById('chkTrail').addEventListener('change', e => {
   if (!state.showTrail) { state.trailBlobs = []; state.visitedHistory = []; }
 });
 document.getElementById('chkGhost').addEventListener('change', e => state.showGhost = e.target.checked);
-document.getElementById('chkStringColor').addEventListener('change', e => state.showStringColor = e.target.checked);
-document.getElementById('chkCallout').addEventListener('change', e => {
-  state.showCallout = e.target.checked;
-  document.getElementById('calloutCard').classList.toggle('hidden', !state.showCallout);
-});
 
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Escape' && !helpModal.classList.contains('hidden')) {
@@ -2080,6 +2253,7 @@ populateLevelSelect();
 renderCourseTabs();
 renderItemControls();
 updateMeasureButtons();
+updateKeyModeButtons();
 updateContextControlsUI();
 generateScore();
 requestAnimationFrame(tick);

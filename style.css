@@ -182,6 +182,16 @@ body {
   padding: 8px 12px;
 }
 
+.stage-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.card-stage {
+  padding: 6px 10px;
+}
+
 .section-label {
   font-size: 12px;
   font-weight: 700;
@@ -194,7 +204,7 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 6px;
+  margin-bottom: 5px;
 }
 
 .card-header-left,
@@ -266,112 +276,27 @@ body {
 
 .staff-canvas {
   width: 100%;
-  height: 158px;
+  height: 172px;
   display: block;
   cursor: pointer;
 }
 
 .fret-canvas {
   width: 100%;
-  height: 184px;
+  height: 186px;
   display: block;
   cursor: pointer;
 }
 
-/* Large Live Callout */
-.callout-card {
+/* Fretboard Footer (Checkboxes & String Legend Below Fretboard) */
+.fret-footer {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 7px 16px;
-}
-
-.callout-left {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.callout-dot {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  border: 2px solid var(--border);
-  flex-shrink: 0;
-  transition: background-color 0.15s ease;
-}
-
-.callout-main {
-  font-size: clamp(25px, 3.6vw, 35px);
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  line-height: 1.1;
-  font-variant-numeric: tabular-nums;
-}
-
-.open-tag {
-  padding: 3px 9px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 700;
-  background: var(--secondary);
-  color: var(--secondary-fg);
-  border: 1px solid var(--border);
-}
-
-.callout-right {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-
-.callout-meta {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-}
-
-.callout-meta-divider {
-  border-left: 1px solid var(--border);
-  padding-left: 14px;
-}
-
-.callout-caption {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted);
-}
-
-.callout-chord {
-  font-size: 17px;
-  font-weight: 800;
-  color: var(--accent-amber);
-}
-
-.callout-next {
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.callout-alt {
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--fg);
-  font-variant-numeric: tabular-nums;
-}
-
-@keyframes popIn {
-  0% { transform: scale(0.92); opacity: 0.72; }
-  50% { transform: scale(1.04); opacity: 1; }
-  100% { transform: scale(1); opacity: 1; }
-}
-
-.callout-pop {
-  animation: popIn 170ms cubic-bezier(0.22, 1, 0.36, 1);
+  gap: 8px;
+  margin-top: 6px;
+  padding: 0 2px;
 }
 
 /* Visual toggles & Controls Dock */
@@ -379,7 +304,7 @@ body {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
 }
 
 .checkbox-label {
@@ -500,7 +425,8 @@ body {
   gap: 3px;
 }
 
-.measure-btn {
+.measure-btn,
+.keymode-btn {
   border: none;
   border-radius: 5px;
   padding: 2px 8px;
@@ -509,9 +435,11 @@ body {
   cursor: pointer;
   background: var(--secondary);
   color: var(--secondary-fg);
+  white-space: nowrap;
 }
 
-.measure-btn.active {
+.measure-btn.active,
+.keymode-btn.active {
   background: var(--primary);
   color: var(--primary-fg);
 }

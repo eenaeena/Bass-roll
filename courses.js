@@ -421,11 +421,17 @@ window.BASS_COURSES = (function () {
   // Algorithmic Simandl-Style Method Etude Generator (Infinite Fresh Studies!)
   // =========================================================================
   const SIMANDL_KEYS = [
-    { name: 'Cメジャー', root: 36, intervals: [0, 2, 4, 5, 7, 9, 11], preferFlat: false },
-    { name: 'Gメジャー', root: 31, intervals: [0, 2, 4, 5, 7, 9, 11], preferFlat: false },
-    { name: 'Fメジャー', root: 29, intervals: [0, 2, 4, 5, 7, 9, 11], preferFlat: true },
-    { name: 'Dメジャー', root: 38, intervals: [0, 2, 4, 5, 7, 9, 11], preferFlat: false },
-    { name: 'Aマイナー', root: 33, intervals: [0, 2, 3, 5, 7, 8, 10], preferFlat: false },
+    { name: 'Cメジャー',  root: 36, intervals: [0, 2, 4, 5, 7, 9, 11], keySig: 0,  preferFlat: false },
+    { name: 'Gメジャー',  root: 31, intervals: [0, 2, 4, 5, 7, 9, 11], keySig: 1,  preferFlat: false },
+    { name: 'Fメジャー',  root: 29, intervals: [0, 2, 4, 5, 7, 9, 11], keySig: -1, preferFlat: true  },
+    { name: 'Dメジャー',  root: 38, intervals: [0, 2, 4, 5, 7, 9, 11], keySig: 2,  preferFlat: false },
+    { name: 'B♭メジャー', root: 34, intervals: [0, 2, 4, 5, 7, 9, 11], keySig: -2, preferFlat: true  },
+    { name: 'Aメジャー',  root: 33, intervals: [0, 2, 4, 5, 7, 9, 11], keySig: 3,  preferFlat: false },
+    { name: 'E♭メジャー', root: 39, intervals: [0, 2, 4, 5, 7, 9, 11], keySig: -3, preferFlat: true  },
+    { name: 'Aマイナー',  root: 33, intervals: [0, 2, 3, 5, 7, 8, 10], keySig: 0,  preferFlat: false },
+    { name: 'Eマイナー',  root: 28, intervals: [0, 2, 3, 5, 7, 8, 10], keySig: 1,  preferFlat: false },
+    { name: 'Dマイナー',  root: 38, intervals: [0, 2, 3, 5, 7, 8, 10], keySig: -1, preferFlat: true  },
+    { name: 'Gマイナー',  root: 31, intervals: [0, 2, 3, 5, 7, 8, 10], keySig: -2, preferFlat: true  },
   ];
 
   function buildScaleDegrees(key, minMidi, maxMidi) {
@@ -439,13 +445,18 @@ window.BASS_COURSES = (function () {
     return notes;
   }
 
-  function generateSimandlEtude(item, mixRests) {
+  function generateSimandlEtude(item, mixRests, keyMode = 'random') {
     const isShift = item.simandlMode === 'shift';
-    const keyPool = isShift
-      ? SIMANDL_KEYS.filter(k => k.root <= 38)
-      : SIMANDL_KEYS;
-    const key = keyPool[Math.floor(Math.random() * keyPool.length)];
-    const minMidi = isShift ? 28 : 28;
+    let key;
+    if (keyMode === 'c_major') {
+      key = SIMANDL_KEYS[0]; // Cメジャー (keySig = 0)
+    } else {
+      const keyPool = isShift
+        ? SIMANDL_KEYS.filter(k => k.root <= 38)
+        : SIMANDL_KEYS;
+      key = keyPool[Math.floor(Math.random() * keyPool.length)];
+    }
+    const minMidi = 28;
     const maxMidi = isShift ? 52 : 48;
     const scale = buildScaleDegrees(key, minMidi, maxMidi);
     const rootIdx = Math.max(0, scale.indexOf(key.root));
@@ -468,7 +479,7 @@ window.BASS_COURSES = (function () {
       const startIdx = Math.min(rootIdx, Math.max(0, scale.length - 8));
       const asc = Math.random() < 0.7;
 
-      // Bars 1-2: Diatonic scale flow (quarter or occasional 8th pair)
+      // Bars 1-2: Diatonic scale flow
       const dir = asc ? 1 : -1;
       const base1 = asc ? startIdx : Math.min(scale.length - 1, startIdx + 7);
       bars.push([
@@ -556,6 +567,7 @@ window.BASS_COURSES = (function () {
     return {
       events: buildFixedEvents(bars),
       subtitle: `シマンドル式・${motifLabel}`,
+      keySig: key.keySig,
       preferFlat: key.preferFlat,
     };
   }
@@ -567,19 +579,38 @@ window.BASS_COURSES = (function () {
   const FLAT_NAMES  = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B'];
 
   const ALL_12_KEYS = [
-    { pc: 0,  majorFlat: false, minorFlat: true  },
-    { pc: 1,  majorFlat: true,  minorFlat: false },
-    { pc: 2,  majorFlat: false, minorFlat: true  },
-    { pc: 3,  majorFlat: true,  minorFlat: true  },
-    { pc: 4,  majorFlat: false, minorFlat: false },
-    { pc: 5,  majorFlat: true,  minorFlat: true  },
-    { pc: 6,  majorFlat: false, minorFlat: false },
-    { pc: 7,  majorFlat: false, minorFlat: true  },
-    { pc: 8,  majorFlat: true,  minorFlat: false },
-    { pc: 9,  majorFlat: false, minorFlat: false },
-    { pc: 10, majorFlat: true,  minorFlat: true  },
-    { pc: 11, majorFlat: false, minorFlat: false },
+    { pc: 0,  majorSig: 0,  minorSig: -3, majorFlat: false, minorFlat: true  }, // C  / Cm
+    { pc: 1,  majorSig: -5, minorSig: 4,  majorFlat: true,  minorFlat: false }, // Db / C#m
+    { pc: 2,  majorSig: 2,  minorSig: -1, majorFlat: false, minorFlat: true  }, // D  / Dm
+    { pc: 3,  majorSig: -3, minorSig: -6, majorFlat: true,  minorFlat: true  }, // Eb / Ebm
+    { pc: 4,  majorSig: 4,  minorSig: 1,  majorFlat: false, minorFlat: false }, // E  / Em
+    { pc: 5,  majorSig: -1, minorSig: -4, majorFlat: true,  minorFlat: true  }, // F  / Fm
+    { pc: 6,  majorSig: 6,  minorSig: 3,  majorFlat: false, minorFlat: false }, // F# / F#m
+    { pc: 7,  majorSig: 1,  minorSig: -2, majorFlat: false, minorFlat: true  }, // G  / Gm
+    { pc: 8,  majorSig: -4, minorSig: 5,  majorFlat: true,  minorFlat: false }, // Ab / G#m
+    { pc: 9,  majorSig: 3,  minorSig: 0,  majorFlat: false, minorFlat: false }, // A  / Am
+    { pc: 10, majorSig: -2, minorSig: -5, majorFlat: true,  minorFlat: true  }, // Bb / Bbm
+    { pc: 11, majorSig: 5,  minorSig: 2,  majorFlat: false, minorFlat: false }, // B  / Bm
   ];
+
+  function transposeChordSymbol(symbol, semitones, preferFlat = false) {
+    if (!symbol || !semitones) return symbol;
+    const names = preferFlat ? FLAT_NAMES : SHARP_NAMES;
+    return symbol.replace(/([A-G][#b♯♭]?)/g, (tok) => {
+      const norm = tok.replace('♯', '#').replace('♭', 'b');
+      const pc = NOTE_PC[norm];
+      if (pc === undefined) return tok;
+      const nextPc = ((pc + semitones) % 12 + 12) % 12;
+      return names[nextPc];
+    });
+  }
+
+  function transposeBars(bars, semitones) {
+    if (!semitones) return bars;
+    return bars.map(measure =>
+      measure.map(([midi, dur]) => [midi === null ? null : midi + semitones, dur])
+    );
+  }
 
   const ROMAN_MAP = {
     'I':    { offset: 0,  qual: '' },
@@ -709,21 +740,33 @@ window.BASS_COURSES = (function () {
     return above.concat(below);
   }
 
-  function generateMusicalDrill(item, numMeasures, rhythmMode, mixRests) {
-    const pool = item.allowedMidis;
+  function generateMusicalDrill(item, numMeasures, rhythmMode, mixRests, keyMode = 'random') {
     const isCOnly = item.musicalDrill === 'c_nat';
+    const forceCMajor = keyMode === 'c_major';
+    const C_MAJOR_PCS = [0, 2, 4, 5, 7, 9, 11];
+    const pool = forceCMajor
+      ? item.allowedMidis.filter(n => C_MAJOR_PCS.includes(((n % 12) + 12) % 12))
+      : item.allowedMidis;
 
-    // 1) Pick Key & Scale (12 keys fully random for 0-4F; C Major / A Minor for 0-3F white keys)
-    let keyPc, isMinor, preferFlat, keyLabel;
-    if (isCOnly) {
+    // 1) Pick Key & Scale
+    let keyPc, isMinor, preferFlat, keySig, keyLabel;
+    if (forceCMajor) {
+      isMinor = false;
+      keyPc = 0;
+      keySig = 0;
+      preferFlat = false;
+      keyLabel = 'Cメジャー';
+    } else if (isCOnly) {
       isMinor = Math.random() < 0.35;
       keyPc = isMinor ? 9 : 0; // A Minor or C Major (both 100% white keys!)
+      keySig = 0;
       preferFlat = false;
       keyLabel = isMinor ? 'Aマイナー' : 'Cメジャー';
     } else {
       const k = pickOne(ALL_12_KEYS);
       isMinor = Math.random() < 0.42;
       keyPc = k.pc;
+      keySig = isMinor ? k.minorSig : k.majorSig;
       preferFlat = isMinor ? k.minorFlat : k.majorFlat;
       const rootName = (preferFlat ? FLAT_NAMES : SHARP_NAMES)[keyPc];
       keyLabel = `${rootName}${isMinor ? 'マイナー' : 'メジャー'}`;
@@ -753,7 +796,6 @@ window.BASS_COURSES = (function () {
     //    - Static harmony (one chord)    -> active varied rhythm & varied motif (+ subtle 8th accents)!
     let rPool = (DRILL_RHYTHMS_CORE[rhythmMode] || DRILL_RHYTHMS_CORE.quarter).slice();
     if (chordForm === 'one' && rhythmMode !== 'whole_half' && rhythmMode !== 'eighth') {
-      // Allow subtle 8th-note accents when harmony is static, while staying mostly quarter-based
       rPool = rPool.concat([pickOne(LIGHT_EIGHTH_ACCENTS)]);
     }
     const shuffledR = shuffleCopy(rPool);
@@ -763,15 +805,12 @@ window.BASS_COURSES = (function () {
       rhythmForm = 'same';
       motifMode = 'fixed';
     } else if (chordForm === 'bar4') {
-      // Fast chord changes: keep rhythm & note pattern steady!
       rhythmForm = Math.random() < 0.82 ? 'same' : 'repeat2';
       motifMode = 'fixed';
     } else if (chordForm === 'bar2') {
-      // 2-bar harmonic rhythm: moderate paired motion
       rhythmForm = Math.random() < 0.72 ? 'repeat2' : 'same';
       motifMode = 'paired';
     } else {
-      // 1 static chord: animate rhythm & melodic motif!
       rhythmForm = numMeasures === 2 ? 'diff' : (Math.random() < 0.75 ? 'diff' : 'repeat2');
       motifMode = 'varied';
     }
@@ -879,6 +918,7 @@ window.BASS_COURSES = (function () {
     return {
       events,
       chords,
+      keySig,
       preferFlat,
       subtitle: `${keyLabel} ${romanStr} ・ ${vocab.label} ・ ${balanceTag}`,
     };
@@ -903,6 +943,7 @@ window.BASS_COURSES = (function () {
           defaultRhythm: 'quarter',
           defaultMeasures: 4,
           defaultBpm: 76,
+          keySig: 0,
           preferFlat: false,
         },
         {
@@ -916,6 +957,7 @@ window.BASS_COURSES = (function () {
           defaultRhythm: 'quarter',
           defaultMeasures: 4,
           defaultBpm: 76,
+          keySig: 0,
           preferFlat: false,
         },
         {
@@ -931,6 +973,7 @@ window.BASS_COURSES = (function () {
           defaultRhythm: 'quarter',
           defaultMeasures: 4,
           defaultBpm: 76,
+          keySig: 0,
           preferFlat: false,
         },
         {
@@ -946,6 +989,7 @@ window.BASS_COURSES = (function () {
           defaultRhythm: 'quarter',
           defaultMeasures: 4,
           defaultBpm: 76,
+          keySig: 0,
           preferFlat: false,
         },
         {
@@ -956,6 +1000,7 @@ window.BASS_COURSES = (function () {
           desc: 'コントラバス教本スタイル・調と跳躍度数を変えて無限生成（↻ 新譜対応）',
           fretRange: [0, 5],
           defaultBpm: 78,
+          keySig: 0,
           preferFlat: false,
         },
         {
@@ -966,6 +1011,7 @@ window.BASS_COURSES = (function () {
           desc: 'コントラバス教本スタイル・0〜9F移動エチュードを無限生成（↻ 新譜対応）',
           fretRange: [0, 9],
           defaultBpm: 74,
+          keySig: 0,
           preferFlat: false,
         },
       ],
@@ -983,6 +1029,8 @@ window.BASS_COURSES = (function () {
           fretRange: [0, 5],
           defaultLevel: 3,
           defaultBpm: 88,
+          keySig: 3,
+          cMajorShift: 3,
           preferFlat: false,
         },
         {
@@ -994,6 +1042,8 @@ window.BASS_COURSES = (function () {
           fretRange: [0, 5],
           defaultLevel: 4,
           defaultBpm: 92,
+          keySig: -1,
+          cMajorShift: -5,
           preferFlat: true,
         },
         {
@@ -1005,6 +1055,8 @@ window.BASS_COURSES = (function () {
           fretRange: [0, 4],
           defaultLevel: 2,
           defaultBpm: 84,
+          keySig: 4,
+          cMajorShift: -4,
           preferFlat: false,
         },
       ],
@@ -1027,6 +1079,8 @@ window.BASS_COURSES = (function () {
           fretRange: [0, 6],
           defaultLevel: 1,
           defaultBpm: 96,
+          keySig: -2,
+          cMajorShift: 2,
           preferFlat: true,
         },
         {
@@ -1043,6 +1097,8 @@ window.BASS_COURSES = (function () {
           fretRange: [0, 5],
           defaultLevel: 4,
           defaultBpm: 96,
+          keySig: 0,
+          cMajorShift: 0,
           preferFlat: false,
         },
         {
@@ -1054,6 +1110,8 @@ window.BASS_COURSES = (function () {
           fretRange: [5, 9],
           defaultLevel: 3,
           defaultBpm: 88,
+          keySig: -2,
+          cMajorShift: 2,
           preferFlat: true,
         },
       ],
@@ -1068,9 +1126,12 @@ window.BASS_COURSES = (function () {
           label: 'バッハ：無伴奏チェロ組曲 第1番（8小節）',
           desc: 'BWV 1007 プレリュード冒頭4小節原曲（4弦ベース 0〜5F ソロ）',
           fretRange: [0, 5],
+          cMajorFretRange: [0, 10],
           bars: BACH_PRELUDE_BARS,
           chords: BACH_PRELUDE_CHORDS,
           defaultBpm: 72,
+          keySig: 1,
+          cMajorShift: 5,
           preferFlat: false,
         },
         {
@@ -1082,6 +1143,8 @@ window.BASS_COURSES = (function () {
           bars: CANON_BARS,
           chords: CANON_CHORDS,
           defaultBpm: 114,
+          keySig: 2,
+          cMajorShift: -2,
           preferFlat: false,
         },
         {
@@ -1090,9 +1153,12 @@ window.BASS_COURSES = (function () {
           label: 'バッハ：G線上のアリア 主旋律ソロ（11小節）',
           desc: 'BWV 1068 バイオリン1原曲主旋律（Gメジャー移調・0〜9Fで弾けるソロ版）',
           fretRange: [0, 9],
+          cMajorFretRange: [0, 5],
           bars: BACH_AIR_BARS,
           chords: BACH_AIR_CHORDS,
           defaultBpm: 96,
+          keySig: 1,
+          cMajorShift: -7,
           preferFlat: false,
         },
         {
@@ -1104,6 +1170,8 @@ window.BASS_COURSES = (function () {
           bars: ODE_TO_JOY_BARS,
           chords: ODE_TO_JOY_CHORDS,
           defaultBpm: 92,
+          keySig: 0,
+          cMajorShift: 0,
           preferFlat: false,
         },
       ],
@@ -1118,5 +1186,7 @@ window.BASS_COURSES = (function () {
     generateSimandlEtude,
     generateMusicalDrill,
     buildFixedEvents,
+    transposeChordSymbol,
+    transposeBars,
   };
 })();
