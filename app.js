@@ -167,32 +167,6 @@ function getAllPositionsForMidi(midi) {
   return res;
 }
 
-const RHYTHM_PATTERNS = {
-  whole_half: [[4], [2, 2], [2, 2]],
-  quarter: [
-    [2, 2],
-    [1, 1, 1, 1],
-    [2, 1, 1],
-    [1, 1, 2],
-    [1, 2, 1],
-  ],
-  with_rests: [
-    [1, 1, -1, 1],
-    [2, -1, 1],
-    [1, -1, 1, 1],
-    [1, 1, 1, -1],
-    [2, 1, -1],
-    [-1, 1, 2],
-  ],
-  eighth: [
-    [1, 0.5, 0.5, 1, 1],
-    [0.5, 0.5, 1, 0.5, 0.5, 1],
-    [1, 1, 0.5, 0.5, 1],
-    [0.5, 0.5, 1, -1, 1],
-    [2, 0.5, 0.5, 1],
-  ],
-};
-
 // =========================================================================
 // 2. Application State
 // =========================================================================
@@ -205,6 +179,7 @@ const {
   generateProgressionEvents,
   generateRootStudy,
   generateSimandlEtude,
+  generateOpenStringDrill,
   generateMusicalDrill,
   buildFixedEvents,
   transposeChordSymbol,
@@ -215,12 +190,9 @@ const state = {
   courseId: 'method',
   itemId: 'nat_0_3',
   keyMode: 'random', // 'random' | 'c_major'
-  rootMotifCount: 1, // 1 (Root) | 2 (2-note) | 3 (Triad)
+  rootMotifCount: 1, // 1 (Root) | 2 (2-note) | 3 (Triad / Blues Classic)
   fretZoneId: 'auto', // 'auto' | '0_4' | '3_7' | '5_9' | '7_12'
-  drillMeasures: 4,
-  rhythmMode: 'quarter',
   theoryLevel: 3,
-  randomRests: true,
   bpm: 76,
   loop: true,
   metronome: true,
@@ -306,74 +278,6 @@ function enrichEvents(rawEvents, fretRange, keySig = 0, preferFlat = false, fing
   return rawEvents;
 }
 
-function generateDrillEvents(item) {
-  const patterns = RHYTHM_PATTERNS[state.rhythmMode] || RHYTHM_PATTERNS.quarter;
-  const pool = item.allowedMidis;
-  const events = [];
-  let prevMidiIdx = Math.floor(pool.length / 2);
-
-  for (let m = 0; m < state.drillMeasures; m++) {
-    const basePat = patterns[Math.floor(Math.random() * patterns.length)];
-    const pat = basePat.slice();
-    const shouldMixRests = state.randomRests || state.rhythmMode === 'with_rests';
-    if (shouldMixRests && pat.length >= 2) {
-      const hasExistingRest = pat.some(v => v < 0);
-      let restCount = pat.filter(v => v < 0).length;
-      const maxRests = pat.length >= 4 ? 2 : 1;
-      for (let i = 0; i < pat.length; i++) {
-        if (pat[i] < 0) continue;
-        if (restCount >= maxRests) break;
-        if (m === 0 && i === 0) continue;
-        if (i > 0 && pat[i - 1] < 0) continue;
-        if (Math.abs(pat[i]) >= 4) continue;
-        const prob = hasExistingRest ? 0.08 : (i === 0 ? 0.08 : 0.22);
-        if (Math.random() < prob) {
-          pat[i] = -Math.abs(pat[i]);
-          restCount++;
-        }
-      }
-    }
-
-    let beatCursor = m * 4;
-    let lockedMidi = pool[Math.floor(Math.random() * pool.length)];
-    if (m > 0 && events.length > 0) {
-      const lastNonRest = [...events].reverse().find(e => !e.isRest);
-      if (lastNonRest && lockedMidi === lastNonRest.midi && pool.length > 1) {
-        const altPool = pool.filter(x => x !== lastNonRest.midi);
-        lockedMidi = altPool[Math.floor(Math.random() * altPool.length)];
-      }
-    }
-
-    for (let i = 0; i < pat.length; i++) {
-      const raw = pat[i];
-      const isRest = raw < 0;
-      const dur = Math.abs(raw);
-      if (isRest) {
-        events.push({ startBeat: beatCursor, duration: dur, isRest: true, midi: null });
-      } else {
-        let midi;
-        if (item.lockPerMeasure) {
-          midi = lockedMidi;
-        } else {
-          const bias = item.stepwiseBias || 0.4;
-          if (Math.random() < bias && pool.length > 2) {
-            const stepChoices = [-2, -1, 1, 2];
-            const delta = stepChoices[Math.floor(Math.random() * stepChoices.length)];
-            prevMidiIdx = Math.max(0, Math.min(pool.length - 1, prevMidiIdx + delta));
-            midi = pool[prevMidiIdx];
-          } else {
-            prevMidiIdx = Math.floor(Math.random() * pool.length);
-            midi = pool[prevMidiIdx];
-          }
-        }
-        events.push({ startBeat: beatCursor, duration: dur, isRest: false, midi });
-      }
-      beatCursor += dur;
-    }
-  }
-  return events;
-}
-
 function resetToStart() {
   state.inStandby = true;
   state.viewStartMeasure = 0;
@@ -421,19 +325,21 @@ function generateScore() {
   state.dynamicSubtitle = '';
 
   if (item.kind === 'drill') {
-    state.totalMeasures = state.drillMeasures;
+    state.totalMeasures = 4;
     if (item.musicalDrill) {
-      const res = generateMusicalDrill(item, state.drillMeasures, state.rhythmMode, state.randomRests, state.keyMode);
+      const res = generateMusicalDrill(item, state.keyMode);
       state.chords = res.chords;
       state.dynamicSubtitle = res.subtitle;
       keySig = res.keySig;
       preferFlat = res.preferFlat;
       rawEvents = res.events;
     } else {
+      const res = generateOpenStringDrill(item);
       state.chords = null;
+      state.dynamicSubtitle = res.subtitle;
       keySig = 0;
       preferFlat = false;
-      rawEvents = generateDrillEvents(item);
+      rawEvents = res.events;
     }
   } else if (item.kind === 'root_study') {
     const res = generateRootStudy(item, state.rootMotifCount, state.keyMode, state.fretZoneId);
@@ -446,7 +352,7 @@ function generateScore() {
     fingeringOptions = res.fingeringOptions || {};
     rawEvents = res.events;
   } else if (item.kind === 'simandl') {
-    const res = generateSimandlEtude(item, state.randomRests, state.keyMode);
+    const res = generateSimandlEtude(item, true, state.keyMode);
     state.totalMeasures = 8;
     state.chords = null;
     state.dynamicSubtitle = res.subtitle;
@@ -470,7 +376,7 @@ function generateScore() {
       fretRange = zone.range;
       fingeringOptions = { allowedStrings: [0, 1, 2, 3], strictFretRange: true };
     }
-    const res = generateProgressionEvents(activeChords, state.theoryLevel, state.randomRests, {
+    const res = generateProgressionEvents(activeChords, state.theoryLevel, {
       fretRange,
       allowedStrings: [0, 1, 2, 3],
       strictFretRange: isBoxLocked,
@@ -1964,24 +1870,29 @@ function syncBpmUI(newBpm) {
 
 function updateContextControlsUI() {
   const item = getCurrentItem();
-  const isDrill = item.kind === 'drill';
   const isRootStudy = item.kind === 'root_study';
   const isProg = item.kind === 'progression';
   const isFixed = item.kind === 'fixed';
-  const isJazzMotif = isProg && (state.theoryLevel === 7 || state.theoryLevel === 8);
 
-  document.getElementById('drillMeasuresGroup').classList.toggle('hidden', !isDrill);
-  document.getElementById('drillRhythmGroup').classList.toggle('hidden', !isDrill);
   document.getElementById('rootMotifGroup').classList.toggle('hidden', !isRootStudy);
   document.getElementById('progressionLevelGroup').classList.toggle('hidden', !isProg);
   document.getElementById('fretZoneGroup').classList.toggle('hidden', !(isRootStudy || isProg));
   document.getElementById('fixedScoreGroup').classList.toggle('hidden', !isFixed);
-  document.getElementById('restMixGroup').classList.toggle('hidden', isFixed || isRootStudy || isJazzMotif);
+
+  // Contextually label the 3rd motif button on Blues 12-bar vs 4-bar chord progressions
+  const motif3Btn = document.querySelector('#rootMotifButtons .motif-btn[data-motif="3"]');
+  if (motif3Btn) {
+    motif3Btn.textContent = (isRootStudy && item.studyType === 'blues12')
+      ? 'ブルース定番'
+      : '3音(トライアド)';
+  }
 
   // Update "auto" option label contextually so users immediately see 3-4弦中心 vs 標準
   const zoneSel = document.getElementById('fretZoneSelect');
   if (zoneSel && zoneSel.options && zoneSel.options.length > 0) {
-    zoneSel.options[0].textContent = isRootStudy ? '3〜4弦中心（標準）' : '標準（自動）';
+    zoneSel.options[0].textContent = isRootStudy
+      ? (item.studyType === 'blues12' ? '標準（ブルース定番域）' : '3〜4弦中心（標準）')
+      : '標準（自動）';
   }
 
   const btnRegen = document.getElementById('btnRegen');
@@ -2008,11 +1919,7 @@ function selectItem(itemId) {
     if (found) {
       state.courseId = c.id;
       state.itemId = found.id;
-      if (found.kind === 'drill') {
-        state.rhythmMode = found.defaultRhythm || 'quarter';
-        state.drillMeasures = found.defaultMeasures || 4;
-        document.getElementById('rhythmSelect').value = state.rhythmMode;
-      } else if (found.kind === 'root_study') {
+      if (found.kind === 'root_study') {
         state.rootMotifCount = found.defaultMotifCount || 1;
         state.fretZoneId = found.defaultFretZone || 'auto';
         document.getElementById('fretZoneSelect').value = state.fretZoneId;
@@ -2032,7 +1939,6 @@ function selectItem(itemId) {
   stopActiveBassVoice();
   renderCourseTabs();
   renderItemControls();
-  updateMeasureButtons();
   updateKeyModeButtons();
   updateMotifButtons();
   updateContextControlsUI();
@@ -2106,13 +2012,6 @@ function populateFretZoneSelect() {
     if (z.id === state.fretZoneId) opt.selected = true;
     sel.appendChild(opt);
   }
-}
-
-function updateMeasureButtons() {
-  document.querySelectorAll('.measure-btn').forEach(btn => {
-    const m = Number(btn.dataset.measures);
-    btn.classList.toggle('active', m === state.drillMeasures);
-  });
 }
 
 function updateKeyModeButtons() {
@@ -2260,37 +2159,9 @@ document.getElementById('fretZoneSelect').addEventListener('change', (e) => {
   if (state.isPlaying) startPlayback();
 });
 
-document.querySelectorAll('.measure-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    state.drillMeasures = Number(btn.dataset.measures);
-    updateMeasureButtons();
-    stopActiveBassVoice();
-    generateScore();
-    if (state.isPlaying) startPlayback();
-  });
-});
-
-document.getElementById('rhythmSelect').addEventListener('change', (e) => {
-  state.rhythmMode = e.target.value;
-  if (state.rhythmMode === 'with_rests') {
-    state.randomRests = true;
-    document.getElementById('chkRandomRest').checked = true;
-  }
-  stopActiveBassVoice();
-  generateScore();
-  if (state.isPlaying) startPlayback();
-});
-
 document.getElementById('levelSelect').addEventListener('change', (e) => {
   state.theoryLevel = Number(e.target.value);
   updateContextControlsUI();
-  stopActiveBassVoice();
-  generateScore();
-  if (state.isPlaying) startPlayback();
-});
-
-document.getElementById('chkRandomRest').addEventListener('change', (e) => {
-  state.randomRests = e.target.checked;
   stopActiveBassVoice();
   generateScore();
   if (state.isPlaying) startPlayback();
@@ -2334,7 +2205,6 @@ populateLevelSelect();
 populateFretZoneSelect();
 renderCourseTabs();
 renderItemControls();
-updateMeasureButtons();
 updateKeyModeButtons();
 updateMotifButtons();
 updateContextControlsUI();

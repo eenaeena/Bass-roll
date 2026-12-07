@@ -108,28 +108,8 @@
           </div>
         </div>
 
-        <!-- Drill-only controls (Measures & Rhythm) -->
-        <div id="drillMeasuresGroup" class="mini-group">
-          <span class="param-label">小節</span>
-          <div class="btn-group" id="measureButtons">
-            <button data-measures="1" class="measure-btn">1</button>
-            <button data-measures="2" class="measure-btn">2</button>
-            <button data-measures="4" class="measure-btn">4</button>
-          </div>
-        </div>
-
-        <div id="drillRhythmGroup" class="mini-group">
-          <label for="rhythmSelect" class="param-label">リズム</label>
-          <select id="rhythmSelect" class="select-input">
-            <option value="whole_half">全・2分音符</option>
-            <option value="quarter" selected>2分・4分音符</option>
-            <option value="with_rests">4分＋休符</option>
-            <option value="eighth">8分音符あり</option>
-          </select>
-        </div>
-
-        <!-- Root-study-only motif selector (1-note Root / 2-note / 3-note Triad) -->
-        <div id="rootMotifGroup" class="mini-group hidden" title="使う音数と定番モチーフを切り替え（1音＝3〜4弦限定／2・3音＝3〜4弦中心＋2弦）">
+        <!-- Root-study-only motif selector (1-note Root / 2-note / 3-note Triad or Blues Classic) -->
+        <div id="rootMotifGroup" class="mini-group hidden" title="使う音数と定番モチーフ・ブルース定番ベースラインを切り替え">
           <span class="param-label">音数</span>
           <div class="btn-group" id="rootMotifButtons">
             <button data-motif="1" class="motif-btn active">1音(ルート)</button>
@@ -155,14 +135,6 @@
           <span class="param-label">原曲スコア（最適運指を自動算出）</span>
         </div>
 
-        <!-- Random rest mix (for drills & Lv.1-6 progressions) -->
-        <div id="restMixGroup" class="mini-group">
-          <label class="checkbox-label" title="ランダム生成時に適度に休符を混ぜます">
-            <input id="chkRandomRest" type="checkbox" checked />
-            <span>休符ミックス</span>
-          </label>
-        </div>
-
         <div class="mini-group">
           <label class="checkbox-label">
             <input id="chkLoop" type="checkbox" checked />
@@ -186,8 +158,8 @@
       </div>
       <ul class="help-list">
         <li><strong>▶ 再生 / ⏸ 一時停止（Spaceキー）</strong>：その場で一時停止・再開できます。先頭へ戻すときは <strong>⏮ 戻る</strong> を押します。</li>
-        <li><strong>3つのコース</strong>：「<strong>基本</strong>（指板・3〜4弦ルート進行・12小節ブルース・シマンドル）」「<strong>ジャズ</strong>（ウォーキング＆2〜3音モチーフソロ）」「<strong>クラシック</strong>（ベースソロ名曲）」を切り替えられます。</li>
-        <li><strong>モチーフ練習＆指板枠縛り</strong>：1音ルート／2音／3音モチーフを定番リズムで練習でき、応用として <strong>3〜7F / 5〜9F / 7〜12F 縛り</strong> も選べます。</li>
+        <li><strong>3つのコース</strong>：「<strong>基本</strong>（4小節〜伴奏・3〜4弦ルート進行・12小節ブルース定番・シマンドル）」「<strong>ジャズ</strong>（2/4/8小節対称構造のウォーキング＆モチーフソロ）」「<strong>クラシック</strong>（ベースソロ名曲）」を切り替えられます。</li>
+        <li><strong>モチーフ練習＆指板枠縛り</strong>：1音ルート／2音／3音（ブルースでは定番ライン）を音順統一の伴奏パターンで練習でき、<strong>3〜7F / 5〜9F / 7〜12F 縛り</strong> も選べます。</li>
         <li><strong>調号とキーモード</strong>：譜面先頭にキーに応じた♯／♭の調号を表示します。初心者の方は「<strong>Cメジャー</strong>」で調号なしに固定できます。</li>
         <li><strong>音名リンク＆全域ガイド</strong>：譜面の音符の下と指板の丸の中に音名を表示。「全音薄表示（全域）」で使用音階を0〜12F全域に薄く表示します。</li>
       </ul>
@@ -198,7 +170,7 @@
     </div>
   </div>
 
-  <script src="courses.js?v=15"></script>
-  <script src="app.js?v=15"></script>
+  <script src="courses.js?v=16"></script>
+  <script src="app.js?v=16"></script>
 </body>
 </html>
