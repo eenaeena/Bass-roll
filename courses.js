@@ -891,7 +891,7 @@ window.BASS_COURSES = (function () {
     [[48, 0.5, { tie: true }], [45, 0.5], [40, 0.5], [38, 0.5], [43, 0.5], [42, 0.5], [48, 0.5], [47, 0.5]],                                      // Bar 8  (A7):      (C3) A2 E2 D2 G2 F#2 C3 B2
     [[47, 3], [49, 0.5], [50, 0.5]],                                                                                                              // Bar 9  (G→E7):    B2~~~ (3 beats) C#3 D3
     [[43, 1], [43, 0.5], [45, 0.5], [47, 1], [45, 0.5], [43, 0.5]],                                                                               // Bar 10 (A7):      G2 G2 A2 B2 A2 G2
-    [[42, 0.5], [40, 0.5], [43, 1], [42, 1 / 3, { triplet: true }], [40, 1 / 3, { triplet: true }], [38, 1 / 3, { triplet: true }], [40, 1]],     // Bar 11 (D/A→A7):  F#2 E2 G2 [F#2 E2 D2 3連符] E2
+    [[42, 0.5], [40, 0.5], [43, 1 / 3, { triplet: true }], [42, 1 / 3, { triplet: true }], [40, 1 / 3, { triplet: true }], [42, 1], [40, 1]],     // Bar 11 (D/A→A7):  F#2 E2 [G2 F#2 E2 3連符] F#2 E2
     [[38, 4]],                                                                                                                                    // Bar 12 (D):       D2~~~~ (full 4-beat Part 1 whole-note ending!)
   ];
   const BACH_AIR_CHORDS = [
