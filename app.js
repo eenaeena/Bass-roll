@@ -175,6 +175,7 @@ const {
   THEORY_LEVELS,
   FRET_ZONES,
   getZoneById,
+  parseChord,
   computeOptimalFingering,
   generateProgressionEvents,
   generateRootStudy,
@@ -187,12 +188,15 @@ const {
   resolveProgressionKey,
 } = window.BASS_COURSES;
 
+const DEGREE_LABELS = ['R', '♭2', '2', '♭3', '3', '4', '♭5', '5', '♭6', '6', '♭7', '7'];
+
 const state = {
   courseId: 'method',
   itemId: 'nat_0_3',
   keyMode: 'random', // 'random' | 'c_major'
   rootMotifCount: 1, // 1 (Root) | 2 (2-note) | 3 (Triad / Blues Classic)
   fretZoneId: 'auto', // 'auto' | '0_4' | '3_7' | '5_9' | '7_12'
+  fretLabelMode: 'note', // 'note' (音名) | 'degree' (コード度数)
   theoryLevel: 3,
   bpm: 76,
   loop: true,
@@ -470,10 +474,11 @@ function playBassNote(midi, fullDurationSec = 0.75) {
 
   const now = ctx.currentTime;
   const freq = midiToFreq(midi);
-  const fullDur = Math.max(0.12, Math.min(fullDurationSec, 8.0));
-  const gateDur = fullDur * 0.90;
-  const releaseSec = Math.min(0.042, Math.max(0.02, fullDur * 0.06));
-  const decayEnd = Math.min(0.12, gateDur * 0.35);
+  const fullDur = Math.max(0.12, Math.min(fullDurationSec, 12.0));
+  const isLongNote = fullDur >= 1.2;
+  const gateDur = fullDur * (isLongNote ? 0.97 : 0.91);
+  const releaseSec = Math.min(0.06, Math.max(0.02, fullDur * 0.05));
+  const decayEnd = Math.min(isLongNote ? 0.16 : 0.12, gateDur * 0.35);
 
   const osc1 = ctx.createOscillator();
   osc1.type = 'triangle';
@@ -500,15 +505,15 @@ function playBassNote(midi, fullDurationSec = 0.75) {
   filter.frequency.setValueAtTime(Math.min(1800, freq * 14), now);
   filter.frequency.exponentialRampToValueAtTime(Math.max(240, freq * 4.2), now + Math.min(0.18, gateDur));
   if (gateDur > 0.20) {
-    filter.frequency.exponentialRampToValueAtTime(Math.max(190, freq * 3.0), now + gateDur);
+    filter.frequency.exponentialRampToValueAtTime(Math.max(200, freq * (isLongNote ? 3.3 : 3.0)), now + gateDur);
   }
 
   const amp = ctx.createGain();
   amp.gain.setValueAtTime(0.0001, now);
   amp.gain.linearRampToValueAtTime(0.58, now + 0.008);
-  amp.gain.exponentialRampToValueAtTime(0.42, now + decayEnd);
+  amp.gain.exponentialRampToValueAtTime(0.43, now + decayEnd);
   if (gateDur > decayEnd + 0.01) {
-    amp.gain.exponentialRampToValueAtTime(0.30, now + gateDur);
+    amp.gain.exponentialRampToValueAtTime(isLongNote ? 0.35 : 0.30, now + gateDur);
   }
   amp.gain.exponentialRampToValueAtTime(0.0006, now + gateDur + releaseSec);
 
@@ -1023,6 +1028,28 @@ function renderStaff() {
       staffCtx.restore();
     }
 
+    // Tie slur arc (タイ) connecting previous notehead seamlessly to this tied note
+    if (ev.tieFromPrev && i > 0 && !state.events[i - 1].isRest) {
+      const prevEv = state.events[i - 1];
+      const prevX = beatToX(prevEv.startBeat, layout);
+      const stemDownTie = ev.info.staffStep >= 4;
+      const curveDir = stemDownTie ? -1 : 1; // curve away from stems
+      const startX = prevX + 8;
+      const endX = x - 8;
+      const baseY = y + curveDir * 7;
+      const midX = (startX + endX) * 0.5;
+      const ctrlY = baseY + curveDir * Math.min(18, Math.max(9, (endX - startX) * 0.16));
+      staffCtx.save();
+      staffCtx.strokeStyle = noteColor;
+      staffCtx.lineWidth = 2.0;
+      staffCtx.lineCap = 'round';
+      staffCtx.beginPath();
+      staffCtx.moveTo(startX, baseY);
+      staffCtx.quadraticCurveTo(midX, ctrlY, endX, baseY);
+      staffCtx.stroke();
+      staffCtx.restore();
+    }
+
     // Note Name Label below the staff (aligned with each note's X)
     staffCtx.save();
     staffCtx.textAlign = 'center';
@@ -1413,6 +1440,13 @@ function renderFretboard(now) {
     fretCtx.restore();
   }
 
+  const isDegreeMode = state.fretLabelMode === 'degree';
+  const activeChordObj = isDegreeMode ? getActiveMeasureChord() : null;
+  const formatFretLabel = (midi, fallbackName) => {
+    if (!isDegreeMode || midi === null || midi === undefined) return { label: fallbackName, isRoot: false, isChordTone: false };
+    return midiToChordDegreeInfo(midi, activeChordObj);
+  };
+
   // 0) Experimental Full-Neck Dimmed Scale & Visible-Bar Note Map (0〜12F 全域薄表示)
   if (state.showAllNotes && state.events.length > 0) {
     const winStartBeat = Math.floor(state.viewStartMeasure) * 4;
@@ -1439,30 +1473,32 @@ function renderFretboard(now) {
 
         const pt = getFretXY(s, f);
         const info = midiToInfo(midi, state.keySig, state.activePreferFlat);
+        const deg = formatFretLabel(midi, info.name);
 
         fretCtx.save();
         if (isExactVisible) {
           // Primary scheduled position in the visible 4-bar window
           fretCtx.beginPath();
-          fretCtx.arc(pt.x, pt.y, 12.6, 0, Math.PI * 2);
-          fretCtx.fillStyle = hexAlpha(col, theme.isLight ? 0.26 : 0.22);
+          fretCtx.arc(pt.x, pt.y, deg.isRoot ? 13.0 : 12.6, 0, Math.PI * 2);
+          fretCtx.fillStyle = hexAlpha(col, deg.isRoot ? (theme.isLight ? 0.34 : 0.30) : (theme.isLight ? 0.26 : 0.22));
           fretCtx.fill();
-          fretCtx.strokeStyle = hexAlpha(col, theme.isLight ? 0.68 : 0.58);
-          fretCtx.lineWidth = 1.5;
+          fretCtx.strokeStyle = hexAlpha(col, deg.isRoot ? 0.90 : (theme.isLight ? 0.68 : 0.58));
+          fretCtx.lineWidth = deg.isRoot ? 2.0 : 1.5;
           fretCtx.stroke();
-          fretCtx.fillStyle = hexAlpha(theme.fg, 0.88);
-          drawFretNoteText(fretCtx, info.name, pt.x, pt.y, 11.8, '700');
+          fretCtx.fillStyle = hexAlpha(theme.fg, deg.isRoot ? 0.96 : 0.88);
+          drawFretNoteText(fretCtx, deg.label, pt.x, pt.y, 11.8, deg.isRoot ? '800' : '700');
         } else {
           // Experimental neck-wide same-scale / same-pitch dim guide across 0-12F
+          const emphasis = isDegreeMode ? (deg.isRoot ? 1.55 : (deg.isChordTone ? 1.25 : 0.85)) : 1.0;
           fretCtx.beginPath();
-          fretCtx.arc(pt.x, pt.y, 11.0, 0, Math.PI * 2);
-          fretCtx.fillStyle = hexAlpha(col, theme.isLight ? 0.11 : 0.09);
+          fretCtx.arc(pt.x, pt.y, deg.isRoot ? 11.6 : 11.0, 0, Math.PI * 2);
+          fretCtx.fillStyle = hexAlpha(col, (theme.isLight ? 0.11 : 0.09) * emphasis);
           fretCtx.fill();
-          fretCtx.strokeStyle = hexAlpha(col, theme.isLight ? 0.30 : 0.25);
-          fretCtx.lineWidth = 1.1;
+          fretCtx.strokeStyle = hexAlpha(col, Math.min(0.75, (theme.isLight ? 0.30 : 0.25) * emphasis));
+          fretCtx.lineWidth = deg.isRoot ? 1.6 : 1.1;
           fretCtx.stroke();
-          fretCtx.fillStyle = hexAlpha(theme.fg, theme.isLight ? 0.52 : 0.46);
-          drawFretNoteText(fretCtx, info.name, pt.x, pt.y, 10.6, '600');
+          fretCtx.fillStyle = hexAlpha(theme.fg, Math.min(0.86, (theme.isLight ? 0.52 : 0.46) * emphasis));
+          drawFretNoteText(fretCtx, deg.label, pt.x, pt.y, 10.6, deg.isRoot ? '700' : '600');
         }
         fretCtx.restore();
       }
@@ -1535,7 +1571,8 @@ function renderFretboard(now) {
     }
   }
 
-  // 3) Same-pitch ghost positions (同音異弦 ○ — displays Note Name)
+  // 3) Same-pitch ghost positions (同音異弦 ○ — displays Note Name or Chord Degree)
+  const activeDotText = formatFretLabel(state.dot.midi, state.dot.name).label;
   if (state.showGhost && state.dot.visible && !state.dot.isRest && state.dot.alts.length > 1) {
     for (const alt of state.dot.alts) {
       if (alt.stringIdx === state.dot.stringIdx && alt.fret === state.dot.fret) continue;
@@ -1552,18 +1589,18 @@ function renderFretboard(now) {
       fretCtx.stroke();
       fretCtx.setLineDash([]);
       fretCtx.fillStyle = theme.fg;
-      drawFretNoteText(fretCtx, state.dot.name, pt.x, pt.y, 12, '700');
+      drawFretNoteText(fretCtx, activeDotText, pt.x, pt.y, 12, '700');
       fretCtx.restore();
     }
   }
 
-  // 3.5) Lookahead Next-Note Cue (初心者向け・ちょい前先読み)
+  // 3.5) Lookahead Next-Note Cue (初心者向け・ちょい前先読み — skips tied continuations)
   if (state.showLookahead && state.isPlaying && state.events.length > 0) {
     const lookaheadBeats = 0.85;
     let upcoming = null;
     let beatsUntil = Infinity;
     for (const ev of state.events) {
-      if (ev.isRest) continue;
+      if (ev.isRest || ev.tieFromPrev) continue;
       const diff = ev.startBeat - state.currentBeat;
       if (diff > 0.02 && diff < beatsUntil) {
         beatsUntil = diff;
@@ -1571,7 +1608,7 @@ function renderFretboard(now) {
       }
     }
     if ((!upcoming || beatsUntil > lookaheadBeats) && state.loop) {
-      const firstNote = state.events.find(e => !e.isRest);
+      const firstNote = state.events.find(e => !e.isRest && !e.tieFromPrev);
       if (firstNote) {
         const wrapDiff = (state.totalBeats - state.currentBeat) + firstNote.startBeat;
         if (wrapDiff > 0.02 && wrapDiff < beatsUntil) {
@@ -1624,7 +1661,7 @@ function renderFretboard(now) {
     fretCtx.restore();
   }
 
-  // 5) Main Moving Dot (● — displays Note Name)
+  // 5) Main Moving Dot (● — displays Note Name or Chord Degree)
   if (state.dot.visible) {
     const attackElapsed = now - state.dot.attackTime;
     const bounce = attackElapsed < 140 ? 1 + 0.22 * Math.sin((attackElapsed / 140) * Math.PI) : 1;
@@ -1654,10 +1691,33 @@ function renderFretboard(now) {
       fretCtx.stroke();
 
       fretCtx.fillStyle = '#0b0f19';
-      drawFretNoteText(fretCtx, state.dot.name, state.dot.x, state.dot.y, 13.2, '800');
+      drawFretNoteText(fretCtx, activeDotText, state.dot.x, state.dot.y, 13.2, '800');
     }
     fretCtx.restore();
   }
+}
+
+function getActiveMeasureChord() {
+  const beat = Math.max(0, state.currentBeat || 0);
+  const activeM = Math.max(0, Math.min(state.totalMeasures - 1, Math.floor(beat / 4)));
+  if (state.chords && state.chords[activeM]) {
+    const raw = String(state.chords[activeM]);
+    const parts = raw.split('→').map(s => s.trim()).filter(Boolean);
+    const sym = (parts.length >= 2 && (beat % 4) >= 2) ? parts[1] : parts[0];
+    return parseChord(sym);
+  }
+  const tonicPc = (((state.keySig || 0) * 7) % 12 + 12) % 12;
+  return { symbol: '', pc: tonicPc, quality: '', def: { triad: [0, 4, 7], seventh: [0, 4, 7, 11] } };
+}
+
+function midiToChordDegreeInfo(midi, chordObj) {
+  const semi = ((midi - chordObj.pc) % 12 + 12) % 12;
+  const chordTones = chordObj && chordObj.def && chordObj.def.seventh ? chordObj.def.seventh : [0, 4, 7];
+  return {
+    label: DEGREE_LABELS[semi],
+    isRoot: semi === 0,
+    isChordTone: chordTones.includes(semi),
+  };
 }
 
 // =========================================================================
@@ -1838,13 +1898,16 @@ function tick(now) {
 
       const evIdx = findEventIndexAtBeat(beat);
       if (evIdx !== -1 && evIdx !== state.lastTriggeredIndex) {
+        const prevTriggered = state.lastTriggeredIndex;
         state.lastTriggeredIndex = evIdx;
         const ev = state.events[evIdx];
         if (ev.isRest) {
           stopActiveBassVoice();
           triggerDotMove(0, 0, null, [], true);
+        } else if (ev.tieFromPrev && prevTriggered === evIdx - 1 && activeBassVoice) {
+          // Seamless tie across barline: keep current note singing without re-plucking!
         } else {
-          const fullNoteSec = ev.duration / beatsPerSec;
+          const fullNoteSec = (ev.sustainBeats || ev.duration) / beatsPerSec;
           playBassNote(ev.midi, fullNoteSec);
           triggerDotMove(ev.stringIdx, ev.fret, ev.midi, ev.alts, false, ev.info ? ev.info.name : '');
         }
@@ -2150,6 +2213,21 @@ document.querySelectorAll('.motif-btn').forEach(btn => {
   });
 });
 
+function updateFretLabelButtons() {
+  document.querySelectorAll('.fretlabel-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.fretlabel === state.fretLabelMode);
+  });
+}
+
+document.querySelectorAll('.fretlabel-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const nextMode = btn.dataset.fretlabel;
+    if (nextMode === state.fretLabelMode) return;
+    state.fretLabelMode = nextMode;
+    updateFretLabelButtons();
+  });
+});
+
 document.getElementById('fretZoneSelect').addEventListener('change', (e) => {
   state.fretZoneId = e.target.value;
   stopActiveBassVoice();
@@ -2205,6 +2283,7 @@ renderCourseTabs();
 renderItemControls();
 updateKeyModeButtons();
 updateMotifButtons();
+updateFretLabelButtons();
 updateContextControlsUI();
 generateScore();
 requestAnimationFrame(tick);

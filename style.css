@@ -427,7 +427,8 @@ body {
 
 .measure-btn,
 .keymode-btn,
-.motif-btn {
+.motif-btn,
+.fretlabel-btn {
   border: none;
   border-radius: 5px;
   padding: 2px 8px;
@@ -441,9 +442,14 @@ body {
 
 .measure-btn.active,
 .keymode-btn.active,
-.motif-btn.active {
+.motif-btn.active,
+.fretlabel-btn.active {
   background: var(--primary);
   color: var(--primary-fg);
+}
+
+.fret-label-group {
+  padding: 2px 6px;
 }
 
 .select-input {

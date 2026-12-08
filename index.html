@@ -62,6 +62,13 @@
         </div>
         <div class="fret-footer">
           <div class="visual-toggles">
+            <div class="mini-group fret-label-group" title="指板上の丸の中の表記を音名と小節コードの度数（R, 3, 5, ♭7 等）で切り替え">
+              <span class="param-label">指板表記</span>
+              <div class="btn-group" id="fretLabelModeButtons">
+                <button data-fretlabel="note" class="fretlabel-btn active">音名</button>
+                <button data-fretlabel="degree" class="fretlabel-btn">度数</button>
+              </div>
+            </div>
             <label class="checkbox-label" title="次の音を発音の少し前に指板上で予告表示します">
               <input id="chkLookahead" type="checkbox" checked />
               <span>先読み</span>
@@ -161,7 +168,7 @@
         <li><strong>3つのコース</strong>：「<strong>基本</strong>（4小節〜伴奏・3〜4弦ルート進行・12小節ブルース定番・シマンドル）」「<strong>ジャズ</strong>（2/4/8小節対称構造のウォーキング＆モチーフソロ）」「<strong>クラシック</strong>（ベースソロ名曲）」を切り替えられます。</li>
         <li><strong>モチーフ練習＆指板枠縛り</strong>：1音ルート／2音／3音（ブルースでは定番ライン）を音順統一の伴奏パターンで練習でき、<strong>3〜7F / 5〜9F / 7〜12F 縛り</strong> も選べます。</li>
         <li><strong>調号とキーモード</strong>：ヘ音記号と拍子記号（4/4）の間にキーに応じた♯／♭の調号を表示します。初心者の方は「<strong>Cメジャー</strong>」で調号なしに固定できます。</li>
-        <li><strong>音名リンク＆全域ガイド</strong>：譜面の音符の下と指板の丸の中に音名を表示。「全音薄表示（全域）」で使用音階を0〜12F全域に薄く表示します。</li>
+        <li><strong>指板表記（音名／度数）＆全域ガイド</strong>：指板の丸の中を「<strong>音名</strong>」と現在小節コード基準の「<strong>度数（R, ♭3, 3, 5, ♭7 等）</strong>」で切り替えられます。</li>
       </ul>
       <div class="modal-footer">
         <span class="modal-tip">※ 譜面クリックで移動・確認、指板クリックで直接試奏できます</span>
@@ -170,7 +177,7 @@
     </div>
   </div>
 
-  <script src="courses.js?v=18"></script>
-  <script src="app.js?v=18"></script>
+  <script src="courses.js?v=19"></script>
+  <script src="app.js?v=19"></script>
 </body>
 </html>

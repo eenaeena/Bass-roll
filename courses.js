@@ -37,7 +37,7 @@ window.BASS_COURSES = (function () {
       triad: [0, 4, 7],
       seventh: [0, 4, 7, 10],
       scale: [0, 2, 4, 5, 7, 9, 10],
-      penta: [0, 3, 5, 7, 10], // blues/minor-penta flavor
+      penta: [0, 2, 4, 7, 10], // consonant Mixolydian / jazz dominant pentatonic
       fifth: 7,
     },
     '': {
@@ -64,7 +64,8 @@ window.BASS_COURSES = (function () {
   };
 
   function parseChord(symbol) {
-    const m = symbol.match(/^([A-G](?:[#b♯♭])?)(maj7|m7b5|m7♭5|m7|m|7)?$/);
+    const clean = String(symbol || '').split('/')[0].trim();
+    const m = clean.match(/^([A-G](?:[#b♯♭])?)(maj7|m7b5|m7♭5|m7|m|7)?$/);
     if (!m) return { symbol, pc: 0, quality: '', def: QUALITIES[''] };
     const rawRoot = m[1].replace('♯', '#').replace('♭', 'b');
     const pc = NOTE_PC[rawRoot] ?? 0;
@@ -165,8 +166,9 @@ window.BASS_COURSES = (function () {
   function cellTonesToOffsets(ch, cellTones) {
     const [i1, i3, i5, i7] = ch.def.seventh;
     const i2 = ch.def.scale[1] ?? 2;
+    const p = ch.def.penta || [0, i3, i5, i5, i7];
     return cellTones.map(tok => {
-      if (tok === 'R') return i1;
+      if (tok === 'R' || tok === 'p1') return i1;
       if (tok === '2') return i2;
       if (tok === '3') return i3;
       if (tok === '5') return i5;
@@ -174,6 +176,10 @@ window.BASS_COURSES = (function () {
       if (tok === '7') return i7;
       if (tok === 'b7') return 10;
       if (tok === '8') return 12;
+      if (tok === 'p2') return p[1];
+      if (tok === 'p3') return p[2];
+      if (tok === 'p4') return p[3];
+      if (tok === 'p5') return p[4];
       if (tok === '7L') return i7 - 12;
       if (tok === '6L') return -3;
       if (tok === '5L') return i5 - 12;
@@ -553,15 +559,16 @@ window.BASS_COURSES = (function () {
       };
     }
 
-    // Helper: pick natural chromatic approach note leading into nextRoot
-    // When preferDown is true (after a 3-note descent), avoid jumping back up on beat 4!
-    const calcApproach = (fromMidi, nextRoot, preferDown = false) => {
+    // Helper: pick natural chromatic approach note + exact targetRoot octave leading into nextRoot
+    // Returns { approach, targetRoot, dir } so double-approaches NEVER jump past targetRoot!
+    const resolveApproach = (fromMidi, nextRoot, preferDown = false) => {
       const nextPc = ((nextRoot % 12) + 12) % 12;
-      let bestTarget = null;
+      let best = null;
       let bestScore = Infinity;
       for (let oct = 1; oct <= 5; oct++) {
         const nr = oct * 12 + nextPc;
-        for (const cand of [nr - 1, nr + 1]) {
+        for (const step of [-1, 1]) {
+          const cand = nr + step;
           if (cand < boxLo || cand > boxHi) continue;
           const dist = Math.abs(cand - fromMidi);
           const jumpUpPenalty = (preferDown && cand > fromMidi) ? 16 : 0;
@@ -569,13 +576,52 @@ window.BASS_COURSES = (function () {
           const score = dist + jumpUpPenalty + samePenalty;
           if (score < bestScore) {
             bestScore = score;
-            bestTarget = cand;
+            // dir = -1 means approaching from below (cand = nr - 1, pre = nr - 2)
+            // dir = +1 means approaching from above (cand = nr + 1, pre = nr + 2)
+            best = { approach: cand, targetRoot: nr, dir: step };
           }
         }
       }
-      if (bestTarget !== null) return bestTarget;
-      const target = (fromMidi < nextRoot) ? (nextRoot - 1) : (nextRoot + 1);
-      return clampBassRange(target, boxLo, boxHi);
+      if (best) return best;
+      const step = (fromMidi < nextRoot) ? -1 : 1;
+      const clamped = clampBassRange(nextRoot + step, boxLo, boxHi);
+      return { approach: clamped, targetRoot: nextRoot, dir: step };
+    };
+
+    // Helper for Lv.6: prefer a CONSONANT chord/scale tone of cur that resolves smoothly (by 1-2 semitones)
+    // into nextRoot's pitch class; falls back cleanly to a single chromatic half-step!
+    const pickWalkingResolution = (curChord, fromMidi, nextRoot, preferDown = false) => {
+      const nextPc = ((nextRoot % 12) + 12) % 12;
+      const curChordPcs = new Set(curChord.def.seventh.map(iv => (curChord.pc + iv) % 12));
+      const curScalePcs = new Set(curChord.def.scale.map(iv => (curChord.pc + iv) % 12));
+
+      let best = null;
+      let bestScore = Infinity;
+      for (let oct = 1; oct <= 5; oct++) {
+        const nr = oct * 12 + nextPc;
+        for (const step of [-2, -1, 1, 2]) {
+          const cand = nr + step;
+          if (cand < boxLo || cand > boxHi) continue;
+          if (strictBox && !isMidiPlayableInBox(cand, fretRange, allowedStrings)) continue;
+          const pc = ((cand % 12) + 12) % 12;
+          const isChord = curChordPcs.has(pc);
+          const isScale = curScalePcs.has(pc);
+          // For 2-semitone step, require it to be strictly in-scale; for 1-semitone leading step, reward in-chord/in-scale!
+          if (Math.abs(step) === 2 && !isScale) continue;
+          const harmonyBonus = isChord ? -7 : (isScale ? -4 : 1);
+          const dist = Math.abs(cand - fromMidi);
+          const jumpUpPenalty = (preferDown && cand > fromMidi) ? 16 : 0;
+          const samePenalty = (cand === fromMidi) ? 12 : 0;
+          const score = dist + harmonyBonus + jumpUpPenalty + samePenalty;
+          if (score < bestScore) {
+            bestScore = score;
+            best = { note: cand, targetRoot: nr, step };
+          }
+        }
+      }
+      if (best) return best;
+      const ra = resolveApproach(fromMidi, nextRoot, preferDown);
+      return { note: ra.approach, targetRoot: ra.targetRoot, step: ra.dir };
     };
 
     // Pre-pick 4 cohesive, natural bass pattern templates [0, 1, 2, 3] for the selected level
@@ -611,10 +657,10 @@ window.BASS_COURSES = (function () {
       ['8', '7', '5'],   // Pattern 4: smooth octave-down walk -> downward approach
     ]);
     const lv6Pats = shuffleCopy([
-      { style: 'beat2_8th', tones: ['R', '3', '5'] },
-      { style: 'beat4_8th', tones: ['R', '3', '5'] },
-      { style: 'beat3_8th', tones: ['R', '5', '3'] },
-      { style: 'dotted_walk', tones: ['R', '3', '7'] },
+      { style: 'penta_beat2_8th' },   // R -> p2-p3 (8ths) -> p4 -> consonant resolution
+      { style: 'penta_beat3_8th' },   // R -> 3 -> 5-p5 (8ths) -> consonant resolution
+      { style: 'penta_beat4_8th' },   // R -> p2 -> p4 -> p5-resolve (8th pickup)
+      { style: 'penta_dotted_walk' }, // R. -> p2 (8th) -> p4 -> consonant resolution
     ]);
 
     let anchorMidi = strictBox ? Math.round((boxLo + boxHi) * 0.45) : 36;
@@ -712,54 +758,65 @@ window.BASS_COURSES = (function () {
         const tones3 = lv5Pats[slot];
         const voiced = realizeOrderedCell(cur, tones3, fretRange, allowedStrings, anchorMidi, !strictBox);
         const isDescending3 = voiced[0] > voiced[1] && voiced[1] > voiced[2];
-        const approach = calcApproach(voiced[2], nextRoot, isDescending3);
+        const ra = resolveApproach(voiced[2], nextRoot, isDescending3);
         addNote(0, 1, voiced[0]);
         addNote(1, 1, voiced[1]);
         addNote(2, 1, voiced[2]);
         if (isPrime) {
-          // End of 8-bar phrase: slick 8th-note chromatic double-approach into next section!
-          const pre = approach + (approach < nextRoot ? -1 : 1);
-          addNote(3, 0.5, pre);
-          addNote(3.5, 0.5, approach);
+          // End of 8-bar phrase: strictly monotonic 2-step approach into targetRoot (e.g. nr-2 -> nr-1 -> nr)
+          const pre = ra.approach + ra.dir;
+          if (pre >= boxLo && pre <= boxHi && (!strictBox || isMidiPlayableInBox(pre, fretRange, allowedStrings))) {
+            addNote(3, 0.5, pre);
+            addNote(3.5, 0.5, ra.approach);
+          } else {
+            addNote(3, 1, ra.approach);
+          }
         } else {
-          addNote(3, 1, approach);
+          addNote(3, 1, ra.approach);
         }
         anchorMidi = voiced[0];
       } else {
-        // Lv.6: Structured Walking + Pentatonic / 8th-Note Embellishments
+        // Lv.6: Consonant Pentatonic Walking + Swinging 8th-Note Embellishments
+        // Every bar uses true chord-pentatonic tones + smooth in-chord/in-scale resolution into nextRoot!
         const pat = lv6Pats[slot];
-        const voiced = realizeOrderedCell(cur, pat.tones, fretRange, allowedStrings, anchorMidi, !strictBox);
-        const isDescending3 = voiced[0] > voiced[1] && voiced[1] > voiced[2];
-        const approach = calcApproach(voiced[2], nextRoot, isDescending3);
-        const style = isPrime ? 'beat4_8th' : pat.style;
-        const passMid = clampBassRange(Math.round((voiced[1] + voiced[2]) * 0.5), boxLo, boxHi);
+        const style = isPrime ? 'penta_beat4_8th' : pat.style;
+        const pVoiced = realizeOrderedCell(cur, ['p1', 'p2', 'p3', 'p4', 'p5'], fretRange, allowedStrings, anchorMidi, !strictBox);
+        const [p1, p2, p3, p4, p5] = pVoiced;
 
-        if (style === 'beat2_8th') {
-          addNote(0, 1, voiced[0]);
-          addNote(1, 0.5, voiced[1]);
-          addNote(1.5, 0.5, passMid);
-          addNote(2, 1, voiced[2]);
-          addNote(3, 1, approach);
-        } else if (style === 'beat4_8th') {
-          addNote(0, 1, voiced[0]);
-          addNote(1, 1, voiced[1]);
-          addNote(2, 1, voiced[2]);
-          const pre = approach + (approach < nextRoot ? -1 : 1);
-          addNote(3, 0.5, pre);
-          addNote(3.5, 0.5, approach);
-        } else if (style === 'beat3_8th') {
-          addNote(0, 1, voiced[0]);
-          addNote(1, 1, voiced[1]);
-          addNote(2, 0.5, voiced[2]);
-          addNote(2.5, 0.5, voiced[2] + (voiced[2] < nextRoot ? 1 : -1));
-          addNote(3, 1, approach);
+        if (style === 'penta_beat2_8th') {
+          const res = pickWalkingResolution(cur, p4, nextRoot, false);
+          addNote(0, 1, p1);
+          addNote(1, 0.5, p2);
+          addNote(1.5, 0.5, p3);
+          addNote(2, 1, p4);
+          addNote(3, 1, res.note);
+        } else if (style === 'penta_beat3_8th') {
+          const v3 = realizeOrderedCell(cur, ['R', '3', 'p4', 'p5'], fretRange, allowedStrings, anchorMidi, !strictBox);
+          const res = pickWalkingResolution(cur, v3[3], nextRoot, false);
+          addNote(0, 1, v3[0]);
+          addNote(1, 1, v3[1]);
+          addNote(2, 0.5, v3[2]);
+          addNote(2.5, 0.5, v3[3]);
+          addNote(3, 1, res.note);
+        } else if (style === 'penta_beat4_8th') {
+          const v4 = realizeOrderedCell(cur, ['R', '3', 'p4', 'p5'], fretRange, allowedStrings, anchorMidi, !strictBox);
+          const res = pickWalkingResolution(cur, v4[3], nextRoot, false);
+          addNote(0, 1, v4[0]);
+          addNote(1, 1, v4[1]);
+          addNote(2, 1, v4[2]);
+          // Beat 4: consonant pentatonic p5 -> smooth step resolution into nextRoot
+          const beat4a = (v4[3] !== res.note) ? v4[3] : v4[2];
+          addNote(3, 0.5, beat4a);
+          addNote(3.5, 0.5, res.note);
         } else {
-          addNote(0, 1.5, voiced[0]);
-          addNote(1.5, 0.5, voiced[1]);
-          addNote(2, 1, voiced[2]);
-          addNote(3, 1, approach);
+          // penta_dotted_walk: R. -> p2 -> p4 -> consonant resolution
+          const res = pickWalkingResolution(cur, p4, nextRoot, false);
+          addNote(0, 1.5, p1);
+          addNote(1.5, 0.5, p2);
+          addNote(2, 1, p4);
+          addNote(3, 1, res.note);
         }
-        anchorMidi = voiced[0];
+        anchorMidi = p1;
       }
     }
 
@@ -774,18 +831,35 @@ window.BASS_COURSES = (function () {
   // Authentic Public-Domain Score Builders (Classical & Method Etudes)
   // =========================================================================
   function buildFixedEvents(bars) {
-    // bars: array of measures, each measure is array of [midiOrNull, duration]
+    // bars: array of measures, each measure is array of [midiOrNull, duration, opts?]
+    // opts.tie = true ties this note seamlessly from the immediately preceding note of the same pitch
     const events = [];
     for (let m = 0; m < bars.length; m++) {
       let beat = m * 4;
-      for (const [midi, dur] of bars[m]) {
+      for (const entry of bars[m]) {
+        const midi = entry[0];
+        const dur = entry[1];
+        const opts = entry[2] || null;
         if (midi === null) {
-          events.push({ startBeat: beat, duration: dur, isRest: true, midi: null });
+          events.push({ startBeat: beat, duration: dur, isRest: true, midi: null, tieFromPrev: false });
         } else {
-          events.push({ startBeat: beat, duration: dur, isRest: false, midi });
+          const tieFromPrev = Boolean(opts && opts.tie);
+          events.push({ startBeat: beat, duration: dur, isRest: false, midi, tieFromPrev });
         }
         beat += dur;
       }
+    }
+    // Precompute sustainBeats on each attack note by summing any immediately following tied notes
+    for (let i = 0; i < events.length; i++) {
+      const ev = events[i];
+      if (ev.isRest || ev.tieFromPrev) continue;
+      let totalSustain = ev.duration;
+      let j = i + 1;
+      while (j < events.length && !events[j].isRest && events[j].tieFromPrev && events[j].midi === ev.midi) {
+        totalSustain += events[j].duration;
+        j++;
+      }
+      ev.sustainBeats = totalSustain;
     }
     return events;
   }
@@ -803,39 +877,72 @@ window.BASS_COURSES = (function () {
   ];
   const BACH_PRELUDE_CHORDS = ['G', 'G', 'C/G', 'C/G', 'D7/G', 'D7/G', 'G', 'G'];
 
-  // J.S. Bach — Air on the G String (BWV 1068, Verbatim Violin I / Solo Melody from Bach-Gesellschaft)
-  // Transposed to G Major (D2=38 .. E3=52 -> 0F-9F), 16ths written as clean 8th notes at Adagio pulse
+  // J.S. Bach — Air on the G String (BWV 1068, Complete 12-Bar Lyrical Solo with Authentic Barline Ties!)
+  // Transposed to G Major (D2=38 .. E3=52 -> 0F-9F), Adagio tempo with true tied sustains across barlines
   const BACH_AIR_BARS = [
-    [[47, 4]],                                                                                // Bar 1: B2 whole
-    [[47, 1], [52, 0.5], [48, 0.5], [45, 0.5], [43, 0.5], [42, 0.5], [43, 0.5]],              // Bar 2: B2 E3 C3 A2 G2 F#2 G2
-    [[42, 2], [38, 2]],                                                                       // Bar 3: F#2 - D2
-    [[50, 4]],                                                                                // Bar 4: D3 whole
-    [[50, 0.5], [47, 0.5], [41, 0.5], [40, 0.5], [45, 0.5], [44, 0.5], [50, 0.5], [48, 0.5]], // Bar 5: D3 B2 F2 E2 A2 G#2 D3 C3
-    [[48, 4]],                                                                                // Bar 6: C3 whole
-    [[48, 0.5], [45, 0.5], [40, 0.5], [38, 0.5], [43, 0.5], [42, 0.5], [48, 0.5], [47, 0.5]], // Bar 7: C3 A2 E2 D2 G2 F#2 C3 B2
-    [[47, 3], [49, 0.5], [50, 0.5]],                                                          // Bar 8: B2. C#3 D3
-    [[43, 1], [43, 0.5], [45, 0.5], [47, 1], [45, 0.5], [43, 0.5]],                           // Bar 9: G2 G2 A2 B2 A2 G2
-    [[42, 0.5], [40, 0.5], [43, 1.5], [42, 0.5], [40, 1]],                                    // Bar 10: F#2 E2 G2. F#2 E2
-    [[38, 3], [null, 1]],                                                                     // Bar 11: D2. (Part 1 cadence)
+    [[47, 4]],                                                                                                    // Bar 1 (G):       B2~~~~ (4 beats, tied to Bar 2!)
+    [[47, 1, { tie: true }], [52, 0.5], [48, 0.5], [45, 0.5], [43, 0.5], [42, 0.5], [43, 0.5]],                   // Bar 2 (Em→A7):   (B2) E3 C3 A2 G2 F#2 G2
+    [[42, 3], [38, 1]],                                                                                           // Bar 3 (D):       F#2~~~ (3 beats) D2
+    [[50, 4]],                                                                                                    // Bar 4 (D7/F#):   D3~~~~ (4 beats, tied to Bar 5!)
+    [[50, 0.5, { tie: true }], [47, 0.5], [41, 0.5], [40, 0.5], [45, 0.5], [44, 0.5], [50, 0.5], [48, 0.5]],      // Bar 5 (B7):      (D3) B2 F2 E2 A2 G#2 D3 C3
+    [[48, 4]],                                                                                                    // Bar 6 (Em):      C3~~~~ (4 beats, tied to Bar 7!)
+    [[48, 0.5, { tie: true }], [45, 0.5], [40, 0.5], [38, 0.5], [43, 0.5], [42, 0.5], [48, 0.5], [47, 0.5]],      // Bar 7 (A7):      (C3) A2 E2 D2 G2 F#2 C3 B2
+    [[47, 3], [49, 0.5], [50, 0.5]],                                                                              // Bar 8 (G→E7):    B2~~~ (3 beats) C#3 D3
+    [[43, 1], [43, 0.5], [45, 0.5], [47, 1], [45, 0.5], [43, 0.5]],                                               // Bar 9 (Am→D7):   G2 G2 A2 B2 A2 G2
+    [[42, 0.5], [40, 0.5], [43, 1.5], [42, 0.5], [40, 0.5], [42, 0.5]],                                           // Bar 10 (C→D7):   F#2 E2 G2. F#2 E2 F#2
+    [[45, 2], [42, 1.5], [40, 0.5]],                                                                              // Bar 11 (D7):     A2~~ F#2. E2 (cadential suspension)
+    [[43, 4]],                                                                                                    // Bar 12 (G):      G2~~~~ (full 4-beat tonic resolution!)
   ];
   const BACH_AIR_CHORDS = [
     'G', 'Em → A7', 'D', 'D7/F♯', 'B7',
-    'Em', 'A7', 'G → E7', 'Am → D7', 'D7', 'D',
+    'Em', 'A7', 'G → E7', 'Am → D7', 'C → D7', 'D7', 'G',
   ];
 
-  // Johann Pachelbel — Canon in D (The Iconic Cascading 16th-Note Violin I Melody!)
-  // Written as super-readable 8th notes (1 chord per bar, 8 bars total, D Major, F#1=30 .. G3=55)
+  // Johann Pachelbel — Canon in D (Complete 25-Bar Bass Solo Arrangement!)
+  // Section 1 (Bars 1-8):  Iconic Singing Opening Theme (F# - E - D - C# - B - A - B - C#)
+  // Section 2 (Bars 9-16): Iconic Cascading 16th-Note Violin I Melody (readable 8th-note notation)
+  // Section 3 (Bars 17-24): Iconic Soaring High-Register Sequence Climax
+  // Bar 25:                 Grand Sustained Tonic Resolution (D)
   const CANON_BARS = [
-    [[38, 1], [42, 0.5], [43, 0.5], [45, 1], [42, 0.5], [43, 0.5]],                           // Bar 1 (D):  D2 - F#2 G2 - A2 - F#2 G2
-    [[45, 0.5], [33, 0.5], [35, 0.5], [37, 0.5], [38, 0.5], [40, 0.5], [42, 0.5], [43, 0.5]], // Bar 2 (A):  A2 A1 B1 C#2 D2 E2 F#2 G2
-    [[42, 1], [38, 0.5], [40, 0.5], [42, 1], [30, 0.5], [31, 0.5]],                           // Bar 3 (Bm): F#2 - D2 E2 - F#2 - F#1 G1
-    [[33, 0.5], [35, 0.5], [33, 0.5], [31, 0.5], [33, 0.5], [30, 0.5], [31, 0.5], [33, 0.5]], // Bar 4 (F#m): A1 B1 A1 G1 A1 F#1 G1 A1
-    [[50, 1], [47, 0.5], [45, 0.5], [43, 1], [42, 0.5], [40, 0.5]],                           // Bar 5 (G):  D3 - B2 A2 - G2 - F#2 E2
-    [[42, 0.5], [40, 0.5], [38, 0.5], [40, 0.5], [42, 0.5], [43, 0.5], [45, 0.5], [47, 0.5]], // Bar 6 (D):  F#2 E2 D2 E2 F#2 G2 A2 B2
-    [[50, 1], [47, 0.5], [45, 0.5], [47, 1], [52, 0.5], [50, 0.5]],                           // Bar 7 (G):  D3 - B2 A2 - B2 - E3 D3
-    [[49, 0.5], [47, 0.5], [49, 0.5], [50, 0.5], [52, 0.5], [54, 0.5], [55, 0.5], [52, 0.5]], // Bar 8 (A):  C#3 B2 C#3 D3 E3 F#3 G3 E3
+    // --- Section 1: Iconic Singing Theme (Bars 1-8) ---
+    [[42, 4]],                                                                                // Bar 1 (D):   F#2~~~~
+    [[40, 4]],                                                                                // Bar 2 (A):   E2~~~~
+    [[38, 4]],                                                                                // Bar 3 (Bm):  D2~~~~
+    [[37, 4]],                                                                                // Bar 4 (F#m): C#2~~~~
+    [[35, 4]],                                                                                // Bar 5 (G):   B1~~~~
+    [[33, 4]],                                                                                // Bar 6 (D):   A1~~~~
+    [[35, 4]],                                                                                // Bar 7 (G):   B1~~~~
+    [[37, 2], [40, 2]],                                                                       // Bar 8 (A):   C#2~~ E2~~ (leads smoothly into Bar 9!)
+
+    // --- Section 2: Iconic Cascading 16th-Note Melody (Bars 9-16, 8th-note notation) ---
+    [[38, 1], [42, 0.5], [43, 0.5], [45, 1], [42, 0.5], [43, 0.5]],                           // Bar 9  (D):   D2 - F#2 G2 - A2 - F#2 G2
+    [[45, 0.5], [33, 0.5], [35, 0.5], [37, 0.5], [38, 0.5], [40, 0.5], [42, 0.5], [43, 0.5]], // Bar 10 (A):   A2 A1 B1 C#2 D2 E2 F#2 G2
+    [[42, 1], [38, 0.5], [40, 0.5], [42, 1], [30, 0.5], [31, 0.5]],                           // Bar 11 (Bm):  F#2 - D2 E2 - F#2 - F#1 G1
+    [[33, 0.5], [35, 0.5], [33, 0.5], [31, 0.5], [33, 0.5], [30, 0.5], [31, 0.5], [33, 0.5]], // Bar 12 (F#m): A1 B1 A1 G1 A1 F#1 G1 A1
+    [[43, 1], [47, 0.5], [45, 0.5], [43, 1], [42, 0.5], [40, 0.5]],                           // Bar 13 (G):   G2 - B2 A2 - G2 - F#2 E2
+    [[42, 0.5], [40, 0.5], [38, 0.5], [40, 0.5], [42, 0.5], [43, 0.5], [45, 0.5], [47, 0.5]], // Bar 14 (D):   F#2 E2 D2 E2 F#2 G2 A2 B2
+    [[43, 1], [47, 0.5], [45, 0.5], [47, 1], [49, 0.5], [50, 0.5]],                           // Bar 15 (G):   G2 - B2 A2 - B2 - C#3 D3
+    [[45, 0.5], [47, 0.5], [49, 0.5], [50, 0.5], [52, 0.5], [50, 0.5], [49, 0.5], [52, 0.5]], // Bar 16 (A):   A2 B2 C#3 D3 E3 D3 C#3 E3
+
+    // --- Section 3: Iconic Soaring High-Register Sequence Climax (Bars 17-24) ---
+    [[54, 1], [50, 0.5], [52, 0.5], [54, 1], [50, 0.5], [52, 0.5]],                           // Bar 17 (D):   F#3 - D3 E3 - F#3 - D3 E3
+    [[52, 1], [49, 0.5], [50, 0.5], [52, 1], [49, 0.5], [50, 0.5]],                           // Bar 18 (A):   E3 - C#3 D3 - E3 - C#3 D3
+    [[50, 1], [47, 0.5], [49, 0.5], [50, 1], [47, 0.5], [49, 0.5]],                           // Bar 19 (Bm):  D3 - B2 C#3 - D3 - B2 C#3
+    [[49, 1], [45, 0.5], [47, 0.5], [49, 1], [45, 0.5], [47, 0.5]],                           // Bar 20 (F#m): C#3 - A2 B2 - C#3 - A2 B2
+    [[47, 1], [43, 0.5], [45, 0.5], [47, 1], [43, 0.5], [45, 0.5]],                           // Bar 21 (G):   B2 - G2 A2 - B2 - G2 A2
+    [[45, 1], [42, 0.5], [43, 0.5], [45, 1], [42, 0.5], [43, 0.5]],                           // Bar 22 (D):   A2 - F#2 G2 - A2 - F#2 G2
+    [[47, 1], [43, 0.5], [45, 0.5], [47, 1], [50, 0.5], [47, 0.5]],                           // Bar 23 (G):   B2 - G2 A2 - B2 - D3 B2
+    [[49, 1], [45, 0.5], [47, 0.5], [49, 1], [52, 1]],                                        // Bar 24 (A):   C#3 - A2 B2 - C#3 - E3 (cadence)
+
+    // --- Finale: Grand Tonic Resolution (Bar 25) ---
+    [[50, 4]],                                                                                // Bar 25 (D):   D3~~~~ (full 4-beat tonic resolution!)
   ];
-  const CANON_CHORDS = ['D', 'A', 'Bm', 'F♯m', 'G', 'D', 'G', 'A'];
+  const CANON_CHORDS = [
+    'D', 'A', 'Bm', 'F♯m', 'G', 'D', 'G', 'A',
+    'D', 'A', 'Bm', 'F♯m', 'G', 'D', 'G', 'A',
+    'D', 'A', 'Bm', 'F♯m', 'G', 'D', 'G', 'A',
+    'D',
+  ];
 
   // Beethoven — Ode to Joy (Symphony No.9 Complete 16-Bar Solo Melody in C Major, 0-3F!)
   const ODE_TO_JOY_BARS = [
@@ -1054,7 +1161,9 @@ window.BASS_COURSES = (function () {
   function transposeBars(bars, semitones) {
     if (!semitones) return bars;
     return bars.map(measure =>
-      measure.map(([midi, dur]) => [midi === null ? null : midi + semitones, dur])
+      measure.map(([midi, dur, opts]) =>
+        opts ? [midi === null ? null : midi + semitones, dur, opts] : [midi === null ? null : midi + semitones, dur]
+      )
     );
   }
 
@@ -2053,12 +2162,13 @@ window.BASS_COURSES = (function () {
         {
           id: 'pachelbel_canon',
           kind: 'fixed',
-          label: 'パッヘルベル：カノン 16分音符主旋律（8小節）',
-          desc: '原調Dメジャー・有名な16分音符が連なる主旋律パート（見やすい倍テンポ8分表記）',
-          fretRange: [0, 12],
+          label: 'パッヘルベル：カノン ベースソロ（25小節）',
+          desc: '原調Dメジャー・主題〜有名な16分音符カスケード〜高音クライマックス〜終止までの完全ソロ版',
+          fretRange: [0, 11],
+          cMajorFretRange: [0, 9],
           bars: CANON_BARS,
           chords: CANON_CHORDS,
-          defaultBpm: 114,
+          defaultBpm: 112,
           keySig: 2,
           cMajorShift: -2,
           preferFlat: false,
@@ -2066,13 +2176,13 @@ window.BASS_COURSES = (function () {
         {
           id: 'bach_air',
           kind: 'fixed',
-          label: 'バッハ：G線上のアリア 主旋律ソロ（11小節）',
-          desc: 'BWV 1068 バイオリン1原曲主旋律（Gメジャー移調・0〜9Fで弾けるソロ版）',
+          label: 'バッハ：G線上のアリア 主旋律ソロ（12小節）',
+          desc: 'BWV 1068 バイオリン1原曲主旋律・小節またぎタイ＆ロングトーン完全版（Gメジャー・0〜9F）',
           fretRange: [0, 9],
           cMajorFretRange: [0, 5],
           bars: BACH_AIR_BARS,
           chords: BACH_AIR_CHORDS,
-          defaultBpm: 96,
+          defaultBpm: 72,
           keySig: 1,
           cMajorShift: -7,
           preferFlat: false,
@@ -2099,6 +2209,7 @@ window.BASS_COURSES = (function () {
     THEORY_LEVELS,
     FRET_ZONES,
     getZoneById,
+    parseChord,
     computeOptimalFingering,
     generateProgressionEvents,
     generateRootStudy,
