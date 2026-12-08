@@ -604,24 +604,25 @@ window.BASS_COURSES = (function () {
       };
 
       if (level === 1) {
+        // Strictly Root only (no chromatic notes); isPrime adds rhythmic turnaround on root
         const beats = isPrime ? [2, 1, 1] : lv1Pats[slot];
         let cursor = 0;
         for (let i = 0; i < beats.length; i++) {
           const raw = beats[i];
           const dur = Math.abs(raw);
           if (raw < 0) addRest(cursor, dur);
-          else if (isPrime && i === beats.length - 1) addNote(cursor, dur, calcApproach(root, nextRoot));
           else addNote(cursor, dur, root);
           cursor += dur;
         }
         anchorMidi = root;
       } else if (level === 2) {
+        // Strictly Root & 5th only (no chromatic notes); isPrime adds rhythmic 1-5-1 cadence
         const pat = lv2Pats[slot];
         const voiced = realizeOrderedCell(cur, pat.tones, fretRange, allowedStrings, anchorMidi, !strictBox);
         if (isPrime) {
           addNote(0, 2, voiced[0]);
           addNote(2, 1, voiced[1]);
-          addNote(3, 1, calcApproach(voiced[1], nextRoot));
+          addNote(3, 1, voiced[0]);
         } else {
           const barEvents = applyCellToRhythm(voiced, pat.beats, 'ab');
           for (const be of barEvents) {
@@ -630,27 +631,29 @@ window.BASS_COURSES = (function () {
         }
         anchorMidi = voiced[0];
       } else if (level === 3) {
+        // Strictly Triad (R-3-5-8) only (no chromatic notes); isPrime uses cadential triad contour
         const pat = lv3Pats[slot];
-        const voiced = realizeOrderedCell(cur, pat.tones, fretRange, allowedStrings, anchorMidi, !strictBox);
         if (isPrime) {
-          addNote(0, 1, voiced[0]);
-          addNote(1, 1, voiced[1]);
-          addNote(2, 1, voiced[2]);
-          addNote(3, 1, calcApproach(voiced[2], nextRoot));
+          const primeTones = pat.tones[1] === '5' ? ['R', '3', '5', '8'] : ['R', '5', '3', 'R'];
+          const voiced = realizeOrderedCell(cur, primeTones, fretRange, allowedStrings, anchorMidi, !strictBox);
+          for (let b = 0; b < 4; b++) addNote(b, 1, voiced[b]);
+          anchorMidi = voiced[0];
         } else {
+          const voiced = realizeOrderedCell(cur, pat.tones, fretRange, allowedStrings, anchorMidi, !strictBox);
           const barEvents = applyCellToRhythm(voiced, pat.beats, 'arch');
           for (const be of barEvents) {
             events.push({ startBeat: beatStart + be.offset, duration: be.duration, isRest: be.isRest, midi: be.midi });
           }
+          anchorMidi = voiced[0];
         }
-        anchorMidi = voiced[0];
       } else if (level === 4) {
+        // Strictly 7th chord tones (R-3-5-7) only (no chromatic notes); isPrime uses inverted 7th arpeggio
         const pat = lv4Pats[slot];
-        const voiced = realizeOrderedCell(cur, pat.tones, fretRange, allowedStrings, anchorMidi, !strictBox);
-        for (let b = 0; b < 4; b++) {
-          const midi = (isPrime && b === 3) ? calcApproach(voiced[2], nextRoot) : voiced[b];
-          addNote(b, 1, midi);
-        }
+        const barTones = isPrime
+          ? (pat.tones[1] === '7L' ? ['R', '3', '5', '7'] : ['R', '7L', '5L', '3'])
+          : pat.tones;
+        const voiced = realizeOrderedCell(cur, barTones, fretRange, allowedStrings, anchorMidi, !strictBox);
+        for (let b = 0; b < 4; b++) addNote(b, 1, voiced[b]);
         anchorMidi = voiced[0];
       } else if (level === 5) {
         const tones3 = lv5Pats[slot];
@@ -1000,6 +1003,47 @@ window.BASS_COURSES = (function () {
     );
   }
 
+  function resolveProgressionKey(item, keyMode = 'random') {
+    const isCMajorMode = keyMode === 'c_major';
+    if (item.randomMajorKey) {
+      if (isCMajorMode) {
+        return {
+          chords: item.chords.slice(),
+          keySig: 0,
+          preferFlat: false,
+          keyLabel: 'Cメジャー',
+          transposedTag: 'Cメジャー',
+        };
+      }
+      const k = pickOne(ALL_12_KEYS);
+      const shift = k.pc;
+      const preferFlat = k.majorFlat;
+      const rootName = (preferFlat ? FLAT_NAMES : SHARP_NAMES)[k.pc];
+      const chords = shift
+        ? item.chords.map(c => transposeChordSymbol(c, shift, preferFlat))
+        : item.chords.slice();
+      return {
+        chords,
+        keySig: k.majorSig,
+        preferFlat,
+        keyLabel: `${rootName}メジャー`,
+        transposedTag: `${rootName}メジャー`,
+      };
+    }
+
+    const shift = (isCMajorMode && item.cMajorShift) ? item.cMajorShift : 0;
+    const chords = shift
+      ? item.chords.map(c => transposeChordSymbol(c, shift, false))
+      : item.chords.slice();
+    return {
+      chords,
+      keySig: shift ? 0 : (item.keySig || 0),
+      preferFlat: shift ? false : Boolean(item.preferFlat),
+      keyLabel: shift ? 'Cメジャー移調' : '',
+      transposedTag: shift ? 'Cメジャー移調' : '',
+    };
+  }
+
   const ROMAN_MAP = {
     'I':    { offset: 0,  qual: '' },
     'IIm':  { offset: 2,  qual: 'm' },
@@ -1007,6 +1051,7 @@ window.BASS_COURSES = (function () {
     'IV':   { offset: 5,  qual: '' },
     'V':    { offset: 7,  qual: '' },
     'V7':   { offset: 7,  qual: '7' },
+    'Vm':   { offset: 7,  qual: 'm' },
     'VIm':  { offset: 9,  qual: 'm' },
     'Im':   { offset: 0,  qual: 'm' },
     'IVm':  { offset: 5,  qual: 'm' },
@@ -1039,8 +1084,8 @@ window.BASS_COURSES = (function () {
       bar4: [
         ['Im', '♭VI', '♭III', '♭VII'],
         ['Im', 'IVm', '♭VII', '♭III'],
-        ['Im', '♭VII', '♭VI', 'V7'],
-        ['Im', 'IVm', 'V7', 'Im'],
+        ['Im', '♭VII', '♭VI', 'Vm'],
+        ['Im', 'IVm', 'Vm', 'Im'],
       ],
       bar2: [
         ['Im', 'Im', 'IVm', 'IVm'],
@@ -1214,10 +1259,6 @@ window.BASS_COURSES = (function () {
     const numMeasures = 4;
     const isCOnly = item.musicalDrill === 'c_nat';
     const forceCMajor = keyMode === 'c_major';
-    const C_MAJOR_PCS = [0, 2, 4, 5, 7, 9, 11];
-    const pool = forceCMajor
-      ? item.allowedMidis.filter(n => C_MAJOR_PCS.includes(((n % 12) + 12) % 12))
-      : item.allowedMidis;
 
     // 1) Pick Key & Scale
     let keyPc, isMinor, preferFlat, keySig, keyLabel;
@@ -1242,6 +1283,12 @@ window.BASS_COURSES = (function () {
       const rootName = (preferFlat ? FLAT_NAMES : SHARP_NAMES)[keyPc];
       keyLabel = `${rootName}${isMinor ? 'マイナー' : 'メジャー'}`;
     }
+
+    // Filter note pool strictly to the active key's diatonic scale (zero stray accidentals!)
+    const keyIntervals = isMinor ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11];
+    const keyScalePcs = new Set(keyIntervals.map(iv => (keyPc + iv) % 12));
+    const diatonicPool = item.allowedMidis.filter(n => keyScalePcs.has(((n % 12) + 12) % 12));
+    const pool = diatonicPool.length > 0 ? diatonicPool : item.allowedMidis;
 
     // 2) Pick Harmonic Rhythm Form (4-bar / 2-bar / 1-chord) & Roman Template
     const chordForm = pickOne(['bar4', 'bar4', 'bar2', 'one']);
@@ -1844,12 +1891,12 @@ window.BASS_COURSES = (function () {
         {
           id: 'ii_v_i_16',
           kind: 'progression',
-          label: 'II-V-I 循環スタンダード（16小節・C）',
-          desc: 'ジャズの基礎 II-V-I とターンアラウンド（8小節対称構造×Lv.1〜8）',
+          label: 'II-V-I 循環スタンダード（16小節）',
+          desc: 'ジャズの基礎 II-V-I とダイアトニック循環（12キーランダム／Cメジャー対応・8小節対称構造×Lv.1〜8）',
           chords: [
             'Dm7', 'G7', 'Cmaj7', 'Cmaj7',
-            'Dm7', 'G7', 'Cmaj7', 'A7',
-            'Dm7', 'G7', 'Em7', 'A7',
+            'Dm7', 'G7', 'Cmaj7', 'Am7',
+            'Dm7', 'G7', 'Em7', 'Am7',
             'Dm7', 'G7', 'Cmaj7', 'G7',
           ],
           fretRange: [0, 5],
@@ -1858,6 +1905,7 @@ window.BASS_COURSES = (function () {
           defaultBpm: 96,
           keySig: 0,
           cMajorShift: 0,
+          randomMajorKey: true,
           preferFlat: false,
         },
         {
@@ -1966,5 +2014,6 @@ window.BASS_COURSES = (function () {
     buildFixedEvents,
     transposeChordSymbol,
     transposeBars,
+    resolveProgressionKey,
   };
 })();

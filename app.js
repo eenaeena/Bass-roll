@@ -184,6 +184,7 @@ const {
   buildFixedEvents,
   transposeChordSymbol,
   transposeBars,
+  resolveProgressionKey,
 } = window.BASS_COURSES;
 
 const state = {
@@ -360,16 +361,12 @@ function generateScore() {
     preferFlat = res.preferFlat;
     rawEvents = res.events;
   } else if (item.kind === 'progression') {
-    state.totalMeasures = item.chords.length;
-    const shift = (isCMajorMode && item.cMajorShift) ? item.cMajorShift : 0;
-    const activeChords = shift
-      ? item.chords.map(c => transposeChordSymbol(c, shift, false))
-      : item.chords;
+    const resolved = resolveProgressionKey(item, state.keyMode);
+    const activeChords = resolved.chords;
+    state.totalMeasures = activeChords.length;
     state.chords = activeChords;
-    if (shift) {
-      keySig = 0;
-      preferFlat = false;
-    }
+    keySig = resolved.keySig;
+    preferFlat = resolved.preferFlat;
     const zone = getZoneById(state.fretZoneId);
     const isBoxLocked = zone.range !== null;
     if (isBoxLocked) {
@@ -383,7 +380,7 @@ function generateScore() {
     });
     rawEvents = res.events;
     const lvInfo = THEORY_LEVELS.find(l => l.id === state.theoryLevel) || THEORY_LEVELS[0];
-    const parts = [shift ? `${item.label}（Cメジャー移調）` : item.label];
+    const parts = [resolved.transposedTag ? `${item.label}（${resolved.transposedTag}）` : item.label];
     if (res.motifLabel) parts.push(res.motifLabel);
     else parts.push(lvInfo.label);
     if (isBoxLocked) parts.push(zone.label);
@@ -613,11 +610,12 @@ function getStaffLayout(w, h) {
   const lineGap = 12.5;
   const topLineY = Math.round(h * 0.32);
   const bottomLineY = topLineY + lineGap * 4;
+  // Standard music engraving order: Bass Clef (x=24..55) -> Key Signature -> Time Signature (4/4)
   const keySigCount = Math.abs(state.keySig || 0);
-  const keySigStartX = 62;
-  const keySigStepX = 9.5;
+  const keySigStartX = 63;
+  const keySigStepX = 10;
   const keySigWidth = keySigCount > 0 ? (keySigCount * keySigStepX + 6) : 0;
-  const timeSigX = keySigCount > 0 ? Math.round(keySigStartX + keySigWidth + 10) : 74;
+  const timeSigX = keySigCount > 0 ? Math.round(keySigStartX + keySigWidth + 11) : 74;
   const musicStartX = Math.max(timeSigX + 32, Math.round(w * 0.105));
   const rightPad = 24;
   const gridW = Math.max(220, w - musicStartX - rightPad);
