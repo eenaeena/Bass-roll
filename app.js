@@ -1077,11 +1077,17 @@ function renderStaff() {
     const stemEndY = stemDown ? y + stemLen : y - stemLen;
 
     if (!isWhole) {
-      if (ev.duration === 0.5) {
-        const beatGroupId = Math.floor(ev.startBeat / 2);
-        if (curGroup.length > 0 && (Math.floor(curGroup[0].ev.startBeat / 2) !== beatGroupId || curGroup.length >= 4)) {
-          eighthBeamGroups.push(curGroup);
-          curGroup = [];
+      if (ev.duration === 0.5 || ev.isTriplet) {
+        const isTrip = Boolean(ev.isTriplet);
+        const beatGroupId = isTrip ? Math.floor(ev.startBeat + 1e-4) : Math.floor(ev.startBeat / 2);
+        const maxLen = isTrip ? 3 : 4;
+        if (curGroup.length > 0) {
+          const prevTrip = Boolean(curGroup[0].ev.isTriplet);
+          const prevGroupId = prevTrip ? Math.floor(curGroup[0].ev.startBeat + 1e-4) : Math.floor(curGroup[0].ev.startBeat / 2);
+          if (prevTrip !== isTrip || prevGroupId !== beatGroupId || curGroup.length >= maxLen) {
+            eighthBeamGroups.push(curGroup);
+            curGroup = [];
+          }
         }
         curGroup.push({ ev, x, y, stemX, stemDown, stemEndY, noteColor });
       } else {
@@ -1143,6 +1149,15 @@ function renderStaff() {
       staffCtx.moveTo(firstX, beamY);
       staffCtx.lineTo(lastX, beamY);
       staffCtx.stroke();
+
+      // Triplet numeral "3" centered on the beam
+      if (grp[0].ev.isTriplet) {
+        staffCtx.fillStyle = theme.fg;
+        staffCtx.font = 'italic 800 12px Georgia, serif';
+        staffCtx.textAlign = 'center';
+        staffCtx.textBaseline = 'middle';
+        staffCtx.fillText('3', (firstX + lastX) * 0.5, beamY + (stemDown ? 11 : -10));
+      }
       staffCtx.restore();
     }
   }

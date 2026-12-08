@@ -841,10 +841,11 @@ window.BASS_COURSES = (function () {
         const dur = entry[1];
         const opts = entry[2] || null;
         if (midi === null) {
-          events.push({ startBeat: beat, duration: dur, isRest: true, midi: null, tieFromPrev: false });
+          events.push({ startBeat: beat, duration: dur, isRest: true, midi: null, tieFromPrev: false, isTriplet: false });
         } else {
           const tieFromPrev = Boolean(opts && opts.tie);
-          events.push({ startBeat: beat, duration: dur, isRest: false, midi, tieFromPrev });
+          const isTriplet = Boolean(opts && opts.triplet);
+          events.push({ startBeat: beat, duration: dur, isRest: false, midi, tieFromPrev, isTriplet });
         }
         beat += dur;
       }
@@ -877,25 +878,26 @@ window.BASS_COURSES = (function () {
   ];
   const BACH_PRELUDE_CHORDS = ['G', 'G', 'C/G', 'C/G', 'D7/G', 'D7/G', 'G', 'G'];
 
-  // J.S. Bach — Air on the G String (BWV 1068, Complete 12-Bar Lyrical Solo with Authentic Barline Ties!)
-  // Transposed to G Major (D2=38 .. E3=52 -> 0F-9F), Adagio tempo with true tied sustains across barlines
+  // J.S. Bach — Air on the G String (BWV 1068, Authentic 12-Bar Part 1 = 6 Original Bars × 2!)
+  // Transposed to G Major (D2=38 .. E3=52 -> 0F-9F), with barline ties, full 2-bar phrasing & Bar 11 triplet cadence
   const BACH_AIR_BARS = [
-    [[47, 4]],                                                                                                    // Bar 1 (G):       B2~~~~ (4 beats, tied to Bar 2!)
-    [[47, 1, { tie: true }], [52, 0.5], [48, 0.5], [45, 0.5], [43, 0.5], [42, 0.5], [43, 0.5]],                   // Bar 2 (Em→A7):   (B2) E3 C3 A2 G2 F#2 G2
-    [[42, 3], [38, 1]],                                                                                           // Bar 3 (D):       F#2~~~ (3 beats) D2
-    [[50, 4]],                                                                                                    // Bar 4 (D7/F#):   D3~~~~ (4 beats, tied to Bar 5!)
-    [[50, 0.5, { tie: true }], [47, 0.5], [41, 0.5], [40, 0.5], [45, 0.5], [44, 0.5], [50, 0.5], [48, 0.5]],      // Bar 5 (B7):      (D3) B2 F2 E2 A2 G#2 D3 C3
-    [[48, 4]],                                                                                                    // Bar 6 (Em):      C3~~~~ (4 beats, tied to Bar 7!)
-    [[48, 0.5, { tie: true }], [45, 0.5], [40, 0.5], [38, 0.5], [43, 0.5], [42, 0.5], [48, 0.5], [47, 0.5]],      // Bar 7 (A7):      (C3) A2 E2 D2 G2 F#2 C3 B2
-    [[47, 3], [49, 0.5], [50, 0.5]],                                                                              // Bar 8 (G→E7):    B2~~~ (3 beats) C#3 D3
-    [[43, 1], [43, 0.5], [45, 0.5], [47, 1], [45, 0.5], [43, 0.5]],                                               // Bar 9 (Am→D7):   G2 G2 A2 B2 A2 G2
-    [[42, 0.5], [40, 0.5], [43, 1.5], [42, 0.5], [40, 0.5], [42, 0.5]],                                           // Bar 10 (C→D7):   F#2 E2 G2. F#2 E2 F#2
-    [[45, 2], [42, 1.5], [40, 0.5]],                                                                              // Bar 11 (D7):     A2~~ F#2. E2 (cadential suspension)
-    [[43, 4]],                                                                                                    // Bar 12 (G):      G2~~~~ (full 4-beat tonic resolution!)
+    [[47, 4]],                                                                                                                                    // Bar 1  (G):       B2~~~~ (4 beats, tied to Bar 2!)
+    [[47, 1, { tie: true }], [52, 0.5], [48, 0.5], [45, 0.5], [43, 0.5], [42, 0.5], [43, 0.5]],                                                   // Bar 2  (Em→A7):   (B2) E3 C3 A2 G2 F#2 G2
+    [[42, 3], [40, 1]],                                                                                                                           // Bar 3  (D→A7):    F#2~~~ (3 beats) E2
+    [[38, 4]],                                                                                                                                    // Bar 4  (D):       D2~~~~ (full 2nd bar sustain before leap!)
+    [[50, 4]],                                                                                                                                    // Bar 5  (D7/F#):   D3~~~~ (4 beats, tied to Bar 6!)
+    [[50, 0.5, { tie: true }], [47, 0.5], [41, 0.5], [40, 0.5], [45, 0.5], [44, 0.5], [50, 0.5], [48, 0.5]],                                      // Bar 6  (B7):      (D3) B2 F2 E2 A2 G#2 D3 C3
+    [[48, 4]],                                                                                                                                    // Bar 7  (Em):      C3~~~~ (4 beats, tied to Bar 8!)
+    [[48, 0.5, { tie: true }], [45, 0.5], [40, 0.5], [38, 0.5], [43, 0.5], [42, 0.5], [48, 0.5], [47, 0.5]],                                      // Bar 8  (A7):      (C3) A2 E2 D2 G2 F#2 C3 B2
+    [[47, 3], [49, 0.5], [50, 0.5]],                                                                                                              // Bar 9  (G→E7):    B2~~~ (3 beats) C#3 D3
+    [[43, 1], [43, 0.5], [45, 0.5], [47, 1], [45, 0.5], [43, 0.5]],                                                                               // Bar 10 (A7):      G2 G2 A2 B2 A2 G2
+    [[42, 0.5], [40, 0.5], [43, 1], [42, 1 / 3, { triplet: true }], [40, 1 / 3, { triplet: true }], [38, 1 / 3, { triplet: true }], [40, 1]],     // Bar 11 (D/A→A7):  F#2 E2 G2 [F#2 E2 D2 3連符] E2
+    [[38, 4]],                                                                                                                                    // Bar 12 (D):       D2~~~~ (full 4-beat Part 1 whole-note ending!)
   ];
   const BACH_AIR_CHORDS = [
-    'G', 'Em → A7', 'D', 'D7/F♯', 'B7',
-    'Em', 'A7', 'G → E7', 'Am → D7', 'C → D7', 'D7', 'G',
+    'G', 'Em → A7', 'D → A7', 'D',
+    'D7/F♯', 'B7', 'Em', 'A7',
+    'G → E7', 'A7', 'D/A → A7', 'D',
   ];
 
   // Johann Pachelbel — Canon in D (Complete 25-Bar Bass Solo Arrangement!)
