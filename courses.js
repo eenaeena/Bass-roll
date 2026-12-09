@@ -1376,38 +1376,89 @@ window.BASS_COURSES = (function () {
     return above.concat(below);
   }
 
-  // Coherent 4-bar Open-String Drill (whole..8th notes + tasteful rests in symmetrical 4-bar forms)
-  function generateOpenStringDrill(item) {
-    const pool = item.allowedMidis;
-    const shuffledR = shuffleCopy(MUSICAL_ACCOMP_RHYTHMS);
-    const rA = shuffledR[0];
-    const rB = shuffledR[1];
-    const form4 = pickOne([
-      { label: '1111', slots: [0, 0, 0, 0] },
-      { label: '1212', slots: [0, 1, 0, 1] },
-      { label: '1122', slots: [0, 0, 1, 1] },
-      { label: '1112', slots: [0, 0, 0, 1] },
-    ]);
+  // Open-String Foundational Rhythms — ALWAYS repeated [1111] across 4 bars so the player internalizes core grooves
+  const OPEN_BASIC_RHYTHMS = [
+    { name: '全音符 (4)',          beats: [4] },
+    { name: '2分音符 (2-2)',       beats: [2, 2] },
+    { name: '4分連打 (1-1-1-1)',   beats: [1, 1, 1, 1] },
+    { name: '2分＋4分×2',          beats: [2, 1, 1] },
+    { name: '4分×2＋2分',          beats: [1, 1, 2] },
+    { name: '2拍目休み (1-休-1-1)', beats: [1, -1, 1, 1] },
+    { name: '4拍目休み (1-1-1-休)', beats: [1, 1, 1, -1] },
+    { name: '2分＋休＋4分',         beats: [2, -1, 1] },
+    { name: '4拍目8分 (1-1-1-88)', beats: [1, 1, 1, 0.5, 0.5] },
+  ];
 
+  // Open-String Crossing Rhythms — strictly max 2 strings per bar, repeated cleanly [1111] across all 4 bars
+  const OPEN_MOVE_RHYTHMS = [
+    { name: '2分交互 (A-B)',       beats: [2, 2],          slots: [0, 1] },
+    { name: '4分交互 (A-B-A-B)',   beats: [1, 1, 1, 1],    slots: [0, 1, 0, 1] },
+    { name: '2拍ずつ (A-A-B-B)',   beats: [1, 1, 1, 1],    slots: [0, 0, 1, 1] },
+    { name: '2分＋4分交互',         beats: [2, 1, 1],       slots: [0, 1, 0] },
+    { name: '4分×2＋2分',          beats: [1, 1, 2],       slots: [0, 0, 1] },
+    { name: '休符交互 (A-休-B-休)', beats: [1, -1, 1, -1],  slots: [0, 1] },
+    { name: '4拍目抜き (A-B-A-休)', beats: [1, 1, 1, -1],   slots: [0, 1, 0] },
+    { name: '3拍目休み (A-A-休-B)', beats: [1, 1, -1, 1],   slots: [0, 0, 1] },
+  ];
+
+  // Clean 2-string-per-bar rotations (neighboring strings, no forced 4-string jumps!)
+  // MIDI: 28=4E, 33=3A, 38=2D, 43=1G
+  const OPEN_MOVE_ROTATIONS = [
+    { label: '2弦集中 (E↔A)',         pairs: [[28, 33], [28, 33], [28, 33], [28, 33]] },
+    { label: '2弦集中 (A↔D)',         pairs: [[33, 38], [33, 38], [33, 38], [33, 38]] },
+    { label: '2弦集中 (D↔G)',         pairs: [[38, 43], [38, 43], [38, 43], [38, 43]] },
+    { label: '3弦ローテ (E↔A / A↔D)', pairs: [[28, 33], [33, 38], [28, 33], [33, 38]] },
+    { label: '3弦ローテ (A↔D / D↔G)', pairs: [[33, 38], [38, 43], [33, 38], [38, 43]] },
+    { label: '4弦上行ローテ (2音/小節)', pairs: [[28, 33], [33, 38], [38, 43], [33, 38]] },
+    { label: '4弦下行ローテ (2音/小節)', pairs: [[43, 38], [38, 33], [33, 28], [38, 33]] },
+  ];
+
+  function generateOpenStringDrill(item) {
     const events = [];
-    // Pick a clean 4-bar open-string sequence (avoiding boring immediate repeats)
-    const barStrings = shuffleCopy(pool);
-    // For open_move, pick ONE ordered 2-3 string cell for unity across the 4 bars
-    const moveCell = shuffleCopy(pool);
+
+    if (item.lockPerMeasure) {
+      // 1. 開放弦（基本）: 1 string per bar + ONE classic rhythm repeated [1111]
+      const r = pickOne(OPEN_BASIC_RHYTHMS);
+      const seqChoices = [
+        { label: 'E→A→D→G', notes: [28, 33, 38, 43] },
+        { label: 'G→D→A→E', notes: [43, 38, 33, 28] },
+        { label: 'E→A→E→A', notes: [28, 33, 28, 33] },
+        { label: 'A→D→A→D', notes: [33, 38, 33, 38] },
+        { label: 'E→A→D→A', notes: [28, 33, 38, 33] },
+      ];
+      const seq = pickOne(seqChoices);
+
+      for (let m = 0; m < 4; m++) {
+        const midi = seq.notes[m];
+        let cursor = 0;
+        for (const raw of r.beats) {
+          const dur = Math.abs(raw);
+          if (raw < 0) events.push({ startBeat: m * 4 + cursor, duration: dur, isRest: true, midi: null });
+          else events.push({ startBeat: m * 4 + cursor, duration: dur, isRest: false, midi });
+          cursor += dur;
+        }
+      }
+      return {
+        events,
+        subtitle: `${item.label} ・ ${r.name} [1111] ・ ${seq.label}`,
+      };
+    }
+
+    // 2. 開放弦（移弦）: Max 2 strings per bar + ONE classic rhythm repeated [1111]
+    const r = pickOne(OPEN_MOVE_RHYTHMS);
+    const rot = pickOne(OPEN_MOVE_ROTATIONS);
 
     for (let m = 0; m < 4; m++) {
-      const pat = form4.slots[m] === 0 ? rA.beats : rB.beats;
+      const pair = rot.pairs[m];
       let cursor = 0;
       let noteSlot = 0;
-      for (const raw of pat) {
+      for (const raw of r.beats) {
         const dur = Math.abs(raw);
         if (raw < 0) {
           events.push({ startBeat: m * 4 + cursor, duration: dur, isRest: true, midi: null });
         } else {
-          const midi = item.lockPerMeasure
-            ? barStrings[m % barStrings.length]
-            : moveCell[(m + noteSlot) % moveCell.length];
-          events.push({ startBeat: m * 4 + cursor, duration: dur, isRest: false, midi });
+          const idx = r.slots[noteSlot % r.slots.length];
+          events.push({ startBeat: m * 4 + cursor, duration: dur, isRest: false, midi: pair[idx] });
           noteSlot++;
         }
         cursor += dur;
@@ -1416,7 +1467,7 @@ window.BASS_COURSES = (function () {
 
     return {
       events,
-      subtitle: `${item.label} ・ ${rA.name} ・ 構造[${form4.label}]`,
+      subtitle: `${item.label} ・ ${r.name} [1111] ・ ${rot.label}`,
     };
   }
 
