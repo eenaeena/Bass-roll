@@ -203,8 +203,8 @@ const state = {
   metronome: true,
   showLookahead: true,
   showAllNotes: true,
-  showTrail: true,
-  showGhost: true,
+  showTrail: false,
+  showGhost: false,
 
   events: [],
   chords: null,
