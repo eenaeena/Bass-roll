@@ -245,9 +245,89 @@ window.BASS_COURSES = (function () {
     return bestNotes.map(m => clampBassRange(m, Math.max(28, boxLo), Math.min(55, boxHi)));
   }
 
-  // Map a contour-preserving voiced cell onto a 4-beat rhythm, ALWAYS keeping exact pitch order!
+  // Rhythm step parser: positive number = note, negative = rest, { mute: dur } = ghost/muted bass note (×)
+  function parseRhythmStep(raw) {
+    if (raw && typeof raw === 'object' && raw.mute) {
+      return { kind: 'mute', dur: raw.mute };
+    }
+    if (raw < 0) return { kind: 'rest', dur: Math.abs(raw) };
+    return { kind: 'note', dur: raw };
+  }
+
+  // Sequential rhythm cycler so clicking "新譜" systematically walks [1111] -> [2222] -> [3333] -> [4444]...
+  const rhythmCycleCursors = {};
+  function nextCyclicItem(key, list) {
+    const idx = rhythmCycleCursors[key] || 0;
+    rhythmCycleCursors[key] = (idx + 1) % list.length;
+    return { item: list[idx], num: idx + 1, total: list.length };
+  }
+
+  // Researched Essential Electric Bass Foundational Rhythms (Beginner [1111] library)
+  // Notation legend: 1=sound, _=sustain, x=mute(ghost), 0=rest (8 eighth-note slots = 1 bar of 4/4)
+  const BEGINNER_BASS_RHYTHMS = [
+    { name: '4つ打ち (1_1_1_1_)',          beats: [1, 1, 1, 1],                fill: 'arch' },
+    { name: '2ビート (1___1___)',           beats: [2, 2],                      fill: 'ab'   },
+    { name: '定番8ビート (1__11___)',       beats: [1.5, 0.5, 2],               fill: 'arch' },
+    { name: 'ミュート8ビート (1__x1___)',   beats: [1.5, { mute: 0.5 }, 2],     fill: 'ab'   },
+    { name: '休符8ビート (1__01___)',       beats: [1.5, -0.5, 2],              fill: 'ab'   },
+    { name: 'ポップス定番 (1___1_1_)',      beats: [2, 1, 1],                   fill: 'arch' },
+    { name: 'バラード定番 (1__11_1_)',      beats: [1.5, 0.5, 1, 1],            fill: 'arch' },
+    { name: 'ロック8ビート (1_1_111_)',     beats: [1, 1, 0.5, 0.5, 1],         fill: 'arch' },
+    { name: '2拍目休符 (1_0_1_1_)',         beats: [1, -1, 1, 1],               fill: 'arch' },
+    { name: '3拍目ミュート (1_1_x_1_)',     beats: [1, 1, { mute: 1 }, 1],      fill: 'arch' },
+  ];
+
+  // Purpose-Composed Seamless 2-Bar Call-and-Response Phrases (Intermediate [1212] library)
+  // Designed from scratch as cohesive 8-beat musical units (never gluing 2 random 1-bar rhythms!)
+  const TWO_BAR_PHRASES = [
+    {
+      name: '2小節王道8ビート (推進→着地)',
+      bar1: [1.5, 0.5, 1, 1],
+      bar2: [1.5, 0.5, 2],
+      fill1: 'arch',
+      fill2: 'arch',
+    },
+    {
+      name: '2小節ミュート・グルーヴ',
+      bar1: [1.5, { mute: 0.5 }, 1, 1],
+      bar2: [1.5, { mute: 0.5 }, 2],
+      fill1: 'arch',
+      fill2: 'ab',
+    },
+    {
+      name: '2小節2ビート→4分推進',
+      bar1: [2, 2],
+      bar2: [1, 1, 1, 1],
+      fill1: 'ab',
+      fill2: 'arch',
+    },
+    {
+      name: '2小節8分ピックアップ接続',
+      bar1: [2, 1, 0.5, 0.5],
+      bar2: [1.5, 0.5, 2],
+      fill1: 'arch',
+      fill2: 'arch',
+    },
+    {
+      name: '2小節ドライブ→ブレス着地',
+      bar1: [1, 1, 1, 1],
+      bar2: [1.5, 0.5, 1, -1],
+      fill1: 'arch',
+      fill2: 'arch',
+    },
+    {
+      name: '2小節ロック8分→2分解決',
+      bar1: [1, 0.5, 0.5, 1, 1],
+      bar2: [1, 1, 2],
+      fill1: 'arch',
+      fill2: 'arch',
+    },
+  ];
+
+  // Map a contour-preserving voiced cell onto a 4-beat rhythm (supporting notes, rests & ghost mutes ×)
   function applyCellToRhythm(voicedCell, rhythmBeats, fillStyle = 'arch') {
-    const noteCount = rhythmBeats.filter(v => v > 0).length;
+    const steps = rhythmBeats.map(parseRhythmStep);
+    const noteCount = steps.filter(s => s.kind === 'note').length;
     const len = voicedCell.length;
     const seq = [];
 
@@ -275,14 +355,18 @@ window.BASS_COURSES = (function () {
     const out = [];
     let cursor = 0;
     let ni = 0;
-    for (const raw of rhythmBeats) {
-      const dur = Math.abs(raw);
-      if (raw < 0) {
-        out.push({ offset: cursor, duration: dur, isRest: true, midi: null });
+    let lastMidi = voicedCell[0];
+    for (const st of steps) {
+      if (st.kind === 'rest') {
+        out.push({ offset: cursor, duration: st.dur, isRest: true, isMute: false, midi: null });
+      } else if (st.kind === 'mute') {
+        out.push({ offset: cursor, duration: st.dur, isRest: false, isMute: true, midi: lastMidi });
       } else {
-        out.push({ offset: cursor, duration: dur, isRest: false, midi: seq[ni++] });
+        const m = seq[ni++];
+        lastMidi = m;
+        out.push({ offset: cursor, duration: st.dur, isRest: false, isMute: false, midi: m });
       }
-      cursor += dur;
+      cursor += st.dur;
     }
     return out;
   }
@@ -491,18 +575,26 @@ window.BASS_COURSES = (function () {
     const fretRange = options.fretRange || [0, 6];
     const allowedStrings = options.allowedStrings || [0, 1, 2, 3];
     const strictBox = Boolean(options.strictFretRange);
+    const difficulty = options.difficulty || 'beginner';
+    const isBeginner = difficulty === 'beginner';
     const [boxLo, boxHi] = strictBox ? getZoneMidiBounds(fretRange, allowedStrings) : [28, 50];
 
-    // Measure harmonic density: chords changing almost every bar -> lock motif ([11111111] / [11111111'])
-    let changeCount = 0;
-    for (let m = 1; m < totalBars; m++) {
-      if (chords[m] !== chords[m - 1]) changeCount++;
-    }
-    const chordChangeRate = totalBars > 1 ? changeCount / (totalBars - 1) : 0;
-    const formPool = chordChangeRate >= 0.65
-      ? PHRASE_FORMS_MOVING_8
-      : (chordChangeRate >= 0.45 ? PHRASE_FORMS_MEDIUM_8 : PHRASE_FORMS_STATIC_8);
-    const form = pickOne(formPool);
+    // Beginner: STRICTLY [11111111] or [11111111'] so player focuses on reading chord changes!
+    // Intermediate: [11111111] / [11111111'] OR purpose-composed 2-bar phrases [12121212]!
+    const form = isBeginner
+      ? pickOne([
+          { label: '11111111',  slots: [0, 0, 0, 0, 0, 0, 0, 0], endPrime: false },
+          { label: '11111111',  slots: [0, 0, 0, 0, 0, 0, 0, 0], endPrime: false },
+          { label: "11111111'", slots: [0, 0, 0, 0, 0, 0, 0, 0], endPrime: true  },
+        ])
+      : pickOne([
+          { label: '11111111',  slots: [0, 0, 0, 0, 0, 0, 0, 0], endPrime: false },
+          { label: "11111111'", slots: [0, 0, 0, 0, 0, 0, 0, 0], endPrime: true  },
+          { label: '12121212',  slots: [0, 1, 0, 1, 0, 1, 0, 1], endPrime: false },
+          { label: "12121212'", slots: [0, 1, 0, 1, 0, 1, 0, 1], endPrime: true  },
+        ]);
+    const use2BarPhrase = !isBeginner && form.slots[1] === 1;
+    const twoBar = use2BarPhrase ? pickOne(TWO_BAR_PHRASES) : null;
 
     const getSlotInfo = (m) => {
       const barIn8 = m % 8;
@@ -511,20 +603,35 @@ window.BASS_COURSES = (function () {
       return { slot: form.slots[barIn8], barIn8, isPrime };
     };
 
-    // Lv.7 (2-note) & Lv.8 (3-note): Pitch-Order-First + Harmonic-Balanced 8-Bar Form
+    // Lv.7 (2-note) & Lv.8 (3-note): Pitch-Order-First + Beginner Cyclic / Intermediate 2-Bar Phrase
     if (level === 7 || level === 8) {
       const cells = level === 7 ? JAZZ_CELLS_2 : JAZZ_CELLS_3;
-      const rhythms = level === 7 ? JAZZ_RHYTHMS_2 : JAZZ_RHYTHMS_3;
       const cellA = pickOne(cells);
       const cellAInv = cellA.tones.slice().reverse();
-      const shuffledR = shuffleCopy(rhythms);
-      // 4 distinct bar patterns sharing Priority #1 Pitch-Order Unity
-      const barPats = [
-        { tones: cellA.tones, beats: shuffledR[0].beats },
-        { tones: cellA.tones, beats: shuffledR[1 % shuffledR.length].beats },
-        { tones: cellA.tones, beats: shuffledR[2 % shuffledR.length].beats },
-        { tones: cellAInv,    beats: shuffledR[0].beats },
-      ];
+      let rhythmLabel = '';
+      let barBeatsA, barBeatsB, fillA = 'arch', fillB = 'arch';
+
+      if (isBeginner) {
+        const cyc = nextCyclicItem(`jazz_lv${level}_beg`, BEGINNER_BASS_RHYTHMS);
+        barBeatsA = cyc.item.beats;
+        barBeatsB = cyc.item.beats;
+        fillA = cyc.item.fill;
+        fillB = cyc.item.fill;
+        rhythmLabel = `#${cyc.num}/${cyc.total} ${cyc.item.name}`;
+      } else if (use2BarPhrase) {
+        barBeatsA = twoBar.bar1;
+        barBeatsB = twoBar.bar2;
+        fillA = twoBar.fill1;
+        fillB = twoBar.fill2;
+        rhythmLabel = twoBar.name;
+      } else {
+        const rhythms = level === 7 ? JAZZ_RHYTHMS_2 : JAZZ_RHYTHMS_3;
+        const pickedR = pickOne(rhythms);
+        barBeatsA = pickedR.beats;
+        barBeatsB = pickedR.beats;
+        rhythmLabel = pickedR.name;
+      }
+
       const primeRhythm = level === 7 ? [2, 2] : [1, 1, 2];
       let anchorMidi = Math.round((boxLo + boxHi) * 0.5);
 
@@ -532,35 +639,37 @@ window.BASS_COURSES = (function () {
         const cur = parsed[m];
         const beatStart = m * 4;
         const { slot, isPrime } = getSlotInfo(m);
-        const pat = barPats[slot];
-        let barTones = pat.tones;
-        let barBeats = pat.beats;
+        let barTones = cellA.tones;
+        let barBeats = slot === 0 ? barBeatsA : barBeatsB;
+        let curFill = slot === 0 ? fillA : fillB;
         if (isPrime) {
-          barTones = barTones.slice().reverse();
+          barTones = cellAInv;
           barBeats = primeRhythm;
+          curFill = 'arch';
         }
 
         const voiced = realizeOrderedCell(cur, barTones, fretRange, allowedStrings, anchorMidi, false);
-        const barEvents = applyCellToRhythm(voiced, barBeats, 'arch');
+        const barEvents = applyCellToRhythm(voiced, barBeats, curFill);
         for (const be of barEvents) {
           events.push({
             startBeat: beatStart + be.offset,
             duration: be.duration,
             isRest: be.isRest,
+            isMute: Boolean(be.isMute),
             midi: be.midi,
           });
         }
-        anchorMidi = voiced.reduce((a, b) => a + b, 0) / voiced.length;
+        anchorMidi = voiced[voiced.length - 1];
       }
 
+      const diffTag = isBeginner ? '初級' : '中級';
       return {
         events,
-        motifLabel: `音順[${cellA.label}]固定 ・ ${shuffledR[0].name} ・ 構造[${form.label}]`,
+        motifLabel: `${diffTag} ・ 音順[${cellA.label}]固定 ・ ${rhythmLabel} ・ 構造[${form.label}]`,
       };
     }
 
     // Helper: pick natural chromatic approach note + exact targetRoot octave leading into nextRoot
-    // Returns { approach, targetRoot, dir } so double-approaches NEVER jump past targetRoot!
     const resolveApproach = (fromMidi, nextRoot, preferDown = false) => {
       const nextPc = ((nextRoot % 12) + 12) % 12;
       let best = null;
@@ -576,8 +685,6 @@ window.BASS_COURSES = (function () {
           const score = dist + jumpUpPenalty + samePenalty;
           if (score < bestScore) {
             bestScore = score;
-            // dir = -1 means approaching from below (cand = nr - 1, pre = nr - 2)
-            // dir = +1 means approaching from above (cand = nr + 1, pre = nr + 2)
             best = { approach: cand, targetRoot: nr, dir: step };
           }
         }
@@ -589,7 +696,6 @@ window.BASS_COURSES = (function () {
     };
 
     // Helper for Lv.6: prefer a CONSONANT chord/scale tone of cur that resolves smoothly (by 1-2 semitones)
-    // into nextRoot's pitch class; falls back cleanly to a single chromatic half-step!
     const pickWalkingResolution = (curChord, fromMidi, nextRoot, preferDown = false) => {
       const nextPc = ((nextRoot % 12) + 12) % 12;
       const curChordPcs = new Set(curChord.def.seventh.map(iv => (curChord.pc + iv) % 12));
@@ -606,7 +712,6 @@ window.BASS_COURSES = (function () {
           const pc = ((cand % 12) + 12) % 12;
           const isChord = curChordPcs.has(pc);
           const isScale = curScalePcs.has(pc);
-          // For 2-semitone step, require it to be strictly in-scale; for 1-semitone leading step, reward in-chord/in-scale!
           if (Math.abs(step) === 2 && !isScale) continue;
           const harmonyBonus = isChord ? -7 : (isScale ? -4 : 1);
           const dist = Math.abs(cand - fromMidi);
@@ -624,20 +729,34 @@ window.BASS_COURSES = (function () {
       return { note: ra.approach, targetRoot: ra.targetRoot, step: ra.dir };
     };
 
-    // Pre-pick 4 cohesive, natural bass pattern templates [0, 1, 2, 3] for the selected level
-    // Note: ZERO awkward "3 notes down -> leap UP on beat 4" contours!
-    const lv1Pats = shuffleCopy([
-      [4],
-      [2, 2],
-      [1.5, 0.5, 2],
-      [2, -1, 1],
-    ]);
-    const lv2Pats = shuffleCopy([
-      { tones: ['R', '5'],  beats: [2, 2] },
-      { tones: ['R', '5L'], beats: [2, 2] },
-      { tones: ['R', '5'],  beats: [1.5, 0.5, 2] },
-      { tones: ['R', '5'],  beats: [2, -1, 1] },
-    ]);
+    // For Lv.1 & Lv.2: Beginner cycles sequentially through BEGINNER_BASS_RHYTHMS; Intermediate uses composed 2-bar phrases!
+    let extraLabel = '';
+    let lv1Bar1, lv1Bar2;
+    let lv2Bar1, lv2Bar2;
+    if (level === 1 || level === 2) {
+      if (isBeginner) {
+        const cyc = nextCyclicItem(`jazz_lv${level}_beg`, BEGINNER_BASS_RHYTHMS);
+        lv1Bar1 = cyc.item.beats;
+        lv1Bar2 = cyc.item.beats;
+        lv2Bar1 = { tones: ['R', '5'], beats: cyc.item.beats, fill: cyc.item.fill };
+        lv2Bar2 = lv2Bar1;
+        extraLabel = `#${cyc.num}/${cyc.total} ${cyc.item.name}`;
+      } else if (use2BarPhrase) {
+        lv1Bar1 = twoBar.bar1;
+        lv1Bar2 = twoBar.bar2;
+        lv2Bar1 = { tones: ['R', '5'], beats: twoBar.bar1, fill: twoBar.fill1 };
+        lv2Bar2 = { tones: ['R', '5'], beats: twoBar.bar2, fill: twoBar.fill2 };
+        extraLabel = twoBar.name;
+      } else {
+        const cyc = nextCyclicItem(`jazz_lv${level}_int`, BEGINNER_BASS_RHYTHMS);
+        lv1Bar1 = cyc.item.beats;
+        lv1Bar2 = cyc.item.beats;
+        lv2Bar1 = { tones: ['R', '5'], beats: cyc.item.beats, fill: cyc.item.fill };
+        lv2Bar2 = lv2Bar1;
+        extraLabel = cyc.item.name;
+      }
+    }
+
     const lv3Pats = shuffleCopy([
       { tones: ['R', '3', '5', '3'], beats: [1, 1, 1, 1] },
       { tones: ['R', '3', '5', '8'], beats: [1, 1, 1, 1] },
@@ -645,22 +764,22 @@ window.BASS_COURSES = (function () {
       { tones: ['R', '3', '5'],      beats: [1, 1, 1, -1] },
     ]);
     const lv4Pats = shuffleCopy([
-      { tones: ['R', '3', '5', '7'],    beats: [1, 1, 1, 1] }, // 1→3→5→7 (classic ascent)
-      { tones: ['R', '7L', '5L', '3L'], beats: [1, 1, 1, 1] }, // 1→7↓→5↓→3↓ (smooth continuous descent)
-      { tones: ['R', '5', '7', '5'],    beats: [1, 1, 1, 1] }, // 1→5→7→5 (natural arch)
-      { tones: ['R', '3', '7', '5'],    beats: [1, 1, 1, 1] }, // 1→3→7→5 (ascent + smooth step down)
+      { tones: ['R', '3', '5', '7'],    beats: [1, 1, 1, 1] },
+      { tones: ['R', '7L', '5L', '3L'], beats: [1, 1, 1, 1] },
+      { tones: ['R', '5', '7', '5'],    beats: [1, 1, 1, 1] },
+      { tones: ['R', '3', '7', '5'],    beats: [1, 1, 1, 1] },
     ]);
     const lv5Pats = shuffleCopy([
-      ['R', '3', '5'],   // Pattern 1: ascending triad -> approach
-      ['R', '2', '3'],   // Pattern 2: stepwise scale -> approach
-      ['R', '5', '3'],   // Pattern 3: leap to 5th & step back -> approach
-      ['8', '7', '5'],   // Pattern 4: smooth octave-down walk -> downward approach
+      ['R', '3', '5'],
+      ['R', '2', '3'],
+      ['R', '5', '3'],
+      ['8', '7', '5'],
     ]);
     const lv6Pats = shuffleCopy([
-      { style: 'penta_beat2_8th' },   // R -> p2-p3 (8ths) -> p4 -> consonant resolution
-      { style: 'penta_beat3_8th' },   // R -> 3 -> 5-p5 (8ths) -> consonant resolution
-      { style: 'penta_beat4_8th' },   // R -> p2 -> p4 -> p5-resolve (8th pickup)
-      { style: 'penta_dotted_walk' }, // R. -> p2 (8th) -> p4 -> consonant resolution
+      { style: 'penta_beat2_8th' },
+      { style: 'penta_beat3_8th' },
+      { style: 'penta_beat4_8th' },
+      { style: 'penta_dotted_walk' },
     ]);
 
     let anchorMidi = strictBox ? Math.round((boxLo + boxHi) * 0.45) : 36;
@@ -683,6 +802,16 @@ window.BASS_COURSES = (function () {
           startBeat: beatStart + offset,
           duration: dur,
           isRest: false,
+          isMute: false,
+          midi: clampBassRange(midi, boxLo, boxHi),
+        });
+      };
+      const addMute = (offset, dur, midi) => {
+        events.push({
+          startBeat: beatStart + offset,
+          duration: dur,
+          isRest: false,
+          isMute: true,
           midi: clampBassRange(midi, boxLo, boxHi),
         });
       };
@@ -691,34 +820,39 @@ window.BASS_COURSES = (function () {
           startBeat: beatStart + offset,
           duration: dur,
           isRest: true,
+          isMute: false,
           midi: null,
         });
       };
 
       if (level === 1) {
-        // Strictly Root only (no chromatic notes); isPrime adds rhythmic turnaround on root
-        const beats = isPrime ? [2, 1, 1] : lv1Pats[slot];
+        const beats = isPrime ? [2, 1, 1] : (slot === 0 ? lv1Bar1 : lv1Bar2);
         let cursor = 0;
-        for (let i = 0; i < beats.length; i++) {
-          const raw = beats[i];
-          const dur = Math.abs(raw);
-          if (raw < 0) addRest(cursor, dur);
-          else addNote(cursor, dur, root);
-          cursor += dur;
+        for (const raw of beats) {
+          const st = parseRhythmStep(raw);
+          if (st.kind === 'rest') addRest(cursor, st.dur);
+          else if (st.kind === 'mute') addMute(cursor, st.dur, root);
+          else addNote(cursor, st.dur, root);
+          cursor += st.dur;
         }
         anchorMidi = root;
       } else if (level === 2) {
-        // Strictly Root & 5th only (no chromatic notes); isPrime adds rhythmic 1-5-1 cadence
-        const pat = lv2Pats[slot];
+        const pat = slot === 0 ? lv2Bar1 : lv2Bar2;
         const voiced = realizeOrderedCell(cur, pat.tones, fretRange, allowedStrings, anchorMidi, !strictBox);
         if (isPrime) {
           addNote(0, 2, voiced[0]);
           addNote(2, 1, voiced[1]);
           addNote(3, 1, voiced[0]);
         } else {
-          const barEvents = applyCellToRhythm(voiced, pat.beats, 'ab');
+          const barEvents = applyCellToRhythm(voiced, pat.beats, pat.fill || 'ab');
           for (const be of barEvents) {
-            events.push({ startBeat: beatStart + be.offset, duration: be.duration, isRest: be.isRest, midi: be.midi });
+            events.push({
+              startBeat: beatStart + be.offset,
+              duration: be.duration,
+              isRest: be.isRest,
+              isMute: Boolean(be.isMute),
+              midi: be.midi,
+            });
           }
         }
         anchorMidi = voiced[0];
@@ -821,9 +955,13 @@ window.BASS_COURSES = (function () {
     }
 
     const lvInfo = THEORY_LEVELS.find(l => l.id === level) || THEORY_LEVELS[0];
+    const diffTag = isBeginner ? '初級' : '中級';
+    const labelParts = [diffTag, lvInfo.label];
+    if (extraLabel) labelParts.push(extraLabel);
+    labelParts.push(`構造[${form.label}]`);
     return {
       events,
-      motifLabel: `${lvInfo.label} ・ 構造[${form.label}]`,
+      motifLabel: labelParts.join(' ・ '),
     };
   }
 
@@ -1413,12 +1551,15 @@ window.BASS_COURSES = (function () {
     { label: '4弦下行ローテ (2音/小節)', pairs: [[43, 38], [38, 33], [33, 28], [38, 33]] },
   ];
 
-  function generateOpenStringDrill(item) {
+  function generateOpenStringDrill(item, difficulty = 'beginner') {
     const events = [];
+    const isBeginner = difficulty === 'beginner';
 
     if (item.lockPerMeasure) {
-      // 1. 開放弦（基本）: 1 string per bar + ONE classic rhythm repeated [1111]
-      const r = pickOne(OPEN_BASIC_RHYTHMS);
+      // 1. 開放弦（基本）: 1 string per bar + sequential classic rhythm repeated [1111]
+      const poolR = isBeginner ? OPEN_BASIC_RHYTHMS.slice(0, 7) : OPEN_BASIC_RHYTHMS;
+      const cyc = nextCyclicItem(`open_basic_${difficulty}`, poolR);
+      const r = cyc.item;
       const seqChoices = [
         { label: 'E→A→D→G', notes: [28, 33, 38, 43] },
         { label: 'G→D→A→E', notes: [43, 38, 33, 28] },
@@ -1432,50 +1573,57 @@ window.BASS_COURSES = (function () {
         const midi = seq.notes[m];
         let cursor = 0;
         for (const raw of r.beats) {
-          const dur = Math.abs(raw);
-          if (raw < 0) events.push({ startBeat: m * 4 + cursor, duration: dur, isRest: true, midi: null });
-          else events.push({ startBeat: m * 4 + cursor, duration: dur, isRest: false, midi });
-          cursor += dur;
+          const st = parseRhythmStep(raw);
+          if (st.kind === 'rest') events.push({ startBeat: m * 4 + cursor, duration: st.dur, isRest: true, isMute: false, midi: null });
+          else if (st.kind === 'mute') events.push({ startBeat: m * 4 + cursor, duration: st.dur, isRest: false, isMute: true, midi });
+          else events.push({ startBeat: m * 4 + cursor, duration: st.dur, isRest: false, isMute: false, midi });
+          cursor += st.dur;
         }
       }
       return {
         events,
-        subtitle: `${item.label} ・ ${r.name} [1111] ・ ${seq.label}`,
+        subtitle: `${isBeginner ? '初級' : '中級'} ・ #${cyc.num}/${cyc.total} ${r.name} [1111] ・ ${seq.label}`,
       };
     }
 
-    // 2. 開放弦（移弦）: Max 2 strings per bar + ONE classic rhythm repeated [1111]
-    const r = pickOne(OPEN_MOVE_RHYTHMS);
-    const rot = pickOne(OPEN_MOVE_ROTATIONS);
+    // 2. 開放弦（移弦）: Max 2 strings per bar + sequential classic rhythm repeated [1111]
+    const poolR = isBeginner ? OPEN_MOVE_RHYTHMS.slice(0, 6) : OPEN_MOVE_RHYTHMS;
+    const cyc = nextCyclicItem(`open_move_${difficulty}`, poolR);
+    const r = cyc.item;
+    const rotPool = isBeginner ? OPEN_MOVE_ROTATIONS.slice(0, 5) : OPEN_MOVE_ROTATIONS;
+    const rot = pickOne(rotPool);
 
     for (let m = 0; m < 4; m++) {
       const pair = rot.pairs[m];
       let cursor = 0;
       let noteSlot = 0;
       for (const raw of r.beats) {
-        const dur = Math.abs(raw);
-        if (raw < 0) {
-          events.push({ startBeat: m * 4 + cursor, duration: dur, isRest: true, midi: null });
+        const st = parseRhythmStep(raw);
+        if (st.kind === 'rest') {
+          events.push({ startBeat: m * 4 + cursor, duration: st.dur, isRest: true, isMute: false, midi: null });
         } else {
           const idx = r.slots[noteSlot % r.slots.length];
-          events.push({ startBeat: m * 4 + cursor, duration: dur, isRest: false, midi: pair[idx] });
-          noteSlot++;
+          events.push({ startBeat: m * 4 + cursor, duration: st.dur, isRest: false, isMute: st.kind === 'mute', midi: pair[idx] });
+          if (st.kind === 'note') noteSlot++;
         }
-        cursor += dur;
+        cursor += st.dur;
       }
     }
 
     return {
       events,
-      subtitle: `${item.label} ・ ${r.name} [1111] ・ ${rot.label}`,
+      subtitle: `${isBeginner ? '初級' : '中級'} ・ #${cyc.num}/${cyc.total} ${r.name} [1111] ・ ${rot.label}`,
     };
   }
 
-  // Coherent 4-Bar Musical Drill (0-3F / 0-4F) — Always 4 bars, whole..8th + rests automatically balanced!
-  function generateMusicalDrill(item, keyMode = 'random') {
+  // Coherent 4-Bar Musical Drill (0-3F / 0-4F) — Always real moving chord progressions (NO 1-chord static vamps!)
+  // Beginner: [1111] / [1111'] cycling sequentially through BEGINNER_BASS_RHYTHMS for sight-reading focus
+  // Intermediate: [1111'] or composed 2-bar call-and-response phrases (TWO_BAR_PHRASES -> [1212])
+  function generateMusicalDrill(item, keyMode = 'random', difficulty = 'beginner') {
     const numMeasures = 4;
     const isCOnly = item.musicalDrill === 'c_nat';
     const forceCMajor = keyMode === 'c_major';
+    const isBeginner = difficulty === 'beginner';
 
     // 1) Pick Key & Scale
     let keyPc, isMinor, preferFlat, keySig, keyLabel;
@@ -1507,89 +1655,81 @@ window.BASS_COURSES = (function () {
     const diatonicPool = item.allowedMidis.filter(n => keyScalePcs.has(((n % 12) + 12) % 12));
     const pool = diatonicPool.length > 0 ? diatonicPool : item.allowedMidis;
 
-    // 2) Pick Harmonic Rhythm Form (4-bar / 2-bar / 1-chord) & Roman Template
-    const chordForm = pickOne(['bar4', 'bar4', 'bar2', 'one']);
+    // 2) Always pick a genuine moving 4-bar chord progression (NO 1-chord static vamps!)
+    const chordForm = isBeginner ? 'bar4' : pickOne(['bar4', 'bar4', 'bar2']);
     const scaleGroup = isMinor ? ROMAN_TEMPLATES.minor : ROMAN_TEMPLATES.major;
     const romanTemplate = pickOne(scaleGroup[chordForm]).slice(0, numMeasures);
     const chords = romanTemplate.map(r => romanToChordSymbol(r, keyPc, preferFlat));
     const parsedChords = chords.map(parseChord);
 
-    // 3) Pick Vocabulary & ONE Primary Pitch-Order Cell (Priority #1 Unity!)
-    const vocab = pickOne(VOCABULARIES);
+    // 3) Pick Vocabulary & ONE Primary Pitch-Order Cell (Beginner: Triad/7th focus; Intermediate: All 4)
+    const vocabPool = isBeginner ? VOCABULARIES.slice(0, 2) : VOCABULARIES;
+    const vocab = pickOne(vocabPool);
     const primaryMotif = pickOne(vocab.motifs);
     const invertedSeq = primaryMotif.seq.slice().reverse();
 
-    // 4) Choose Harmonic-Balanced 4-Bar Accompaniment Form:
-    //    - Moving chords (bar4): lock ONE rhythm [1111] / [1111'] so player focuses on chord changes
-    //    - Paired chords (bar2): [1212] / [1122] / [1111]
-    //    - Static chord (one):   NEVER [1111] — always vary rhythm ([1212] / [1122] / [1234] / [1213])!
-    const shuffledR = shuffleCopy(MELODIC_ACCOMP_RHYTHMS);
-    const rSlots = [
-      shuffledR[0],
-      shuffledR[1 % shuffledR.length],
-      shuffledR[2 % shuffledR.length],
-      shuffledR[3 % shuffledR.length],
-    ];
-
-    let form4, devLaw;
-    if (chordForm === 'bar4') {
-      devLaw = pickOne(['sequence', 'sequence', 'sequence', 'rule_of_3']);
-      form4 = { label: devLaw === 'rule_of_3' ? "1111'" : '1111', slots: [0, 0, 0, 0] };
-    } else if (chordForm === 'bar2') {
-      form4 = pickOne([
-        { label: '1212', slots: [0, 1, 0, 1] },
-        { label: '1122', slots: [0, 0, 1, 1] },
-        { label: '1111', slots: [0, 0, 0, 0] },
-      ]);
-      devLaw = 'sequence';
+    // 4) Choose Rhythm Structure:
+    //    - Beginner: ALWAYS [1111] or [1111'] cycling sequentially through BEGINNER_BASS_RHYTHMS!
+    //    - Intermediate: [1111'] OR purpose-composed 2-bar phrases (TWO_BAR_PHRASES -> [1212])!
+    let barBeatsList, formLabel, rhythmLabel, endInvert = false;
+    if (isBeginner) {
+      const cyc = nextCyclicItem(`drill_${item.id}_beg`, BEGINNER_BASS_RHYTHMS);
+      endInvert = Math.random() < 0.25;
+      formLabel = endInvert ? "1111'" : '1111';
+      rhythmLabel = `#${cyc.num}/${cyc.total} ${cyc.item.name}`;
+      barBeatsList = [cyc.item.beats, cyc.item.beats, cyc.item.beats, cyc.item.beats];
+    } else if (Math.random() < 0.65) {
+      const twoBar = pickOne(TWO_BAR_PHRASES);
+      formLabel = '1212';
+      rhythmLabel = twoBar.name;
+      barBeatsList = [twoBar.bar1, twoBar.bar2, twoBar.bar1, twoBar.bar2];
     } else {
-      form4 = pickOne([
-        { label: '1212', slots: [0, 1, 0, 1] },
-        { label: '1122', slots: [0, 0, 1, 1] },
-        { label: '1234', slots: [0, 1, 2, 3] },
-        { label: '1213', slots: [0, 1, 0, 2] },
-      ]);
-      devLaw = 'rhythm_var';
+      const cyc = nextCyclicItem(`drill_${item.id}_int`, BEGINNER_BASS_RHYTHMS);
+      endInvert = true;
+      formLabel = "1111'";
+      rhythmLabel = cyc.item.name;
+      barBeatsList = [cyc.item.beats, cyc.item.beats, cyc.item.beats, cyc.item.beats];
     }
 
-    // 5) Realize Notes — Strictly honoring Pitch Order Unity First!
+    // 5) Realize Notes — Strictly honoring Pitch Order Unity & Supporting Ghost Mutes (×)!
     const events = [];
     for (let m = 0; m < numMeasures; m++) {
       const ch = parsedChords[m];
-      const pat = rSlots[form4.slots[m]].beats;
-      const seq = (devLaw === 'rule_of_3' && m === 3) ? invertedSeq : primaryMotif.seq;
+      const pat = barBeatsList[m];
+      const seq = (endInvert && m === 3) ? invertedSeq : primaryMotif.seq;
       const orderedNotes = getOrderedChordVocabNotes(ch, vocab.id, pool);
       const len = orderedNotes.length;
 
       let beatCursor = m * 4;
       let noteSlot = 0;
+      let lastMidi = orderedNotes[0];
 
-      for (let i = 0; i < pat.length; i++) {
-        const raw = pat[i];
-        const isRest = raw < 0;
-        const dur = Math.abs(raw);
-        if (isRest) {
-          events.push({ startBeat: beatCursor, duration: dur, isRest: true, midi: null });
+      for (const raw of pat) {
+        const st = parseRhythmStep(raw);
+        if (st.kind === 'rest') {
+          events.push({ startBeat: beatCursor, duration: st.dur, isRest: true, isMute: false, midi: null });
+        } else if (st.kind === 'mute') {
+          events.push({ startBeat: beatCursor, duration: st.dur, isRest: false, isMute: true, midi: lastMidi });
         } else {
           const degreeIdx = seq[noteSlot % seq.length];
           const chosen = orderedNotes[degreeIdx % len];
-          events.push({ startBeat: beatCursor, duration: dur, isRest: false, midi: chosen });
+          lastMidi = chosen;
+          events.push({ startBeat: beatCursor, duration: st.dur, isRest: false, isMute: false, midi: chosen });
           noteSlot++;
         }
-        beatCursor += dur;
+        beatCursor += st.dur;
       }
     }
 
-    const romanStr = chordForm === 'one'
-      ? `[${romanTemplate[0]}×4]`
-      : `[${romanTemplate.join('-')}]`;
+    const romanStr = `[${romanTemplate.join('-')}]`;
+    const diffTag = isBeginner ? '初級' : '中級';
 
     return {
       events,
       chords,
       keySig,
       preferFlat,
-      subtitle: `${keyLabel} ${romanStr} ・ ${vocab.label} 音順[${primaryMotif.label}] ・ ${rSlots[0].name} [${form4.label}]`,
+      subtitle: `${diffTag} ・ ${keyLabel} ${romanStr} ・ ${vocab.label} 音順[${primaryMotif.label}] ・ ${rhythmLabel} [${formLabel}]`,
     };
   }
 
@@ -1728,13 +1868,16 @@ window.BASS_COURSES = (function () {
     return [I, IV, I, I, IV, IV, I, I, V, IV, I, V];
   }
 
-  function generateRootStudy(item, motifCount = 1, keyMode = 'random', fretZoneId = 'auto') {
+  function generateRootStudy(item, motifCount = 1, keyMode = 'random', fretZoneId = 'auto', difficulty = 'beginner') {
     const isBlues = item.studyType === 'blues12';
+    const isRootOnlyItem = Boolean(item.rootOnly);
+    const effectiveMotif = isRootOnlyItem ? 1 : motifCount;
+    const isBeginner = difficulty === 'beginner';
     const zone = getZoneById(fretZoneId);
     const isBoxLocked = zone.range !== null;
 
-    // 1) Key & Chord Progression
-    let chords, keySig, preferFlat, keyLabel, chordForm, romanStr;
+    // 1) Key & Chord Progression (ALWAYS real musical 4-chord progression on 3. ルート音のみ — NO 1-chord static vamps!)
+    let chords, keySig, preferFlat, keyLabel, romanStr;
     if (isBlues) {
       const bk = keyMode === 'c_major'
         ? BLUES_12_KEYS[BLUES_12_KEYS.length - 1]
@@ -1743,7 +1886,6 @@ window.BASS_COURSES = (function () {
       keySig = bk.keySig;
       preferFlat = bk.preferFlat;
       keyLabel = bk.label;
-      chordForm = 'bar4';
       romanStr = '[12小節ブルース]';
     } else {
       let keyPc, isMinor;
@@ -1762,14 +1904,10 @@ window.BASS_COURSES = (function () {
         const rootName = (preferFlat ? FLAT_NAMES : SHARP_NAMES)[keyPc];
         keyLabel = `${rootName}${isMinor ? 'マイナー' : 'メジャー'}`;
       }
-      const r = Math.random();
-      chordForm = r < 0.52 ? 'bar4' : (r < 0.78 ? 'bar2' : 'one');
       const scaleGroup = isMinor ? ROMAN_TEMPLATES.minor : ROMAN_TEMPLATES.major;
-      const romanTemplate = pickOne(scaleGroup[chordForm]);
+      const romanTemplate = pickOne(scaleGroup.bar4);
       chords = romanTemplate.map(rm => romanToChordSymbol(rm, keyPc, preferFlat));
-      romanStr = chordForm === 'one'
-        ? `[${romanTemplate[0]}×4]`
-        : `[${romanTemplate.join('-')}]`;
+      romanStr = `[${romanTemplate.join('-')}]`;
     }
 
     // 2) Fret Range & String Constraints
@@ -1780,14 +1918,13 @@ window.BASS_COURSES = (function () {
       preferStrings = null;
       strictFretRange = true;
       zoneTag = zone.label;
-    } else if (motifCount === 1) {
+    } else if (effectiveMotif === 1) {
       fretRange = [0, 7];
       allowedStrings = [2, 3];
       preferStrings = [2, 3];
       strictFretRange = false;
       zoneTag = '3〜4弦限定';
     } else {
-      // Allow up to 9F on 2nd string so iconic Blues 1-3-5-6 / b7 boxes stay completely unbroken on strings 2-4!
       fretRange = isBlues ? [0, 9] : [0, 8];
       allowedStrings = [1, 2, 3];
       preferStrings = [2, 3];
@@ -1799,68 +1936,82 @@ window.BASS_COURSES = (function () {
     const totalBars = chords.length;
     const events = [];
     let motifDesc = '';
+    const diffTag = isBeginner ? '初級' : '中級';
 
     // =====================================================================
-    // Authentic 12-Bar Blues Generator (Blues-idiomatic patterns + bar-12 turnaround!)
+    // Authentic 12-Bar Blues Generator (Beginner: [1111] unified; Intermediate: 2-bar boogie & turnaround!)
     // =====================================================================
     if (isBlues) {
       let anchorMidi = null;
-      if (motifCount === 1) {
-        const shuffled = shuffleCopy(BLUES_1_RHYTHMS);
-        const rA = shuffled[0];
-        const rB = shuffled[1];
-        const form4 = pickOne([
-          { label: '1111', slots: [0, 0, 0, 0] },
-          { label: '1212', slots: [0, 1, 0, 1] },
-          { label: '1112', slots: [0, 0, 0, 1] },
-        ]);
-        for (let m = 0; m < totalBars; m++) {
-          const root = isBoxLocked
-            ? pickToneInBox(parsedChords[m], 'R', fretRange, allowedStrings, anchorMidi, true)
-            : rootMidiForPc(parsedChords[m].pc, 28, 39);
-          const pat = form4.slots[m % 4] === 0 ? rA.beats : rB.beats;
-          let cursor = 0;
-          for (const raw of pat) {
-            const dur = Math.abs(raw);
-            if (raw < 0) events.push({ startBeat: m * 4 + cursor, duration: dur, isRest: true, midi: null });
-            else events.push({ startBeat: m * 4 + cursor, duration: dur, isRest: false, midi: root });
-            cursor += dur;
+      if (effectiveMotif === 1) {
+        if (isBeginner) {
+          const cyc = nextCyclicItem('blues1_beg', BEGINNER_BASS_RHYTHMS);
+          for (let m = 0; m < totalBars; m++) {
+            const root = isBoxLocked
+              ? pickToneInBox(parsedChords[m], 'R', fretRange, allowedStrings, anchorMidi, true)
+              : rootMidiForPc(parsedChords[m].pc, 28, 39);
+            let cursor = 0;
+            for (const raw of cyc.item.beats) {
+              const st = parseRhythmStep(raw);
+              if (st.kind === 'rest') events.push({ startBeat: m * 4 + cursor, duration: st.dur, isRest: true, isMute: false, midi: null });
+              else if (st.kind === 'mute') events.push({ startBeat: m * 4 + cursor, duration: st.dur, isRest: false, isMute: true, midi: root });
+              else events.push({ startBeat: m * 4 + cursor, duration: st.dur, isRest: false, isMute: false, midi: root });
+              cursor += st.dur;
+            }
+            anchorMidi = root;
           }
-          anchorMidi = root;
+          motifDesc = `1音ブルース・#${cyc.num}/${cyc.total} ${cyc.item.name} [1111]`;
+        } else {
+          const twoBar = pickOne(TWO_BAR_PHRASES);
+          for (let m = 0; m < totalBars; m++) {
+            const root = isBoxLocked
+              ? pickToneInBox(parsedChords[m], 'R', fretRange, allowedStrings, anchorMidi, true)
+              : rootMidiForPc(parsedChords[m].pc, 28, 39);
+            const pat = (m % 2 === 0) ? twoBar.bar1 : twoBar.bar2;
+            let cursor = 0;
+            for (const raw of pat) {
+              const st = parseRhythmStep(raw);
+              if (st.kind === 'rest') events.push({ startBeat: m * 4 + cursor, duration: st.dur, isRest: true, isMute: false, midi: null });
+              else if (st.kind === 'mute') events.push({ startBeat: m * 4 + cursor, duration: st.dur, isRest: false, isMute: true, midi: root });
+              else events.push({ startBeat: m * 4 + cursor, duration: st.dur, isRest: false, isMute: false, midi: root });
+              cursor += st.dur;
+            }
+            anchorMidi = root;
+          }
+          motifDesc = `1音ブルース・${twoBar.name} [1212]`;
         }
-        motifDesc = `1音ブルース・${rA.name} [${form4.label}]`;
-      } else if (motifCount === 2) {
+      } else if (effectiveMotif === 2) {
         const bp = pickOne(BLUES_2_PATTERNS);
         for (let m = 0; m < totalBars; m++) {
           const ch = parsedChords[m];
-          const isTurnaround = (m === totalBars - 1);
+          const isTurnaround = !isBeginner && (m === totalBars - 1);
           const voiced = realizeOrderedCell(ch, bp.tones, fretRange, allowedStrings, anchorMidi, !isBoxLocked);
           const beats = isTurnaround ? [1, 1, 1, 1] : bp.beats;
           const fill = isTurnaround ? 'abab' : bp.fill;
           const barEvents = applyCellToRhythm(voiced, beats, fill);
           for (const be of barEvents) {
-            events.push({ startBeat: m * 4 + be.offset, duration: be.duration, isRest: be.isRest, midi: be.midi });
+            events.push({ startBeat: m * 4 + be.offset, duration: be.duration, isRest: be.isRest, isMute: Boolean(be.isMute), midi: be.midi });
           }
           anchorMidi = voiced[0];
         }
-        motifDesc = `2音ブルース・${bp.name}`;
+        motifDesc = `2音ブルース・${bp.name} [1111]`;
       } else {
-        // Classic iconic Blues basslines (1-3-5-6 boogie box, 1-3-5-b7 walk, 1-5-6-5 shuffle, etc.)
-        const bp = pickOne(BLUES_CLASSIC_PATTERNS);
+        const poolB = isBeginner
+          ? BLUES_CLASSIC_PATTERNS.filter(p => !p.twoBarWhenSameChord)
+          : BLUES_CLASSIC_PATTERNS;
+        const bp = pickOne(poolB);
         for (let m = 0; m < totalBars; m++) {
           const ch = parsedChords[m];
           const prevSame = m > 0 && chords[m] === chords[m - 1];
-          const isTurnaround = (m === totalBars - 1);
-          // Classic 2-bar boogie uses barB on the 2nd consecutive bar of the same chord (bars 4, 6, 8)!
+          const isTurnaround = !isBeginner && (m === totalBars - 1);
           let stepDef = (bp.twoBarWhenSameChord && prevSame) ? bp.barB : bp.barA;
           if (isTurnaround) {
-            // Bar 12 (V7) turnaround: strong 4-beat drive back into Bar 1 (I7)
             stepDef = { tones: ['R', '3', '5', 'b7'], beats: [1, 1, 1, 1] };
           }
           const voiced = realizeOrderedCell(ch, stepDef.tones, fretRange, allowedStrings, anchorMidi, !isBoxLocked);
           const barEvents = applyCellToRhythm(voiced, stepDef.beats, 'land');
           for (const be of barEvents) {
-            events.push({ startBeat: m * 4 + be.offset, duration: be.duration, isRest: be.isRest, midi: be.midi });
+            events.push({ startBeat: m * 4 + be.offset, duration: be.duration, isRest: be.isRest, isMute: Boolean(be.isMute), midi: be.midi });
           }
           anchorMidi = voiced[0];
         }
@@ -1874,123 +2025,48 @@ window.BASS_COURSES = (function () {
         preferFlat,
         fretRange,
         fingeringOptions: { allowedStrings, preferStrings, strictFretRange },
-        subtitle: `${keyLabel} ${romanStr} ・ ${motifDesc} ・ ${zoneTag}`,
+        subtitle: `${diffTag} ・ ${keyLabel} ${romanStr} ・ ${motifDesc} ・ ${zoneTag}`,
       };
     }
 
     // =====================================================================
-    // Standard 4-Bar Root & Progression Study (1 / 2 / 3-Note Motifs)
-    // Balanced by Harmonic Rhythm:
-    //   - Moving chords (bar4): lock rhythm ([1111] / [1111'])
-    //   - Paired chords (bar2): [1212] / [1122] / [1111]
-    //   - Static chord (one):   NEVER [1111] — always vary rhythm ([1212] / [1122] / [1234])!
+    // 3. ルート音のみ (4-Bar Moving 4-Chord Progression)
+    //   - Beginner: [1111] cycling sequentially through BEGINNER_BASS_RHYTHMS
+    //   - Intermediate: Composed 2-bar phrases (TWO_BAR_PHRASES -> [1212]) or [1111]
     // =====================================================================
-    if (motifCount === 1) {
-      const shuffled = shuffleCopy(ROOT_1_RHYTHMS);
-      const rSlots = [
-        shuffled[0],
-        shuffled[1 % shuffled.length],
-        shuffled[2 % shuffled.length],
-        shuffled[3 % shuffled.length],
-      ];
-      const form4 = chordForm === 'bar4'
-        ? pickOne([
-            { label: '1111', slots: [0, 0, 0, 0] },
-            { label: '1111', slots: [0, 0, 0, 0] },
-            { label: '1111', slots: [0, 0, 0, 0] },
-            { label: '1212', slots: [0, 1, 0, 1] },
-          ])
-        : (chordForm === 'bar2'
-          ? pickOne([
-              { label: '1212', slots: [0, 1, 0, 1] },
-              { label: '1122', slots: [0, 0, 1, 1] },
-              { label: '1111', slots: [0, 0, 0, 0] },
-            ])
-          : pickOne([
-              { label: '1212', slots: [0, 1, 0, 1] },
-              { label: '1122', slots: [0, 0, 1, 1] },
-              { label: '1234', slots: [0, 1, 2, 3] },
-              { label: '1213', slots: [0, 1, 0, 2] },
-            ]));
-
-      for (let m = 0; m < totalBars; m++) {
-        const root = isBoxLocked
-          ? pickToneInBox(parsedChords[m], 'R', fretRange, allowedStrings, null, true)
-          : rootMidiForPc(parsedChords[m].pc, 28, 39);
-        const pat = rSlots[form4.slots[m % 4]];
-        let cursor = 0;
-        for (const raw of pat.beats) {
-          const dur = Math.abs(raw);
-          if (raw < 0) events.push({ startBeat: m * 4 + cursor, duration: dur, isRest: true, midi: null });
-          else events.push({ startBeat: m * 4 + cursor, duration: dur, isRest: false, midi: root });
-          cursor += dur;
-        }
-      }
-      motifDesc = `1音ルート・${rSlots[0].name} [${form4.label}]`;
+    let barBeatsList, formLabel, rhythmLabel;
+    if (isBeginner) {
+      const cyc = nextCyclicItem('root_only_beg', BEGINNER_BASS_RHYTHMS);
+      formLabel = '1111';
+      rhythmLabel = `#${cyc.num}/${cyc.total} ${cyc.item.name}`;
+      barBeatsList = [cyc.item.beats, cyc.item.beats, cyc.item.beats, cyc.item.beats];
+    } else if (Math.random() < 0.70) {
+      const twoBar = pickOne(TWO_BAR_PHRASES);
+      formLabel = '1212';
+      rhythmLabel = twoBar.name;
+      barBeatsList = [twoBar.bar1, twoBar.bar2, twoBar.bar1, twoBar.bar2];
     } else {
-      const cells = motifCount === 2 ? ROOT_CELLS_2 : ROOT_CELLS_3;
-      const rhythms = motifCount === 2 ? ROOT_RHYTHMS_2 : ROOT_RHYTHMS_3;
-      const cellA = pickOne(cells);
-      const cellAInv = cellA.tones.slice().reverse();
-      const shuffledR = shuffleCopy(rhythms);
-      const rSlots = [
-        shuffledR[0],
-        shuffledR[1 % shuffledR.length],
-        shuffledR[2 % shuffledR.length],
-        shuffledR[3 % shuffledR.length],
-      ];
-
-      let form4, endInvert = false;
-      if (chordForm === 'bar4') {
-        endInvert = Math.random() < 0.30;
-        form4 = { label: endInvert ? "1111'" : '1111', slots: [0, 0, 0, 0] };
-      } else if (chordForm === 'bar2') {
-        form4 = pickOne([
-          { label: '1212', slots: [0, 1, 0, 1] },
-          { label: '1122', slots: [0, 0, 1, 1] },
-          { label: '1111', slots: [0, 0, 0, 0] },
-        ]);
-      } else {
-        form4 = pickOne([
-          { label: '1212', slots: [0, 1, 0, 1] },
-          { label: '1122', slots: [0, 0, 1, 1] },
-          { label: '1234', slots: [0, 1, 2, 3] },
-        ]);
-      }
-
-      let anchorMidi = null;
-
-      for (let m = 0; m < totalBars; m++) {
-        const ch = parsedChords[m];
-        const barIn4 = m % 4;
-        const barTones = (endInvert && barIn4 === 3)
-          ? cellAInv
-          : cellA.tones;
-        const curRhythm = rSlots[form4.slots[barIn4]];
-
-        const voiced = realizeOrderedCell(
-          ch,
-          barTones,
-          fretRange,
-          allowedStrings,
-          anchorMidi,
-          !isBoxLocked
-        );
-        const barEvents = applyCellToRhythm(voiced, curRhythm.beats, curRhythm.fill);
-        for (const be of barEvents) {
-          events.push({
-            startBeat: m * 4 + be.offset,
-            duration: be.duration,
-            isRest: be.isRest,
-            midi: be.midi,
-          });
-        }
-        anchorMidi = voiced.reduce((a, b) => a + b, 0) / voiced.length;
-      }
-
-      const modeTag = motifCount === 2 ? '2音' : '3音';
-      motifDesc = `${modeTag} 音順[${cellA.label}]固定・${rSlots[0].name} [${form4.label}]`;
+      const cyc = nextCyclicItem('root_only_int', BEGINNER_BASS_RHYTHMS);
+      formLabel = '1111';
+      rhythmLabel = cyc.item.name;
+      barBeatsList = [cyc.item.beats, cyc.item.beats, cyc.item.beats, cyc.item.beats];
     }
+
+    for (let m = 0; m < totalBars; m++) {
+      const root = isBoxLocked
+        ? pickToneInBox(parsedChords[m], 'R', fretRange, allowedStrings, null, true)
+        : rootMidiForPc(parsedChords[m].pc, 28, 39);
+      const pat = barBeatsList[m % 4];
+      let cursor = 0;
+      for (const raw of pat) {
+        const st = parseRhythmStep(raw);
+        if (st.kind === 'rest') events.push({ startBeat: m * 4 + cursor, duration: st.dur, isRest: true, isMute: false, midi: null });
+        else if (st.kind === 'mute') events.push({ startBeat: m * 4 + cursor, duration: st.dur, isRest: false, isMute: true, midi: root });
+        else events.push({ startBeat: m * 4 + cursor, duration: st.dur, isRest: false, isMute: false, midi: root });
+        cursor += st.dur;
+      }
+    }
+    motifDesc = `${rhythmLabel} [${formLabel}]`;
 
     return {
       events,
@@ -1999,7 +2075,7 @@ window.BASS_COURSES = (function () {
       preferFlat,
       fretRange,
       fingeringOptions: { allowedStrings, preferStrings, strictFretRange },
-      subtitle: `${keyLabel} ${romanStr} ・ ${motifDesc} ・ ${zoneTag}`,
+      subtitle: `${diffTag} ・ ${keyLabel} ${romanStr} ・ ${motifDesc} ・ ${zoneTag}`,
     };
   }
 
@@ -2015,12 +2091,10 @@ window.BASS_COURSES = (function () {
           id: 'open_basic',
           kind: 'drill',
           label: '1. 開放弦（基本）',
-          desc: '1小節1弦固定・開放弦4音（Open Strings #1〜#3相当）',
+          desc: '1小節1弦固定・定番リズム[1111]反復（Open Strings #1〜#3相当）',
           fretRange: [0, 0],
           allowedMidis: [28, 33, 38, 43],
           lockPerMeasure: true,
-          defaultRhythm: 'quarter',
-          defaultMeasures: 4,
           defaultBpm: 76,
           keySig: 0,
           preferFlat: false,
@@ -2029,44 +2103,10 @@ window.BASS_COURSES = (function () {
           id: 'open_move',
           kind: 'drill',
           label: '2. 開放弦（移弦）',
-          desc: '小節内で開放弦を移弦（Open Strings #4〜#6相当）',
+          desc: '1小節2弦まで・定番リズム[1111]反復で移弦を習得',
           fretRange: [0, 0],
           allowedMidis: [28, 33, 38, 43],
           lockPerMeasure: false,
-          defaultRhythm: 'quarter',
-          defaultMeasures: 4,
-          defaultBpm: 76,
-          keySig: 0,
-          preferFlat: false,
-        },
-        {
-          id: 'nat_0_3',
-          kind: 'drill',
-          musicalDrill: 'c_nat',
-          label: '3. 0〜3F（Cメジャー）',
-          desc: '開放〜3Fのナチュラル音（定番コード進行×リズム構造で自動生成）',
-          fretRange: [0, 3],
-          allowedMidis: [28, 29, 31, 33, 35, 36, 38, 40, 41, 43, 45],
-          lockPerMeasure: false,
-          stepwiseBias: 0.72,
-          defaultRhythm: 'quarter',
-          defaultMeasures: 4,
-          defaultBpm: 76,
-          keySig: 0,
-          preferFlat: false,
-        },
-        {
-          id: 'zone_0_4',
-          kind: 'drill',
-          musicalDrill: 'all_0_4',
-          label: '4. 0〜4F 全音域',
-          desc: '重複ゼロの1対1ゾーン（定番コード進行×リズム構造・♯/♭込み）',
-          fretRange: [0, 4],
-          allowedMidis: Array.from({ length: 20 }, (_, i) => 28 + i),
-          lockPerMeasure: false,
-          stepwiseBias: 0.65,
-          defaultRhythm: 'quarter',
-          defaultMeasures: 4,
           defaultBpm: 76,
           keySig: 0,
           preferFlat: false,
@@ -2075,12 +2115,41 @@ window.BASS_COURSES = (function () {
           id: 'root_prog_4',
           kind: 'root_study',
           studyType: 'prog4',
-          label: '5. ルート＆進行（3〜4弦・4小節）',
-          desc: '3〜4弦中心でルート音と定番コード進行を習得（1音ルート / 2音 / 3音トライアド切替）',
+          rootOnly: true,
+          label: '3. ルート音のみ',
+          desc: '4小節4コード進行のルート音を定番リズムで弾く基礎練習（3〜4弦限定／指板枠縛り対応）',
           fretRange: [0, 7],
           defaultMotifCount: 1,
           defaultFretZone: 'auto',
-          defaultBpm: 84,
+          defaultBpm: 80,
+          keySig: 0,
+          preferFlat: false,
+        },
+        {
+          id: 'nat_0_3',
+          kind: 'drill',
+          musicalDrill: 'c_nat',
+          label: '4. 0〜3F（Cメジャー）',
+          desc: '開放〜3Fのナチュラル音（4小節コード進行×定番リズム／2小節フレーズ）',
+          fretRange: [0, 3],
+          allowedMidis: [28, 29, 31, 33, 35, 36, 38, 40, 41, 43, 45],
+          lockPerMeasure: false,
+          stepwiseBias: 0.72,
+          defaultBpm: 76,
+          keySig: 0,
+          preferFlat: false,
+        },
+        {
+          id: 'zone_0_4',
+          kind: 'drill',
+          musicalDrill: 'all_0_4',
+          label: '5. 0〜4F 全音域',
+          desc: '重複ゼロの1対1ゾーン（4小節コード進行×定番リズム／2小節フレーズ・♯/♭込み）',
+          fretRange: [0, 4],
+          allowedMidis: Array.from({ length: 20 }, (_, i) => 28 + i),
+          lockPerMeasure: false,
+          stepwiseBias: 0.65,
+          defaultBpm: 76,
           keySig: 0,
           preferFlat: false,
         },

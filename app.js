@@ -136,7 +136,7 @@ function assignDisplayAccidentals(events, keySig = 0) {
   let measureState = {};
 
   for (const ev of events) {
-    if (ev.isRest || !ev.info) {
+    if (ev.isRest || ev.isMute || !ev.info) {
       ev.displayAcc = '';
       continue;
     }
@@ -193,8 +193,9 @@ const DEGREE_LABELS = ['R', '♭2', '2', '♭3', '3', '4', '♭5', '5', '♭6', 
 const state = {
   courseId: 'method',
   itemId: 'nat_0_3',
+  difficulty: 'beginner', // 'beginner' (初級) | 'intermediate' (中級)
   keyMode: 'random', // 'random' | 'c_major'
-  rootMotifCount: 1, // 1 (Root) | 2 (2-note) | 3 (Triad / Blues Classic)
+  rootMotifCount: 1, // 1 (Root) | 2 (2-note) | 3 (Blues Classic)
   fretZoneId: 'auto', // 'auto' | '0_4' | '3_7' | '5_9' | '7_12'
   fretLabelMode: 'note', // 'note' (音名) | 'degree' (コード度数)
   theoryLevel: 3,
@@ -241,6 +242,7 @@ const state = {
     alts: [],
     attackTime: 0,
     isRest: false,
+    isMute: false,
   },
   trailBlobs: [],
   visitedHistory: [],
@@ -314,6 +316,7 @@ function resetToStart() {
     state.dot.alts = firstNote.alts;
     state.dot.color = STRINGS[firstNote.stringIdx].color;
     state.dot.isRest = Boolean(firstEvent && firstEvent.isRest);
+    state.dot.isMute = Boolean(firstEvent && firstEvent.isMute);
   }
   updateBeatIndicator(0);
   updateMeasureProgressUI(0, true);
@@ -322,6 +325,7 @@ function resetToStart() {
 function generateScore() {
   const item = getCurrentItem();
   const isCMajorMode = state.keyMode === 'c_major';
+  const isBeginner = state.difficulty === 'beginner';
   let rawEvents;
   let keySig = item.keySig || 0;
   let preferFlat = Boolean(item.preferFlat);
@@ -332,14 +336,14 @@ function generateScore() {
   if (item.kind === 'drill') {
     state.totalMeasures = 4;
     if (item.musicalDrill) {
-      const res = generateMusicalDrill(item, state.keyMode);
+      const res = generateMusicalDrill(item, state.keyMode, state.difficulty);
       state.chords = res.chords;
       state.dynamicSubtitle = res.subtitle;
       keySig = res.keySig;
       preferFlat = res.preferFlat;
       rawEvents = res.events;
     } else {
-      const res = generateOpenStringDrill(item);
+      const res = generateOpenStringDrill(item, state.difficulty);
       state.chords = null;
       state.dynamicSubtitle = res.subtitle;
       keySig = 0;
@@ -347,7 +351,7 @@ function generateScore() {
       rawEvents = res.events;
     }
   } else if (item.kind === 'root_study') {
-    const res = generateRootStudy(item, state.rootMotifCount, state.keyMode, state.fretZoneId);
+    const res = generateRootStudy(item, state.rootMotifCount, state.keyMode, state.fretZoneId, state.difficulty);
     state.totalMeasures = res.chords.length;
     state.chords = res.chords;
     state.dynamicSubtitle = res.subtitle;
@@ -357,10 +361,10 @@ function generateScore() {
     fingeringOptions = res.fingeringOptions || {};
     rawEvents = res.events;
   } else if (item.kind === 'simandl') {
-    const res = generateSimandlEtude(item, true, state.keyMode);
+    const res = generateSimandlEtude(item, !isBeginner, state.keyMode);
     state.totalMeasures = 8;
     state.chords = null;
-    state.dynamicSubtitle = res.subtitle;
+    state.dynamicSubtitle = `${isBeginner ? '初級' : '中級'} ・ ${res.subtitle}`;
     keySig = res.keySig;
     preferFlat = res.preferFlat;
     rawEvents = res.events;
@@ -381,6 +385,7 @@ function generateScore() {
       fretRange,
       allowedStrings: [0, 1, 2, 3],
       strictFretRange: isBoxLocked,
+      difficulty: state.difficulty,
     });
     rawEvents = res.events;
     const lvInfo = THEORY_LEVELS.find(l => l.id === state.theoryLevel) || THEORY_LEVELS[0];
@@ -392,15 +397,17 @@ function generateScore() {
   } else {
     state.totalMeasures = item.bars.length;
     const shift = (isCMajorMode && item.cMajorShift) ? item.cMajorShift : 0;
+    const tempoTag = isBeginner ? '初級（ゆったり練習テンポ）' : '中級（標準テンポ）';
     if (shift) {
       keySig = 0;
       preferFlat = false;
       fretRange = item.cMajorFretRange || item.fretRange;
       state.chords = item.chords ? item.chords.map(c => transposeChordSymbol(c, shift, false)) : null;
-      state.dynamicSubtitle = `${item.desc}（Cメジャー移調）`;
+      state.dynamicSubtitle = `${tempoTag} ・ ${item.desc}（Cメジャー移調）`;
       rawEvents = buildFixedEvents(transposeBars(item.bars, shift));
     } else {
       state.chords = item.chords || null;
+      state.dynamicSubtitle = `${tempoTag} ・ ${item.desc}`;
       rawEvents = buildFixedEvents(item.bars);
     }
   }
@@ -433,7 +440,7 @@ function generateScore() {
 }
 
 // =========================================================================
-// 4. Web Audio Bass Synthesizer (90% True Note Sustain) + Metronome
+// 4. Web Audio Bass Synthesizer (90% True Note Sustain) + Ghost Mute + Metronome
 // =========================================================================
 let audioCtx = null;
 let activeBassVoice = null;
@@ -468,7 +475,7 @@ function stopActiveBassVoice() {
   } catch (_) {}
 }
 
-function playBassNote(midi, fullDurationSec = 0.75) {
+function playBassNote(midi, fullDurationSec = 0.5) {
   const ctx = ensureAudio();
   stopActiveBassVoice();
 
@@ -535,6 +542,32 @@ function playBassNote(midi, fullDurationSec = 0.75) {
   osc1.onended = () => {
     if (activeBassVoice === voice) activeBassVoice = null;
   };
+}
+
+// Percussive electric bass ghost/muted note ("×" thump)
+function playBassMute() {
+  const ctx = ensureAudio();
+  stopActiveBassVoice();
+  const now = ctx.currentTime;
+
+  // Low damped string thump
+  const osc = ctx.createOscillator();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(110, now);
+  osc.frequency.exponentialRampToValueAtTime(46, now + 0.045);
+
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.linearRampToValueAtTime(0.38, now + 0.004);
+  gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.055);
+
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.setValueAtTime(340, now);
+
+  osc.connect(filter).connect(gain).connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.06);
 }
 
 function playClick(isAccent) {
@@ -985,33 +1018,46 @@ function renderStaff() {
       staffCtx.restore();
     }
 
-    // Notehead
-    const isHollow = ev.duration >= 2;
-    const isWhole = ev.duration >= 4;
+    // Notehead (or "×" ghost/mute notehead)
+    const isHollow = ev.duration >= 2 && !ev.isMute;
+    const isWhole = ev.duration >= 4 && !ev.isMute;
     const isDotted = ev.duration === 3 || ev.duration === 1.5 || ev.duration === 0.75;
     staffCtx.save();
     staffCtx.translate(x, y);
-    staffCtx.rotate(isWhole ? 0 : -0.30);
-    staffCtx.beginPath();
-    staffCtx.ellipse(0, 0, isWhole ? 8.0 : 7.0, 5.1, 0, 0, Math.PI * 2);
-    if (isHollow) {
-      staffCtx.lineWidth = isCurrent ? 2.8 : 2.1;
-      staffCtx.strokeStyle = noteColor;
+    if (ev.isMute) {
+      const s = 5.4;
+      staffCtx.strokeStyle = isCurrent ? strColor : (isPast ? theme.muted : theme.fg);
+      staffCtx.lineWidth = isCurrent ? 2.8 : 2.2;
+      staffCtx.lineCap = 'round';
+      staffCtx.beginPath();
+      staffCtx.moveTo(-s, -s);
+      staffCtx.lineTo(s, s);
+      staffCtx.moveTo(s, -s);
+      staffCtx.lineTo(-s, s);
       staffCtx.stroke();
-      if (!isCurrent) {
-        staffCtx.save();
-        staffCtx.globalAlpha = 0.16;
-        staffCtx.fillStyle = strColor;
-        staffCtx.fill();
-        staffCtx.restore();
-      }
     } else {
-      staffCtx.fillStyle = isCurrent ? strColor : noteColor;
-      staffCtx.fill();
-      if (!isCurrent && !isPast) {
-        staffCtx.lineWidth = 1.9;
-        staffCtx.strokeStyle = strColor;
+      staffCtx.rotate(isWhole ? 0 : -0.30);
+      staffCtx.beginPath();
+      staffCtx.ellipse(0, 0, isWhole ? 8.0 : 7.0, 5.1, 0, 0, Math.PI * 2);
+      if (isHollow) {
+        staffCtx.lineWidth = isCurrent ? 2.8 : 2.1;
+        staffCtx.strokeStyle = noteColor;
         staffCtx.stroke();
+        if (!isCurrent) {
+          staffCtx.save();
+          staffCtx.globalAlpha = 0.16;
+          staffCtx.fillStyle = strColor;
+          staffCtx.fill();
+          staffCtx.restore();
+        }
+      } else {
+        staffCtx.fillStyle = isCurrent ? strColor : noteColor;
+        staffCtx.fill();
+        if (!isCurrent && !isPast) {
+          staffCtx.lineWidth = 1.9;
+          staffCtx.strokeStyle = strColor;
+          staffCtx.stroke();
+        }
       }
     }
     staffCtx.restore();
@@ -1050,24 +1096,25 @@ function renderStaff() {
       staffCtx.restore();
     }
 
-    // Note Name Label below the staff (aligned with each note's X)
+    // Note Name Label below the staff (aligned with each note's X; "×" for ghost/mute)
+    const labelText = ev.isMute ? '×' : ev.info.name;
     staffCtx.save();
     staffCtx.textAlign = 'center';
     staffCtx.textBaseline = 'middle';
     if (isCurrent) {
       staffCtx.fillStyle = hexAlpha(strColor, theme.isLight ? 0.22 : 0.26);
       staffCtx.beginPath();
-      const pillW = ev.info.name.length >= 2 ? 24 : 18;
+      const pillW = labelText.length >= 2 ? 24 : 18;
       if (staffCtx.roundRect) staffCtx.roundRect(x - pillW / 2, noteLabelY - 8.5, pillW, 17, 5);
       else staffCtx.rect(x - pillW / 2, noteLabelY - 8.5, pillW, 17);
       staffCtx.fill();
       staffCtx.fillStyle = strTextColor;
       staffCtx.font = '800 12px system-ui, sans-serif';
     } else {
-      staffCtx.fillStyle = isPast ? hexAlpha(theme.muted, 0.72) : strTextColor;
+      staffCtx.fillStyle = (isPast || ev.isMute) ? hexAlpha(theme.muted, 0.85) : strTextColor;
       staffCtx.font = '700 11px system-ui, sans-serif';
     }
-    staffCtx.fillText(ev.info.name, x, noteLabelY);
+    staffCtx.fillText(labelText, x, noteLabelY);
     staffCtx.restore();
 
     // Stem & 8th-note beaming
@@ -1262,7 +1309,7 @@ function drawFretNoteText(ctx, text, x, y, baseSize = 13, weight = '800') {
   ctx.fillText(text, x, y + 0.5);
 }
 
-function triggerDotMove(stringIdx, fret, midi, alts, isRest, noteName = '') {
+function triggerDotMove(stringIdx, fret, midi, alts, isRest, noteName = '', isMute = false) {
   const now = performance.now();
   const prevVisible = state.dot.visible && !state.dot.isRest;
   const prevX = state.dot.x;
@@ -1271,13 +1318,14 @@ function triggerDotMove(stringIdx, fret, midi, alts, isRest, noteName = '') {
 
   if (isRest) {
     state.dot.isRest = true;
+    state.dot.isMute = false;
     return;
   }
 
   const target = getFretXY(stringIdx, fret);
   const color = STRINGS[stringIdx].color;
 
-  if (prevVisible) {
+  if (prevVisible && !isMute) {
     state.visitedHistory.push({
       fromX: prevX,
       fromY: prevY,
@@ -1296,6 +1344,7 @@ function triggerDotMove(stringIdx, fret, midi, alts, isRest, noteName = '') {
 
   state.dot.visible = true;
   state.dot.isRest = false;
+  state.dot.isMute = Boolean(isMute);
   state.dot.fromX = prevVisible ? prevX : target.x;
   state.dot.fromY = prevVisible ? prevY : target.y;
   state.dot.toX = target.x;
@@ -1306,7 +1355,7 @@ function triggerDotMove(stringIdx, fret, midi, alts, isRest, noteName = '') {
   state.dot.stringIdx = stringIdx;
   state.dot.fret = fret;
   state.dot.midi = midi;
-  state.dot.name = noteName || (midi !== null ? midiToInfo(midi, state.keySig, state.activePreferFlat).name : '');
+  state.dot.name = isMute ? '×' : (noteName || (midi !== null ? midiToInfo(midi, state.keySig, state.activePreferFlat).name : ''));
   state.dot.alts = alts || [];
   state.dot.color = color;
 
@@ -1315,10 +1364,10 @@ function triggerDotMove(stringIdx, fret, midi, alts, isRest, noteName = '') {
     y: target.y,
     color,
     createdAt: now,
-    ttl: 520,
+    ttl: isMute ? 280 : 520,
   });
 
-  state.stringVib[stringIdx] = 1.0;
+  state.stringVib[stringIdx] = isMute ? 0.45 : 1.0;
 }
 
 function renderFretboard(now) {
@@ -1587,8 +1636,8 @@ function renderFretboard(now) {
   }
 
   // 3) Same-pitch ghost positions (同音異弦 ○ — displays Note Name or Chord Degree)
-  const activeDotText = formatFretLabel(state.dot.midi, state.dot.name).label;
-  if (state.showGhost && state.dot.visible && !state.dot.isRest && state.dot.alts.length > 1) {
+  const activeDotText = state.dot.isMute ? '×' : formatFretLabel(state.dot.midi, state.dot.name).label;
+  if (state.showGhost && state.dot.visible && !state.dot.isRest && !state.dot.isMute && state.dot.alts.length > 1) {
     for (const alt of state.dot.alts) {
       if (alt.stringIdx === state.dot.stringIdx && alt.fret === state.dot.fret) continue;
       const pt = getFretXY(alt.stringIdx, alt.fret);
@@ -1609,13 +1658,13 @@ function renderFretboard(now) {
     }
   }
 
-  // 3.5) Lookahead Next-Note Cue (初心者向け・ちょい前先読み — skips tied continuations)
+  // 3.5) Lookahead Next-Note Cue (初心者向け・ちょい前先読み — skips tied continuations & mutes)
   if (state.showLookahead && state.isPlaying && state.events.length > 0) {
     const lookaheadBeats = 0.85;
     let upcoming = null;
     let beatsUntil = Infinity;
     for (const ev of state.events) {
-      if (ev.isRest || ev.tieFromPrev) continue;
+      if (ev.isRest || ev.tieFromPrev || ev.isMute) continue;
       const diff = ev.startBeat - state.currentBeat;
       if (diff > 0.02 && diff < beatsUntil) {
         beatsUntil = diff;
@@ -1623,7 +1672,7 @@ function renderFretboard(now) {
       }
     }
     if ((!upcoming || beatsUntil > lookaheadBeats) && state.loop) {
-      const firstNote = state.events.find(e => !e.isRest && !e.tieFromPrev);
+      const firstNote = state.events.find(e => !e.isRest && !e.tieFromPrev && !e.isMute);
       if (firstNote) {
         const wrapDiff = (state.totalBeats - state.currentBeat) + firstNote.startBeat;
         if (wrapDiff > 0.02 && wrapDiff < beatsUntil) {
@@ -1676,7 +1725,7 @@ function renderFretboard(now) {
     fretCtx.restore();
   }
 
-  // 5) Main Moving Dot (● — displays Note Name or Chord Degree)
+  // 5) Main Moving Dot (● — displays Note Name, Chord Degree, or "×" for Ghost/Mute)
   if (state.dot.visible) {
     const attackElapsed = now - state.dot.attackTime;
     const bounce = attackElapsed < 140 ? 1 + 0.22 * Math.sin((attackElapsed / 140) * Math.PI) : 1;
@@ -1691,6 +1740,19 @@ function renderFretboard(now) {
       fretCtx.lineWidth = 2;
       fretCtx.setLineDash([3, 3]);
       fretCtx.stroke();
+    } else if (state.dot.isMute) {
+      fretCtx.beginPath();
+      fretCtx.arc(state.dot.x, state.dot.y, r * 0.92, 0, Math.PI * 2);
+      fretCtx.fillStyle = theme.isLight ? 'rgba(255,255,255,0.92)' : 'rgba(17,24,39,0.90)';
+      fretCtx.fill();
+      fretCtx.lineWidth = 2.6;
+      fretCtx.strokeStyle = dotColor;
+      fretCtx.setLineDash([4, 2.5]);
+      fretCtx.stroke();
+      fretCtx.setLineDash([]);
+
+      fretCtx.fillStyle = theme.isLight ? '#111827' : '#f9fafb';
+      drawFretNoteText(fretCtx, '×', state.dot.x, state.dot.y, 15, '800');
     } else {
       fretCtx.beginPath();
       fretCtx.arc(state.dot.x, state.dot.y, r + 6, 0, Math.PI * 2);
@@ -1821,12 +1883,15 @@ function jumpToMeasure(m) {
     if (idx !== -1) {
       const ev = state.events[idx];
       state.lastTriggeredIndex = idx;
-      if (!ev.isRest) {
-        playBassNote(ev.midi, ev.duration / (state.bpm / 60));
-        triggerDotMove(ev.stringIdx, ev.fret, ev.midi, ev.alts, false, ev.info ? ev.info.name : '');
-      } else {
+      if (ev.isRest) {
         stopActiveBassVoice();
         triggerDotMove(0, 0, null, [], true);
+      } else if (ev.isMute) {
+        playBassMute();
+        triggerDotMove(ev.stringIdx, ev.fret, ev.midi, ev.alts, false, '×', true);
+      } else {
+        playBassNote(ev.midi, ev.duration / (state.bpm / 60));
+        triggerDotMove(ev.stringIdx, ev.fret, ev.midi, ev.alts, false, ev.info ? ev.info.name : '');
       }
     }
   }
@@ -1919,6 +1984,9 @@ function tick(now) {
         if (ev.isRest) {
           stopActiveBassVoice();
           triggerDotMove(0, 0, null, [], true);
+        } else if (ev.isMute) {
+          playBassMute();
+          triggerDotMove(ev.stringIdx, ev.fret, ev.midi, ev.alts, false, '×', true);
         } else if (ev.tieFromPrev && prevTriggered === evIdx - 1 && activeBassVoice) {
           // Seamless tie across barline: keep current note singing without re-plucking!
         } else {
@@ -1950,7 +2018,8 @@ function updateContextControlsUI() {
   const isProg = item.kind === 'progression';
   const isFixed = item.kind === 'fixed';
 
-  document.getElementById('rootMotifGroup').classList.toggle('hidden', !isRootStudy);
+  // Hide motif selector on "3. ルート音のみ" (rootOnly), show on Blues 12-bar
+  document.getElementById('rootMotifGroup').classList.toggle('hidden', !isRootStudy || Boolean(item.rootOnly));
   document.getElementById('progressionLevelGroup').classList.toggle('hidden', !isProg);
   document.getElementById('fretZoneGroup').classList.toggle('hidden', !(isRootStudy || isProg));
   document.getElementById('fixedScoreGroup').classList.toggle('hidden', !isFixed);
@@ -1963,11 +2032,11 @@ function updateContextControlsUI() {
       : '3音(トライアド)';
   }
 
-  // Update "auto" option label contextually so users immediately see 3-4弦中心 vs 標準
+  // Update "auto" option label contextually so users immediately see 3-4弦限定 vs 標準
   const zoneSel = document.getElementById('fretZoneSelect');
   if (zoneSel && zoneSel.options && zoneSel.options.length > 0) {
     zoneSel.options[0].textContent = isRootStudy
-      ? (item.studyType === 'blues12' ? '標準（ブルース定番域）' : '3〜4弦中心（標準）')
+      ? (item.studyType === 'blues12' ? '標準（ブルース定番域）' : '3〜4弦限定（標準）')
       : '標準（自動）';
   }
 
@@ -1996,17 +2065,21 @@ function selectItem(itemId) {
       state.courseId = c.id;
       state.itemId = found.id;
       if (found.kind === 'root_study') {
-        state.rootMotifCount = found.defaultMotifCount || 1;
+        state.rootMotifCount = found.rootOnly ? 1 : (found.defaultMotifCount || 1);
         state.fretZoneId = found.defaultFretZone || 'auto';
         document.getElementById('fretZoneSelect').value = state.fretZoneId;
       } else if (found.kind === 'progression') {
-        state.theoryLevel = found.defaultLevel || 3;
+        const baseLv = found.defaultLevel || 3;
+        state.theoryLevel = state.difficulty === 'beginner' ? Math.min(baseLv, 3) : baseLv;
         state.fretZoneId = found.defaultFretZone || 'auto';
         document.getElementById('levelSelect').value = String(state.theoryLevel);
         document.getElementById('fretZoneSelect').value = state.fretZoneId;
       }
       if (found.defaultBpm) {
-        syncBpmUI(found.defaultBpm);
+        const targetBpm = (found.kind === 'fixed' && state.difficulty === 'beginner')
+          ? Math.round(found.defaultBpm * 0.85)
+          : found.defaultBpm;
+        syncBpmUI(targetBpm);
       }
       break;
     }
@@ -2016,6 +2089,7 @@ function selectItem(itemId) {
   renderCourseTabs();
   renderItemControls();
   updateKeyModeButtons();
+  updateDifficultyButtons();
   updateMotifButtons();
   updateContextControlsUI();
   generateScore();
@@ -2144,12 +2218,15 @@ staffCanvas.addEventListener('click', (e) => {
       updateBeatIndicator(ev.startBeat);
       updateMeasureProgressUI(m, true);
       state.lastTriggeredIndex = idx;
-      if (!ev.isRest) {
-        playBassNote(ev.midi, ev.duration / (state.bpm / 60));
-        triggerDotMove(ev.stringIdx, ev.fret, ev.midi, ev.alts, false, ev.info ? ev.info.name : '');
-      } else {
+      if (ev.isRest) {
         stopActiveBassVoice();
         triggerDotMove(0, 0, null, [], true);
+      } else if (ev.isMute) {
+        playBassMute();
+        triggerDotMove(ev.stringIdx, ev.fret, ev.midi, ev.alts, false, '×', true);
+      } else {
+        playBassNote(ev.midi, ev.duration / (state.bpm / 60));
+        triggerDotMove(ev.stringIdx, ev.fret, ev.midi, ev.alts, false, ev.info ? ev.info.name : '');
       }
     }
   }
@@ -2203,6 +2280,32 @@ document.getElementById('btnRegen').addEventListener('click', () => {
   stopActiveBassVoice();
   generateScore();
   if (state.isPlaying) startPlayback();
+});
+
+function updateDifficultyButtons() {
+  document.querySelectorAll('.difficulty-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.difficulty === state.difficulty);
+  });
+}
+
+document.querySelectorAll('.difficulty-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const nextDiff = btn.dataset.difficulty;
+    if (nextDiff === state.difficulty) return;
+    state.difficulty = nextDiff;
+    updateDifficultyButtons();
+    const item = getCurrentItem();
+    if (item && item.kind === 'fixed' && item.defaultBpm) {
+      const targetBpm = nextDiff === 'beginner'
+        ? Math.round(item.defaultBpm * 0.85)
+        : item.defaultBpm;
+      syncBpmUI(targetBpm);
+    }
+    updateContextControlsUI();
+    stopActiveBassVoice();
+    generateScore();
+    if (state.isPlaying) startPlayback();
+  });
 });
 
 document.querySelectorAll('.keymode-btn').forEach(btn => {
@@ -2297,6 +2400,7 @@ populateFretZoneSelect();
 renderCourseTabs();
 renderItemControls();
 updateKeyModeButtons();
+updateDifficultyButtons();
 updateMotifButtons();
 updateFretLabelButtons();
 updateContextControlsUI();

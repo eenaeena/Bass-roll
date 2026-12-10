@@ -106,6 +106,15 @@
 
       <!-- Row 2: Context-Aware Controls -->
       <div class="dock-row dock-params">
+        <!-- Difficulty Selector (Beginner / Intermediate across all courses) -->
+        <div id="difficultyGroup" class="mini-group" title="初級（定番リズム[1111]反復・譜読み重視）／中級（2小節フレーズ・応用展開）を切り替え">
+          <span class="param-label">難易度</span>
+          <div class="btn-group" id="difficultyButtons">
+            <button data-difficulty="beginner" class="difficulty-btn active">初級</button>
+            <button data-difficulty="intermediate" class="difficulty-btn">中級</button>
+          </div>
+        </div>
+
         <!-- Key Mode Selector (Random / Beginner C Major) -->
         <div id="keyModeGroup" class="mini-group" title="ランダム調（12キー／原調）と初心者向けCメジャー固定を切り替え">
           <span class="param-label">キー</span>
@@ -115,13 +124,13 @@
           </div>
         </div>
 
-        <!-- Root-study-only motif selector (1-note Root / 2-note / 3-note Triad or Blues Classic) -->
-        <div id="rootMotifGroup" class="mini-group hidden" title="使う音数と定番モチーフ・ブルース定番ベースラインを切り替え">
+        <!-- Root-study-only motif selector (for Blues 12-bar: 1-note Root / 2-note / Blues Classic) -->
+        <div id="rootMotifGroup" class="mini-group hidden" title="使う音数と定番ブルースベースラインを切り替え">
           <span class="param-label">音数</span>
           <div class="btn-group" id="rootMotifButtons">
             <button data-motif="1" class="motif-btn active">1音(ルート)</button>
             <button data-motif="2" class="motif-btn">2音</button>
-            <button data-motif="3" class="motif-btn">3音(トライアド)</button>
+            <button data-motif="3" class="motif-btn">ブルース定番</button>
           </div>
         </div>
 
@@ -165,8 +174,8 @@
       </div>
       <ul class="help-list">
         <li><strong>▶ 再生 / ⏸ 一時停止（Spaceキー）</strong>：その場で一時停止・再開できます。先頭へ戻すときは <strong>⏮ 戻る</strong> を押します。</li>
-        <li><strong>3つのコース</strong>：「<strong>基本</strong>（4小節〜伴奏・3〜4弦ルート進行・12小節ブルース定番・シマンドル）」「<strong>ジャズ</strong>（2/4/8小節対称構造のウォーキング＆モチーフソロ）」「<strong>クラシック</strong>（ベースソロ名曲）」を切り替えられます。</li>
-        <li><strong>モチーフ練習＆指板枠縛り</strong>：1音ルート／2音／3音（ブルースでは定番ライン）を音順統一の伴奏パターンで練習でき、<strong>3〜7F / 5〜9F / 7〜12F 縛り</strong> も選べます。</li>
+        <li><strong>難易度（初級／中級）</strong>：「<strong>初級</strong>」はベースの基本リズム（4つ打ち・8ビート・ミュート×等）を `[1111]` 反復で新譜ごとに順番に巡回し、コード変化の譜読みに集中できます。「<strong>中級</strong>」では最初から2小節単位で作られた自然なフレーズ（`[1212]`）や応用展開を練習できます。</li>
+        <li><strong>3つのコース</strong>：「<strong>基本</strong>（開放弦・ルート音のみ・0〜4F・12小節ブルース・シマンドル）」「<strong>ジャズ</strong>（ウォーキング＆モチーフソロ）」「<strong>クラシック</strong>（ベースソロ名曲）」を切り替えられます。</li>
         <li><strong>調号とキーモード</strong>：ヘ音記号と拍子記号（4/4）の間にキーに応じた♯／♭の調号を表示します。初心者の方は「<strong>Cメジャー</strong>」で調号なしに固定できます。</li>
         <li><strong>指板表記（音名／度数）＆全域ガイド</strong>：指板の丸の中を「<strong>音名</strong>」と現在小節コード基準の「<strong>度数（R, ♭3, 3, 5, ♭7 等）</strong>」で切り替えられます。</li>
       </ul>
@@ -177,7 +186,7 @@
     </div>
   </div>
 
-  <script src="courses.js?v=27"></script>
-  <script src="app.js?v=27"></script>
+  <script src="courses.js?v=28"></script>
+  <script src="app.js?v=28"></script>
 </body>
 </html>
