@@ -201,6 +201,10 @@ const state = {
   theoryLevel: 3,
   bpm: 76,
   loop: true,
+  autoRegen: false,
+  autoRegenMax: 10,
+  autoRegenIndex: 1,
+  autoRegenCompleted: false,
   metronome: true,
   showLookahead: true,
   showAllNotes: true,
@@ -220,6 +224,13 @@ const state = {
 
   isPlaying: false,
   inStandby: true,
+  isCountingIn: false,
+  countInStartAudioTime: 0,
+  countInOffsetBeats: 0,
+  countInBeat: 0,
+  lastCountInClick: -1,
+  countInTargetBeat: 0,
+  countInIsNextScore: false,
   playStartAudioTime: 0,
   playOffsetBeats: 0,
   currentBeat: 0,
@@ -258,6 +269,10 @@ function getCurrentCourse() {
 function getCurrentItem() {
   const course = getCurrentCourse();
   return course.items.find(it => it.id === state.itemId) || course.items[0];
+}
+
+function isAutoRegenActive() {
+  return Boolean(state.autoRegen && getCurrentItem().kind !== 'fixed');
 }
 
 function getVisibleBarCount() {
@@ -570,8 +585,8 @@ function playBassMute() {
   osc.stop(now + 0.06);
 }
 
-function playClick(isAccent) {
-  if (!state.metronome) return;
+function playClick(isAccent, force = false) {
+  if (!force && !state.metronome) return;
   const ctx = ensureAudio();
   const now = ctx.currentTime;
   const osc = ctx.createOscillator();
@@ -1225,7 +1240,7 @@ function renderStaff() {
   }
 
   // DTM Vertical Playhead (unclipped so standby line between 4/4 and Bar 1 is always clear)
-  const playX = (!state.isPlaying && state.inStandby)
+  const playX = ((!state.isPlaying && state.inStandby) || (state.isCountingIn && state.countInTargetBeat <= 0))
     ? layout.standbyX
     : beatToX(state.currentBeat, layout);
   staffCtx.save();
@@ -1251,6 +1266,65 @@ function renderStaff() {
   staffCtx.closePath();
   staffCtx.fill();
   staffCtx.restore();
+
+  // 4-Beat Count-In Overlay (centered so Bar 1 on the left stays clearly readable)
+  if (state.isPlaying && state.isCountingIn) {
+    const cNum = Math.max(1, Math.min(4, Math.floor(state.countInBeat) + 1));
+    const frac = state.countInBeat - Math.floor(state.countInBeat);
+    const pulse = frac < 0.28 ? 1 + 0.14 * Math.sin((frac / 0.28) * Math.PI) : 1;
+    const accentColor = cNum === 1 ? theme.playhead : theme.primary;
+    const boxW = 178;
+    const boxH = 82;
+    const cx = Math.round(w * 0.5);
+    const cy = Math.round(h * 0.5);
+    const bx = cx - boxW / 2;
+    const by = cy - boxH / 2;
+
+    staffCtx.save();
+    staffCtx.fillStyle = theme.isLight ? 'rgba(255,255,255,0.92)' : 'rgba(15,23,42,0.88)';
+    staffCtx.strokeStyle = hexAlpha(accentColor, 0.85);
+    staffCtx.lineWidth = 2.2;
+    staffCtx.beginPath();
+    if (staffCtx.roundRect) staffCtx.roundRect(bx, by, boxW, boxH, 12);
+    else staffCtx.rect(bx, by, boxW, boxH);
+    staffCtx.fill();
+    staffCtx.stroke();
+
+    // Header label (shows Next Score X/10 during auto-regen)
+    const subLabel = state.countInIsNextScore
+      ? `次の新譜 ${state.autoRegenIndex} / ${state.autoRegenMax}`
+      : (isAutoRegenActive() ? `新譜 ${state.autoRegenIndex} / ${state.autoRegenMax} ・ カウント` : 'カウントイン');
+    staffCtx.fillStyle = theme.muted;
+    staffCtx.font = '700 11px system-ui, sans-serif';
+    staffCtx.textAlign = 'center';
+    staffCtx.textBaseline = 'middle';
+    staffCtx.fillText(subLabel, cx, by + 15);
+
+    // Big pulsing beat number (1..4)
+    staffCtx.save();
+    staffCtx.translate(cx, cy + 4);
+    staffCtx.scale(pulse, pulse);
+    staffCtx.fillStyle = accentColor;
+    staffCtx.font = '900 36px system-ui, sans-serif';
+    staffCtx.fillText(String(cNum), 0, 0);
+    staffCtx.restore();
+
+    // 4-beat progress dots
+    const dotGap = 16;
+    const dotStartX = cx - dotGap * 1.5;
+    const dotY = by + boxH - 12;
+    for (let d = 1; d <= 4; d++) {
+      staffCtx.beginPath();
+      staffCtx.arc(dotStartX + (d - 1) * dotGap, dotY, d === cNum ? 4.5 : 3.3, 0, Math.PI * 2);
+      if (d <= cNum) {
+        staffCtx.fillStyle = d === 1 ? theme.playhead : theme.primary;
+      } else {
+        staffCtx.fillStyle = hexAlpha(theme.muted, 0.35);
+      }
+      staffCtx.fill();
+    }
+    staffCtx.restore();
+  }
 }
 
 // =========================================================================
@@ -1659,7 +1733,7 @@ function renderFretboard(now) {
   }
 
   // 3.5) Lookahead Next-Note Cue (初心者向け・ちょい前先読み — skips tied continuations & mutes)
-  if (state.showLookahead && state.isPlaying && state.events.length > 0) {
+  if (state.showLookahead && state.isPlaying && !state.isCountingIn && state.events.length > 0) {
     const lookaheadBeats = 0.85;
     let upcoming = null;
     let beatsUntil = Infinity;
@@ -1810,43 +1884,85 @@ function findEventIndexAtBeat(beat) {
   return -1;
 }
 
-function startPlayback() {
+function resetAutoRegenProgress() {
+  state.autoRegenIndex = 1;
+  state.autoRegenCompleted = false;
+}
+
+function startPlayback(options = {}) {
+  const { useCountIn = true, isNextScore = false, initialCountOffset = 0 } = options;
   const ctx = ensureAudio();
+  if (!isNextScore && isAutoRegenActive() && (state.autoRegenCompleted || state.inStandby)) {
+    state.autoRegenIndex = 1;
+    state.autoRegenCompleted = false;
+  }
+
+  const targetBeat = (state.inStandby || state.currentBeat >= state.totalBeats - 0.05)
+    ? 0
+    : state.currentBeat;
+
   state.isPlaying = true;
   state.previewNote = null;
-  state.playStartAudioTime = ctx.currentTime;
-  if (state.inStandby) {
-    const sb = getCurrentStandbyBeat();
-    state.inStandby = false;
-    state.currentBeat = sb;
-    state.playOffsetBeats = sb;
+
+  if (useCountIn) {
+    state.isCountingIn = true;
+    state.countInStartAudioTime = ctx.currentTime;
+    state.countInOffsetBeats = initialCountOffset;
+    state.countInBeat = initialCountOffset;
+    state.lastCountInClick = -1;
+    state.countInTargetBeat = targetBeat;
+    state.countInIsNextScore = Boolean(isNextScore);
     state.lastTriggeredIndex = -1;
     state.lastClickBeat = -1;
+    updateCountInIndicator(1);
   } else {
-    state.playOffsetBeats = state.currentBeat >= state.totalBeats - 0.05 ? 0 : state.currentBeat;
-    // Avoid awkward mid-note re-trigger when resuming from an in-place pause
-    const curIdx = findEventIndexAtBeat(state.playOffsetBeats);
-    if (curIdx !== -1 && (state.playOffsetBeats - state.events[curIdx].startBeat) > 0.06) {
-      state.lastTriggeredIndex = curIdx;
-    } else {
+    state.isCountingIn = false;
+    state.countInIsNextScore = false;
+    state.playStartAudioTime = ctx.currentTime;
+    if (state.inStandby) {
+      const sb = getCurrentStandbyBeat();
+      state.inStandby = false;
+      state.currentBeat = sb;
+      state.playOffsetBeats = sb;
       state.lastTriggeredIndex = -1;
+      state.lastClickBeat = -1;
+    } else {
+      state.playOffsetBeats = targetBeat;
+      const curIdx = findEventIndexAtBeat(state.playOffsetBeats);
+      if (curIdx !== -1 && (state.playOffsetBeats - state.events[curIdx].startBeat) > 0.06) {
+        state.lastTriggeredIndex = curIdx;
+      } else {
+        state.lastTriggeredIndex = -1;
+      }
+      state.lastClickBeat = (state.playOffsetBeats - Math.floor(state.playOffsetBeats)) > 0.06
+        ? Math.floor(state.playOffsetBeats)
+        : -1;
     }
-    state.lastClickBeat = (state.playOffsetBeats - Math.floor(state.playOffsetBeats)) > 0.06
-      ? Math.floor(state.playOffsetBeats)
-      : -1;
   }
   updatePlayButton();
 }
 
 function pausePlayback() {
   state.isPlaying = false;
-  state.playOffsetBeats = state.currentBeat;
+  if (state.isCountingIn) {
+    state.isCountingIn = false;
+    state.countInIsNextScore = false;
+  } else {
+    state.playOffsetBeats = state.currentBeat;
+  }
   stopActiveBassVoice();
   updatePlayButton();
+  updateBeatIndicator(Math.max(0, state.currentBeat));
 }
 
-function stopPlayback() {
+function stopPlayback(options = {}) {
+  const { keepCompletedBanner = false } = options;
   state.isPlaying = false;
+  state.isCountingIn = false;
+  state.countInIsNextScore = false;
+  if (!keepCompletedBanner) {
+    state.autoRegenCompleted = false;
+  }
   stopActiveBassVoice();
   resetToStart();
   updatePlayButton();
@@ -1854,21 +1970,27 @@ function stopPlayback() {
 
 function rewindToStart() {
   const wasPlaying = state.isPlaying;
+  resetAutoRegenProgress();
+  state.isCountingIn = false;
+  state.countInIsNextScore = false;
   stopActiveBassVoice();
   resetToStart();
   if (wasPlaying) {
-    startPlayback();
+    startPlayback({ useCountIn: true });
   }
 }
 
 function togglePlayback() {
   if (state.isPlaying) pausePlayback();
-  else startPlayback();
+  else startPlayback({ useCountIn: true });
 }
 
 function jumpToMeasure(m) {
   const targetBeat = Math.max(0, Math.min(state.totalMeasures - 1, m)) * 4;
   state.inStandby = false;
+  state.isCountingIn = false;
+  state.countInIsNextScore = false;
+  state.autoRegenCompleted = false;
   state.currentBeat = targetBeat;
   state.playOffsetBeats = targetBeat;
   state.viewStartMeasure = getTargetViewStartMeasure(targetBeat);
@@ -1904,11 +2026,21 @@ function updatePlayButton() {
   btn.setAttribute('aria-pressed', String(state.isPlaying));
 }
 
+function updateCountInIndicator(countNum) {
+  const prefix = isAutoRegenActive() ? `新譜 ${state.autoRegenIndex}/${state.autoRegenMax} ・ ` : '';
+  document.getElementById('beatIndicator').textContent = `${prefix}カウント ${countNum} / 4`;
+}
+
 function updateBeatIndicator(beat) {
+  if (state.autoRegenCompleted && isAutoRegenActive()) {
+    document.getElementById('beatIndicator').textContent = `新譜 ${state.autoRegenMax} / ${state.autoRegenMax} 完了！`;
+    return;
+  }
   const clamped = Math.max(0, Math.min(state.totalBeats - 0.001, beat));
   const m = Math.floor(clamped / 4) + 1;
   const b = Math.floor(clamped % 4) + 1;
-  document.getElementById('beatIndicator').textContent = `小節 ${m} / ${state.totalMeasures} ・ 拍 ${b}`;
+  const prefix = isAutoRegenActive() ? `新譜 ${state.autoRegenIndex}/${state.autoRegenMax} ・ ` : '';
+  document.getElementById('beatIndicator').textContent = `${prefix}小節 ${m} / ${state.totalMeasures} ・ 拍 ${b}`;
 }
 
 function buildMeasureProgressUI() {
@@ -1948,51 +2080,107 @@ function updateMeasureProgressUI(activeMeasure, force = false) {
 
 function tick(now) {
   if (state.isPlaying && audioCtx) {
-    const elapsedSec = audioCtx.currentTime - state.playStartAudioTime;
     const beatsPerSec = state.bpm / 60;
-    let beat = state.playOffsetBeats + elapsedSec * beatsPerSec;
 
-    if (beat >= state.totalBeats) {
-      if (state.loop) {
-        beat = beat % state.totalBeats;
-        state.playStartAudioTime = audioCtx.currentTime;
-        state.playOffsetBeats = beat;
-        state.lastTriggeredIndex = -1;
-        state.lastClickBeat = -1;
+    // Phase 1: 4-Beat Count-In before starting (or between auto-regen scores)
+    if (state.isCountingIn) {
+      const cElapsed = state.countInOffsetBeats + (audioCtx.currentTime - state.countInStartAudioTime) * beatsPerSec;
+      if (cElapsed < 4) {
+        state.countInBeat = cElapsed;
+        const cInt = Math.floor(cElapsed);
+        if (cInt >= 0 && cInt < 4 && cInt !== state.lastCountInClick) {
+          state.lastCountInClick = cInt;
+          playClick(cInt === 0, true);
+          updateCountInIndicator(cInt + 1);
+        }
       } else {
-        stopPlayback();
+        // Phase-locked handoff from Beat 4 of count-in to exact targetBeat
+        const overshoot = cElapsed - 4;
+        const startBeat = state.countInTargetBeat;
+        state.isCountingIn = false;
+        state.countInIsNextScore = false;
+        state.inStandby = false;
+        state.playOffsetBeats = startBeat + overshoot;
+        state.playStartAudioTime = audioCtx.currentTime;
+        if (startBeat > 0) {
+          const curIdx = findEventIndexAtBeat(state.playOffsetBeats);
+          if (curIdx !== -1 && (state.playOffsetBeats - state.events[curIdx].startBeat) > 0.06) {
+            state.lastTriggeredIndex = curIdx;
+          } else {
+            state.lastTriggeredIndex = -1;
+          }
+          state.lastClickBeat = (state.playOffsetBeats - Math.floor(state.playOffsetBeats)) > 0.06
+            ? Math.floor(state.playOffsetBeats)
+            : -1;
+        } else {
+          state.lastTriggeredIndex = -1;
+          state.lastClickBeat = -1;
+        }
       }
     }
 
-    if (state.isPlaying) {
-      state.currentBeat = beat;
-      updateBeatIndicator(beat);
-      const activeM = Math.max(0, Math.min(state.totalMeasures - 1, Math.floor(Math.max(0, beat) / 4)));
-      updateMeasureProgressUI(activeM, false);
+    // Phase 2: Active Score Playback
+    if (state.isPlaying && !state.isCountingIn) {
+      const elapsedSec = audioCtx.currentTime - state.playStartAudioTime;
+      let beat = state.playOffsetBeats + elapsedSec * beatsPerSec;
 
-      const intBeat = Math.floor(beat);
-      if (intBeat >= 0 && intBeat !== state.lastClickBeat && intBeat < state.totalBeats) {
-        state.lastClickBeat = intBeat;
-        playClick(intBeat % 4 === 0);
+      if (beat >= state.totalBeats) {
+        if (isAutoRegenActive()) {
+          if (state.autoRegenIndex < state.autoRegenMax) {
+            const overshoot = Math.max(0, beat - state.totalBeats);
+            state.autoRegenIndex += 1;
+            stopActiveBassVoice();
+            generateScore();
+            startPlayback({ useCountIn: true, isNextScore: true, initialCountOffset: overshoot });
+            // Trigger Beat 1 of the next score's count-in on the exact downbeat
+            state.lastCountInClick = 0;
+            playClick(true, true);
+            updateCountInIndicator(1);
+          } else {
+            state.autoRegenCompleted = true;
+            stopPlayback({ keepCompletedBanner: true });
+          }
+        } else if (state.loop) {
+          beat = beat % state.totalBeats;
+          state.playStartAudioTime = audioCtx.currentTime;
+          state.playOffsetBeats = beat;
+          state.lastTriggeredIndex = -1;
+          state.lastClickBeat = -1;
+        } else {
+          stopPlayback();
+        }
       }
 
-      const evIdx = findEventIndexAtBeat(beat);
-      if (evIdx !== -1 && evIdx !== state.lastTriggeredIndex) {
-        const prevTriggered = state.lastTriggeredIndex;
-        state.lastTriggeredIndex = evIdx;
-        const ev = state.events[evIdx];
-        if (ev.isRest) {
-          stopActiveBassVoice();
-          triggerDotMove(0, 0, null, [], true);
-        } else if (ev.isMute) {
-          playBassMute();
-          triggerDotMove(ev.stringIdx, ev.fret, ev.midi, ev.alts, false, '×', true);
-        } else if (ev.tieFromPrev && prevTriggered === evIdx - 1 && activeBassVoice) {
-          // Seamless tie across barline: keep current note singing without re-plucking!
-        } else {
-          const fullNoteSec = (ev.sustainBeats || ev.duration) / beatsPerSec;
-          playBassNote(ev.midi, fullNoteSec);
-          triggerDotMove(ev.stringIdx, ev.fret, ev.midi, ev.alts, false, ev.info ? ev.info.name : '');
+      if (state.isPlaying && !state.isCountingIn) {
+        state.currentBeat = beat;
+        updateBeatIndicator(beat);
+        const activeM = Math.max(0, Math.min(state.totalMeasures - 1, Math.floor(Math.max(0, beat) / 4)));
+        updateMeasureProgressUI(activeM, false);
+
+        const intBeat = Math.floor(beat);
+        if (intBeat >= 0 && intBeat !== state.lastClickBeat && intBeat < state.totalBeats) {
+          state.lastClickBeat = intBeat;
+          playClick(intBeat % 4 === 0);
+        }
+
+        const evIdx = findEventIndexAtBeat(beat);
+        if (evIdx !== -1 && evIdx !== state.lastTriggeredIndex) {
+          const prevTriggered = state.lastTriggeredIndex;
+          state.lastTriggeredIndex = evIdx;
+          const ev = state.events[evIdx];
+          if (ev.isRest) {
+            stopActiveBassVoice();
+            triggerDotMove(0, 0, null, [], true);
+          } else if (ev.isMute) {
+            playBassMute();
+            triggerDotMove(ev.stringIdx, ev.fret, ev.midi, ev.alts, false, '×', true);
+          } else if (ev.tieFromPrev && prevTriggered === evIdx - 1 && activeBassVoice) {
+            // Seamless tie across barline: keep current note singing without re-plucking!
+          } else {
+            const fullNoteSec = (ev.sustainBeats || ev.duration) / beatsPerSec;
+            playBassNote(ev.midi, fullNoteSec);
+            triggerDotMove(ev.stringIdx, ev.fret, ev.midi, ev.alts, false, ev.info ? ev.info.name : '');
+          }
         }
       }
     }
@@ -2044,6 +2232,16 @@ function updateContextControlsUI() {
   btnRegen.disabled = isFixed;
   btnRegen.title = isFixed ? '原曲固定スコアのため再生成はありません' : '現在の条件で新しいフレーズを自動生成';
 
+  const chkAutoRegen = document.getElementById('chkAutoRegen');
+  const autoRegenLabel = document.getElementById('autoRegenLabel');
+  if (chkAutoRegen && autoRegenLabel) {
+    chkAutoRegen.disabled = isFixed;
+    autoRegenLabel.classList.toggle('is-disabled', isFixed);
+    autoRegenLabel.title = isFixed
+      ? '原曲固定スコアでは自動連続新譜は使用できません'
+      : '1周終わるごとに自動で新譜へ切替（10回で自動終了）';
+  }
+
   if (isProg) {
     const lvInfo = THEORY_LEVELS.find(l => l.id === state.theoryLevel) || THEORY_LEVELS[0];
     document.getElementById('lessonBadge').textContent = `${item.label} ・ ${lvInfo.desc}`;
@@ -2085,6 +2283,7 @@ function selectItem(itemId) {
     }
   }
 
+  resetAutoRegenProgress();
   stopActiveBassVoice();
   renderCourseTabs();
   renderItemControls();
@@ -2093,7 +2292,7 @@ function selectItem(itemId) {
   updateMotifButtons();
   updateContextControlsUI();
   generateScore();
-  if (state.isPlaying) startPlayback();
+  if (state.isPlaying) startPlayback({ useCountIn: true });
 }
 
 function renderCourseTabs() {
@@ -2208,6 +2407,9 @@ staffCanvas.addEventListener('click', (e) => {
     const ev = state.events[idx];
     const m = Math.floor(ev.startBeat / 4);
     state.inStandby = false;
+    state.isCountingIn = false;
+    state.countInIsNextScore = false;
+    state.autoRegenCompleted = false;
     state.currentBeat = ev.startBeat;
     state.playOffsetBeats = ev.startBeat;
     if (state.isPlaying && audioCtx) {
@@ -2277,9 +2479,10 @@ document.getElementById('btnPlay').addEventListener('click', togglePlayback);
 document.getElementById('btnRewind').addEventListener('click', rewindToStart);
 document.getElementById('btnRegen').addEventListener('click', () => {
   if (getCurrentItem().kind === 'fixed') return;
+  resetAutoRegenProgress();
   stopActiveBassVoice();
   generateScore();
-  if (state.isPlaying) startPlayback();
+  if (state.isPlaying) startPlayback({ useCountIn: true });
 });
 
 function updateDifficultyButtons() {
@@ -2301,10 +2504,11 @@ document.querySelectorAll('.difficulty-btn').forEach(btn => {
         : item.defaultBpm;
       syncBpmUI(targetBpm);
     }
+    resetAutoRegenProgress();
     updateContextControlsUI();
     stopActiveBassVoice();
     generateScore();
-    if (state.isPlaying) startPlayback();
+    if (state.isPlaying) startPlayback({ useCountIn: true });
   });
 });
 
@@ -2314,9 +2518,10 @@ document.querySelectorAll('.keymode-btn').forEach(btn => {
     if (nextMode === state.keyMode) return;
     state.keyMode = nextMode;
     updateKeyModeButtons();
+    resetAutoRegenProgress();
     stopActiveBassVoice();
     generateScore();
-    if (state.isPlaying) startPlayback();
+    if (state.isPlaying) startPlayback({ useCountIn: true });
   });
 });
 
@@ -2325,9 +2530,10 @@ document.querySelectorAll('.motif-btn').forEach(btn => {
     const nextCnt = Number(btn.dataset.motif);
     state.rootMotifCount = nextCnt;
     updateMotifButtons();
+    resetAutoRegenProgress();
     stopActiveBassVoice();
     generateScore();
-    if (state.isPlaying) startPlayback();
+    if (state.isPlaying) startPlayback({ useCountIn: true });
   });
 });
 
@@ -2348,30 +2554,58 @@ document.querySelectorAll('.fretlabel-btn').forEach(btn => {
 
 document.getElementById('fretZoneSelect').addEventListener('change', (e) => {
   state.fretZoneId = e.target.value;
+  resetAutoRegenProgress();
   stopActiveBassVoice();
   generateScore();
-  if (state.isPlaying) startPlayback();
+  if (state.isPlaying) startPlayback({ useCountIn: true });
 });
 
 document.getElementById('levelSelect').addEventListener('change', (e) => {
   state.theoryLevel = Number(e.target.value);
+  resetAutoRegenProgress();
   updateContextControlsUI();
   stopActiveBassVoice();
   generateScore();
-  if (state.isPlaying) startPlayback();
+  if (state.isPlaying) startPlayback({ useCountIn: true });
 });
 
 document.getElementById('bpmSlider').addEventListener('input', (e) => {
   const newBpm = Number(e.target.value);
   if (state.isPlaying && audioCtx) {
-    state.playOffsetBeats = state.currentBeat;
-    state.playStartAudioTime = audioCtx.currentTime;
+    if (state.isCountingIn) {
+      state.countInOffsetBeats = state.countInBeat;
+      state.countInStartAudioTime = audioCtx.currentTime;
+    } else {
+      state.playOffsetBeats = state.currentBeat;
+      state.playStartAudioTime = audioCtx.currentTime;
+    }
   }
   state.bpm = newBpm;
   document.getElementById('bpmValue').textContent = String(newBpm);
 });
 
-document.getElementById('chkLoop').addEventListener('change', e => state.loop = e.target.checked);
+document.getElementById('chkLoop').addEventListener('change', (e) => {
+  state.loop = e.target.checked;
+  if (state.loop && state.autoRegen) {
+    state.autoRegen = false;
+    state.autoRegenCompleted = false;
+    const chkAuto = document.getElementById('chkAutoRegen');
+    if (chkAuto) chkAuto.checked = false;
+  }
+  if (!state.isCountingIn) updateBeatIndicator(Math.max(0, state.currentBeat));
+});
+
+document.getElementById('chkAutoRegen').addEventListener('change', (e) => {
+  state.autoRegen = e.target.checked;
+  resetAutoRegenProgress();
+  if (state.autoRegen && state.loop) {
+    state.loop = false;
+    const chkLoop = document.getElementById('chkLoop');
+    if (chkLoop) chkLoop.checked = false;
+  }
+  if (!state.isCountingIn) updateBeatIndicator(Math.max(0, state.currentBeat));
+});
+
 document.getElementById('chkMetro').addEventListener('change', e => state.metronome = e.target.checked);
 document.getElementById('chkLookahead').addEventListener('change', e => state.showLookahead = e.target.checked);
 document.getElementById('chkAllNotes').addEventListener('change', e => state.showAllNotes = e.target.checked);

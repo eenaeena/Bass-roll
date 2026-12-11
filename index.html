@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Bass-roll — 4弦ベース 楽譜×指板 動的ビジュアライザー</title>
-  <link rel="stylesheet" href="style.css?v=14" />
+  <link rel="stylesheet" href="style.css?v=15" />
 </head>
 <body>
   <div class="container">
@@ -156,6 +156,10 @@
             <input id="chkLoop" type="checkbox" checked />
             <span>ループ</span>
           </label>
+          <label id="autoRegenLabel" class="checkbox-label" title="1周終わるごとに自動で新譜へ切替（10回で自動終了）">
+            <input id="chkAutoRegen" type="checkbox" />
+            <span>自動新譜×10</span>
+          </label>
           <label class="checkbox-label">
             <input id="chkMetro" type="checkbox" checked />
             <span>クリック</span>
@@ -173,7 +177,8 @@
         <button id="btnCloseHelp" class="modal-close" aria-label="閉じる">✕</button>
       </div>
       <ul class="help-list">
-        <li><strong>▶ 再生 / ⏸ 一時停止（Spaceキー）</strong>：その場で一時停止・再開できます。先頭へ戻すときは <strong>⏮ 戻る</strong> を押します。</li>
+        <li><strong>▶ 再生 / ⏸ 一時停止（Spaceキー）</strong>：再生を押すと <strong>4拍カウント（1・2・3・4）</strong> のあとスタートします。その場で一時停止・再開でき、先頭へ戻すときは <strong>⏮ 戻る</strong> を押します。</li>
+        <li><strong>自動新譜×10</strong>：チェックを入れると、1周終わるごとに自動で次の新譜に切り替わり（4拍カウント付き）、10回完走すると自動で終了します（初級の定番リズム10種を1セットで通す練習に最適）。</li>
         <li><strong>難易度（初級／中級）</strong>：「<strong>初級</strong>」はベースの基本リズム（4つ打ち・8ビート・ミュート×等）を `[1111]` 反復で新譜ごとに順番に巡回し、コード変化の譜読みに集中できます。「<strong>中級</strong>」では最初から2小節単位で作られた自然なフレーズ（`[1212]`）や応用展開を練習できます。</li>
         <li><strong>3つのコース</strong>：「<strong>基本</strong>（開放弦・ルート音のみ・0〜4F・12小節ブルース・シマンドル）」「<strong>ジャズ</strong>（ウォーキング＆モチーフソロ）」「<strong>クラシック</strong>（ベースソロ名曲）」を切り替えられます。</li>
         <li><strong>調号とキーモード</strong>：ヘ音記号と拍子記号（4/4）の間にキーに応じた♯／♭の調号を表示します。初心者の方は「<strong>Cメジャー</strong>」で調号なしに固定できます。</li>
@@ -186,7 +191,7 @@
     </div>
   </div>
 
-  <script src="courses.js?v=28"></script>
-  <script src="app.js?v=28"></script>
+  <script src="courses.js?v=29"></script>
+  <script src="app.js?v=29"></script>
 </body>
 </html>

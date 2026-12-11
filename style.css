@@ -322,6 +322,15 @@ body {
   cursor: pointer;
 }
 
+.checkbox-label.is-disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.checkbox-label.is-disabled input {
+  cursor: not-allowed;
+}
+
 .controls-dock {
   display: flex;
   flex-direction: column;
