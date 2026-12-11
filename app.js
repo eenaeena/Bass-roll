@@ -172,6 +172,9 @@ function getAllPositionsForMidi(midi) {
 // =========================================================================
 const {
   COURSES,
+  KEY_SCALES,
+  getKeyScaleById,
+  getKeyScaleBySig,
   THEORY_LEVELS,
   FRET_ZONES,
   getZoneById,
@@ -179,9 +182,8 @@ const {
   computeOptimalFingering,
   generateProgressionEvents,
   generateRootStudy,
-  generateSimandlEtude,
   generateOpenStringDrill,
-  generateMusicalDrill,
+  generateScalePositionDrill,
   buildFixedEvents,
   transposeChordSymbol,
   transposeBars,
@@ -192,17 +194,16 @@ const DEGREE_LABELS = ['R', '♭2', '2', '♭3', '3', '4', '♭5', '5', '♭6', 
 
 const state = {
   courseId: 'method',
-  itemId: 'nat_0_3',
+  itemId: 'prog_4',
   difficulty: 'beginner', // 'beginner' (初級) | 'intermediate' (中級)
-  keyMode: 'random', // 'random' | 'c_major'
+  keyScaleId: 'C_maj', // User-selected Key & Scale from 24 KEY_SCALES (stays fixed during 自動新譜×10!)
   rootMotifCount: 1, // 1 (Root) | 2 (2-note) | 3 (Blues Classic)
-  fretZoneId: 'auto', // 'auto' | '0_4' | '3_7' | '5_9' | '7_12'
+  fretZoneId: '0_4', // 'auto' | '0_4' | '0_5' | '3_7' | '5_9' | '7_12' | '0_12'
   fretLabelMode: 'note', // 'note' (音名) | 'degree' (コード度数)
   theoryLevel: 3,
-  bpm: 76,
+  bpm: 78,
   loop: true,
-  autoRegen: false,
-  autoRegenCountIn: true, // true: 4拍カウント有 | false: 連続(カウント無し)
+  autoRegen: false, // Always nonstop continuous (no count-in between scores) & key-locked x10!
   autoRegenMax: 10,
   autoRegenIndex: 1,
   autoRegenCompleted: false,
@@ -216,7 +217,8 @@ const state = {
   chords: null,
   keySig: 0,
   activePreferFlat: false,
-  activeFretRange: [0, 5],
+  activeKeyScale: null,
+  activeFretRange: [0, 4],
   activeScalePcs: new Set([0, 2, 4, 5, 7, 9, 11]),
   dynamicSubtitle: '',
   totalMeasures: 4,
@@ -338,64 +340,79 @@ function resetToStart() {
   updateMeasureProgressUI(0, true);
 }
 
+function updateKeyScaleBadge(item, activeKeyScale) {
+  const badge = document.getElementById('keyScaleBadge');
+  if (!badge) return;
+  if (item.id === 'open_basic' || item.id === 'open_move') {
+    badge.textContent = '開放弦 : E A D G';
+    return;
+  }
+  const ks = activeKeyScale || getKeyScaleById(state.keyScaleId);
+  if (item.studyType === 'blues12') {
+    const rootName = ks.scaleNotes[0];
+    badge.textContent = `${rootName}7 ブルース : ${ks.scaleNotes.join(' ')}`;
+  } else {
+    badge.textContent = `${ks.label} : ${ks.scaleNotes.join(' ')}`;
+  }
+}
+
 function generateScore() {
   const item = getCurrentItem();
-  const isCMajorMode = state.keyMode === 'c_major';
   const isBeginner = state.difficulty === 'beginner';
   let rawEvents;
   let keySig = item.keySig || 0;
   let preferFlat = Boolean(item.preferFlat);
   let fretRange = item.fretRange || [0, 5];
   let fingeringOptions = {};
+  let activeKeyScale = getKeyScaleById(state.keyScaleId);
   state.dynamicSubtitle = '';
 
   if (item.kind === 'drill') {
     state.totalMeasures = 4;
-    if (item.musicalDrill) {
-      const res = generateMusicalDrill(item, state.keyMode, state.difficulty);
-      state.chords = res.chords;
-      state.dynamicSubtitle = res.subtitle;
-      keySig = res.keySig;
-      preferFlat = res.preferFlat;
-      rawEvents = res.events;
-    } else {
-      const res = generateOpenStringDrill(item, state.difficulty);
-      state.chords = null;
-      state.dynamicSubtitle = res.subtitle;
-      keySig = 0;
-      preferFlat = false;
-      rawEvents = res.events;
-    }
-  } else if (item.kind === 'root_study') {
-    const res = generateRootStudy(item, state.rootMotifCount, state.keyMode, state.fretZoneId, state.difficulty);
+    const res = generateOpenStringDrill(item, state.difficulty);
+    state.chords = null;
+    state.dynamicSubtitle = res.subtitle;
+    keySig = 0;
+    preferFlat = false;
+    activeKeyScale = getKeyScaleById('C_maj');
+    rawEvents = res.events;
+  } else if (item.kind === 'scale_drill') {
+    const res = generateScalePositionDrill(item, state.keyScaleId, state.fretZoneId, state.difficulty);
     state.totalMeasures = res.chords.length;
     state.chords = res.chords;
     state.dynamicSubtitle = res.subtitle;
     keySig = res.keySig;
     preferFlat = res.preferFlat;
+    activeKeyScale = res.keyScale;
     fretRange = res.fretRange;
     fingeringOptions = res.fingeringOptions || {};
     rawEvents = res.events;
-  } else if (item.kind === 'simandl') {
-    const res = generateSimandlEtude(item, !isBeginner, state.keyMode);
-    state.totalMeasures = 8;
-    state.chords = null;
-    state.dynamicSubtitle = `${isBeginner ? '初級' : '中級'} ・ ${res.subtitle}`;
+  } else if (item.kind === 'root_study') {
+    const res = generateRootStudy(item, state.rootMotifCount, state.keyScaleId, state.fretZoneId, state.difficulty);
+    state.totalMeasures = res.chords.length;
+    state.chords = res.chords;
+    state.dynamicSubtitle = res.subtitle;
     keySig = res.keySig;
     preferFlat = res.preferFlat;
+    activeKeyScale = res.keyScale;
+    fretRange = res.fretRange;
+    fingeringOptions = res.fingeringOptions || {};
     rawEvents = res.events;
   } else if (item.kind === 'progression') {
-    const resolved = resolveProgressionKey(item, state.keyMode);
+    const resolved = resolveProgressionKey(item, state.keyScaleId);
     const activeChords = resolved.chords;
     state.totalMeasures = activeChords.length;
     state.chords = activeChords;
     keySig = resolved.keySig;
     preferFlat = resolved.preferFlat;
+    activeKeyScale = resolved.keyScale;
     const zone = getZoneById(state.fretZoneId);
     const isBoxLocked = zone.range !== null;
     if (isBoxLocked) {
       fretRange = zone.range;
       fingeringOptions = { allowedStrings: [0, 1, 2, 3], strictFretRange: true };
+    } else if (state.fretZoneId === '0_12') {
+      fretRange = [0, MAX_FRET];
     }
     const res = generateProgressionEvents(activeChords, state.theoryLevel, {
       fretRange,
@@ -405,23 +422,26 @@ function generateScore() {
     });
     rawEvents = res.events;
     const lvInfo = THEORY_LEVELS.find(l => l.id === state.theoryLevel) || THEORY_LEVELS[0];
-    const parts = [resolved.transposedTag ? `${item.label}（${resolved.transposedTag}）` : item.label];
+    const parts = [item.label];
     if (res.motifLabel) parts.push(res.motifLabel);
     else parts.push(lvInfo.label);
-    if (isBoxLocked) parts.push(zone.label);
+    if (isBoxLocked || state.fretZoneId === '0_12') parts.push(zone.label);
     state.dynamicSubtitle = parts.join(' ・ ');
   } else {
     state.totalMeasures = item.bars.length;
-    const shift = (isCMajorMode && item.cMajorShift) ? item.cMajorShift : 0;
+    const isCMajorSelected = state.keyScaleId === 'C_maj';
+    const shift = (isCMajorSelected && item.cMajorShift) ? item.cMajorShift : 0;
     const tempoTag = isBeginner ? '初級（ゆったり練習テンポ）' : '中級（標準テンポ）';
     if (shift) {
       keySig = 0;
       preferFlat = false;
+      activeKeyScale = getKeyScaleById('C_maj');
       fretRange = item.cMajorFretRange || item.fretRange;
       state.chords = item.chords ? item.chords.map(c => transposeChordSymbol(c, shift, false)) : null;
       state.dynamicSubtitle = `${tempoTag} ・ ${item.desc}（Cメジャー移調）`;
       rawEvents = buildFixedEvents(transposeBars(item.bars, shift));
     } else {
+      activeKeyScale = getKeyScaleBySig(keySig, false);
       state.chords = item.chords || null;
       state.dynamicSubtitle = `${tempoTag} ・ ${item.desc}`;
       rawEvents = buildFixedEvents(item.bars);
@@ -430,11 +450,15 @@ function generateScore() {
 
   state.keySig = keySig;
   state.activePreferFlat = preferFlat;
+  state.activeKeyScale = activeKeyScale;
   state.activeFretRange = fretRange;
   state.events = enrichEvents(rawEvents, fretRange, keySig, preferFlat, fingeringOptions);
   state.totalBeats = state.totalMeasures * 4;
 
-  // Build full-neck scale pitch-class set for experimental neck-wide dimmed guide
+  // Update prominent fixed-height Key & 7-Note Scale badge above staff
+  updateKeyScaleBadge(item, activeKeyScale);
+
+  // Build full-neck scale pitch-class set for neck-wide dimmed guide (always shows the 7 diatonic notes!)
   if (item.id === 'open_basic' || item.id === 'open_move') {
     state.activeScalePcs = new Set(item.allowedMidis.map(m => ((m % 12) + 12) % 12));
   } else {
@@ -2112,24 +2136,16 @@ function tick(now) {
             state.autoRegenIndex += 1;
             stopActiveBassVoice();
             generateScore();
-            if (state.autoRegenCountIn) {
-              // Mode A: 4-beat count-in before each new score
-              startPlayback({ useCountIn: true, isNextScore: true, initialCountOffset: overshoot });
-              state.lastCountInClick = 0;
-              playClick(true, true);
-              updateCountInIndicator(1);
-            } else {
-              // Mode B: Nonstop continuous — jump straight into Bar 1 Beat 1 with 0-beat gap!
-              state.inStandby = false;
-              state.isCountingIn = false;
-              state.countInIsNextScore = false;
-              updateCountInUI(false);
-              state.playStartAudioTime = audioCtx.currentTime;
-              state.playOffsetBeats = overshoot;
-              state.lastTriggeredIndex = -1;
-              state.lastClickBeat = -1;
-              beat = overshoot;
-            }
+            // Always nonstop continuous (0-beat gap, key/scale locked) so player feels the 7 diatonic notes!
+            state.inStandby = false;
+            state.isCountingIn = false;
+            state.countInIsNextScore = false;
+            updateCountInUI(false);
+            state.playStartAudioTime = audioCtx.currentTime;
+            state.playOffsetBeats = overshoot;
+            state.lastTriggeredIndex = -1;
+            state.lastClickBeat = -1;
+            beat = overshoot;
           } else {
             state.autoRegenCompleted = true;
             stopPlayback({ keepCompletedBanner: true });
@@ -2186,7 +2202,7 @@ function tick(now) {
 }
 
 // =========================================================================
-// 9. UI Controls (3 Courses, Items, Key Mode, Motifs, Fret Zones & Input)
+// 9. UI Controls (3 Courses, Items, 24-Key Select, Positions & Input)
 // =========================================================================
 function syncBpmUI(newBpm) {
   state.bpm = newBpm;
@@ -2194,22 +2210,10 @@ function syncBpmUI(newBpm) {
   document.getElementById('bpmValue').textContent = String(newBpm);
 }
 
-function updateAutoRegenModeUI() {
-  const isFixed = getCurrentItem().kind === 'fixed';
-  const group = document.getElementById('autoRegenGroup');
-  if (group) {
-    group.classList.toggle('is-disabled', isFixed);
-    group.classList.toggle('is-inactive', !isFixed && !state.autoRegen);
-  }
-  const activeMode = state.autoRegenCountIn ? 'count' : 'continuous';
-  document.querySelectorAll('.autoregen-mode-btn').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.armode === activeMode);
-    btn.disabled = isFixed;
-  });
-}
-
 function updateContextControlsUI() {
   const item = getCurrentItem();
+  const isOpenDrill = item.kind === 'drill';
+  const isScaleDrill = item.kind === 'scale_drill';
   const isRootStudy = item.kind === 'root_study';
   const isProg = item.kind === 'progression';
   const isFixed = item.kind === 'fixed';
@@ -2217,8 +2221,13 @@ function updateContextControlsUI() {
   // Hide motif selector on "3. ルート音のみ" (rootOnly), show on Blues 12-bar
   document.getElementById('rootMotifGroup').classList.toggle('hidden', !isRootStudy || Boolean(item.rootOnly));
   document.getElementById('progressionLevelGroup').classList.toggle('hidden', !isProg);
-  document.getElementById('fretZoneGroup').classList.toggle('hidden', !(isRootStudy || isProg));
+  document.getElementById('fretZoneGroup').classList.toggle('hidden', !(isScaleDrill || isRootStudy || isProg));
   document.getElementById('fixedScoreGroup').classList.toggle('hidden', !isFixed);
+
+  const keySel = document.getElementById('keySelect');
+  if (keySel) {
+    keySel.disabled = isOpenDrill;
+  }
 
   // Contextually label the 3rd motif button on Blues 12-bar vs 4-bar chord progressions
   const motif3Btn = document.querySelector('#rootMotifButtons .motif-btn[data-motif="3"]');
@@ -2228,12 +2237,12 @@ function updateContextControlsUI() {
       : '3音(トライアド)';
   }
 
-  // Update "auto" option label contextually so users immediately see 3-4弦限定 vs 標準
+  // Update "auto" option label contextually
   const zoneSel = document.getElementById('fretZoneSelect');
   if (zoneSel && zoneSel.options && zoneSel.options.length > 0) {
     zoneSel.options[0].textContent = isRootStudy
       ? (item.studyType === 'blues12' ? '標準（ブルース定番域）' : '3〜4弦限定（標準）')
-      : '標準（自動）';
+      : (isScaleDrill ? '0〜4F（ロー・標準）' : '標準（自動）');
   }
 
   const btnRegen = document.getElementById('btnRegen');
@@ -2247,9 +2256,8 @@ function updateContextControlsUI() {
     autoRegenLabel.classList.toggle('is-disabled', isFixed);
     autoRegenLabel.title = isFixed
       ? '原曲固定スコアでは自動連続新譜は使用できません'
-      : '1周終わるごとに自動で新譜へ切替（10回で自動終了）';
+      : '同じキーのまま1周ごとにカウント無しでノンストップ自動新譜（10回で自動終了）';
   }
-  updateAutoRegenModeUI();
 
   if (isProg) {
     const lvInfo = THEORY_LEVELS.find(l => l.id === state.theoryLevel) || THEORY_LEVELS[0];
@@ -2271,9 +2279,15 @@ function selectItem(itemId) {
     if (found) {
       state.courseId = c.id;
       state.itemId = found.id;
-      if (found.kind === 'root_study') {
+      if (found.kind === 'scale_drill') {
+        // Preserve user's chosen fret position across 4/8/12/16-bar scale drills!
+        if (!state.fretZoneId || state.fretZoneId === 'auto') {
+          state.fretZoneId = found.defaultFretZone || '0_4';
+        }
+        document.getElementById('fretZoneSelect').value = state.fretZoneId;
+      } else if (found.kind === 'root_study') {
         state.rootMotifCount = found.rootOnly ? 1 : (found.defaultMotifCount || 1);
-        state.fretZoneId = found.defaultFretZone || 'auto';
+        if (!state.fretZoneId) state.fretZoneId = found.defaultFretZone || 'auto';
         document.getElementById('fretZoneSelect').value = state.fretZoneId;
       } else if (found.kind === 'progression') {
         const baseLv = found.defaultLevel || 3;
@@ -2296,7 +2310,6 @@ function selectItem(itemId) {
   stopActiveBassVoice();
   renderCourseTabs();
   renderItemControls();
-  updateKeyModeButtons();
   updateDifficultyButtons();
   updateMotifButtons();
   updateContextControlsUI();
@@ -2348,6 +2361,29 @@ function renderItemControls() {
   }
 }
 
+function populateKeySelect() {
+  const sel = document.getElementById('keySelect');
+  if (!sel) return;
+  sel.innerHTML = '';
+  const groups = [
+    { label: 'メジャー（12キー）', mode: 'major' },
+    { label: 'マイナー（12キー）', mode: 'minor' },
+  ];
+  for (const g of groups) {
+    const og = document.createElement('optgroup');
+    og.label = g.label;
+    for (const k of KEY_SCALES.filter(item => item.mode === g.mode)) {
+      const opt = document.createElement('option');
+      opt.value = k.id;
+      opt.textContent = `${k.label}（${k.sigText}）`;
+      if (k.id === state.keyScaleId) opt.selected = true;
+      og.appendChild(opt);
+    }
+    sel.appendChild(og);
+  }
+  sel.value = state.keyScaleId;
+}
+
 function populateLevelSelect() {
   const sel = document.getElementById('levelSelect');
   sel.innerHTML = '';
@@ -2370,12 +2406,7 @@ function populateFretZoneSelect() {
     if (z.id === state.fretZoneId) opt.selected = true;
     sel.appendChild(opt);
   }
-}
-
-function updateKeyModeButtons() {
-  document.querySelectorAll('.keymode-btn').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.keymode === state.keyMode);
-  });
+  sel.value = state.fretZoneId;
 }
 
 function updateMotifButtons() {
@@ -2522,17 +2553,14 @@ document.querySelectorAll('.difficulty-btn').forEach(btn => {
   });
 });
 
-document.querySelectorAll('.keymode-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    const nextMode = btn.dataset.keymode;
-    if (nextMode === state.keyMode) return;
-    state.keyMode = nextMode;
-    updateKeyModeButtons();
-    resetAutoRegenProgress();
-    stopActiveBassVoice();
-    generateScore();
-    if (state.isPlaying) startPlayback({ useCountIn: true });
-  });
+document.getElementById('keySelect').addEventListener('change', (e) => {
+  const nextKey = e.target.value;
+  if (nextKey === state.keyScaleId) return;
+  state.keyScaleId = nextKey;
+  resetAutoRegenProgress();
+  stopActiveBassVoice();
+  generateScore();
+  if (state.isPlaying) startPlayback({ useCountIn: true });
 });
 
 document.querySelectorAll('.motif-btn').forEach(btn => {
@@ -2602,7 +2630,6 @@ document.getElementById('chkLoop').addEventListener('change', (e) => {
     const chkAuto = document.getElementById('chkAutoRegen');
     if (chkAuto) chkAuto.checked = false;
   }
-  updateAutoRegenModeUI();
   if (!state.isCountingIn) updateBeatIndicator(Math.max(0, state.currentBeat));
 });
 
@@ -2614,28 +2641,7 @@ document.getElementById('chkAutoRegen').addEventListener('change', (e) => {
     const chkLoop = document.getElementById('chkLoop');
     if (chkLoop) chkLoop.checked = false;
   }
-  updateAutoRegenModeUI();
   if (!state.isCountingIn) updateBeatIndicator(Math.max(0, state.currentBeat));
-});
-
-document.querySelectorAll('.autoregen-mode-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    if (getCurrentItem().kind === 'fixed') return;
-    state.autoRegenCountIn = (btn.dataset.armode === 'count');
-    if (!state.autoRegen) {
-      state.autoRegen = true;
-      resetAutoRegenProgress();
-      const chkAuto = document.getElementById('chkAutoRegen');
-      if (chkAuto) chkAuto.checked = true;
-      if (state.loop) {
-        state.loop = false;
-        const chkLoop = document.getElementById('chkLoop');
-        if (chkLoop) chkLoop.checked = false;
-      }
-    }
-    updateAutoRegenModeUI();
-    if (!state.isCountingIn) updateBeatIndicator(Math.max(0, state.currentBeat));
-  });
 });
 
 document.getElementById('chkMetro').addEventListener('change', e => state.metronome = e.target.checked);
@@ -2661,11 +2667,11 @@ window.addEventListener('keydown', (e) => {
 // Boot
 const savedTheme = (() => { try { return localStorage.getItem('bass-roll-theme'); } catch (_) { return null; } })();
 applyTheme(savedTheme || 'dark');
+populateKeySelect();
 populateLevelSelect();
 populateFretZoneSelect();
 renderCourseTabs();
 renderItemControls();
-updateKeyModeButtons();
 updateDifficultyButtons();
 updateMotifButtons();
 updateFretLabelButtons();

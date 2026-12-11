@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Bass-roll — 4弦ベース 楽譜×指板 動的ビジュアライザー</title>
-  <link rel="stylesheet" href="style.css?v=16" />
+  <link rel="stylesheet" href="style.css?v=17" />
 </head>
 <body>
   <div class="container">
@@ -25,8 +25,8 @@
         <select id="presetSelect" class="select-pill" aria-label="曲目・課題を選択"></select>
         <div class="bpm-inline" title="テンポ (BPM)">
           <span class="bpm-label">BPM</span>
-          <input id="bpmSlider" type="range" min="45" max="140" value="76" />
-          <span id="bpmValue" class="bpm-value">76</span>
+          <input id="bpmSlider" type="range" min="45" max="140" value="78" />
+          <span id="bpmValue" class="bpm-value">78</span>
         </div>
       </div>
 
@@ -42,7 +42,7 @@
       <section class="card card-stage">
         <div class="card-header">
           <div class="card-header-left">
-            <span class="section-label">ヘ音記号スコア</span>
+            <span id="keyScaleBadge" class="key-scale-badge" title="現在練習中のキーと使う7音（ダイアトニックスケール）">Cメジャー : C D E F G A B</span>
             <span id="lessonBadge" class="badge"></span>
           </div>
           <div class="card-header-right">
@@ -125,13 +125,10 @@
           </div>
         </div>
 
-        <!-- Key Mode Selector (Random / Beginner C Major) -->
-        <div id="keyModeGroup" class="mini-group" title="ランダム調（12キー／原調）と初心者向けCメジャー固定を切り替え">
-          <span class="param-label">キー</span>
-          <div class="btn-group" id="keyModeButtons">
-            <button data-keymode="random" class="keymode-btn active">ランダム</button>
-            <button data-keymode="c_major" class="keymode-btn">Cメジャー</button>
-          </div>
+        <!-- Key & Scale Selector (24 Keys: 12 Major + 12 Natural Minor) -->
+        <div id="keyScaleGroup" class="mini-group" title="覚えたいキー・スケールを選択（自動新譜×10中もキーを変えずに通します）">
+          <label for="keySelect" class="param-label">キー</label>
+          <select id="keySelect" class="select-input"></select>
         </div>
 
         <!-- Root-study-only motif selector (for Blues 12-bar: 1-note Root / 2-note / Blues Classic) -->
@@ -150,9 +147,9 @@
           <select id="levelSelect" class="select-input"></select>
         </div>
 
-        <!-- Fret-Zone Position Lock (for Root Studies & Jazz Progressions) -->
-        <div id="fretZoneGroup" class="mini-group hidden" title="3〜7F / 5〜9F / 7〜12F 縛りで指板ポジションを集中的に習得">
-          <label for="fretZoneSelect" class="param-label">指板枠</label>
+        <!-- Selectable Fret Position across 0-12F -->
+        <div id="fretZoneGroup" class="mini-group hidden" title="覚えたい指板ポジション（0〜4F / 0〜5F / 3〜7F / 5〜9F / 7〜12F / 全域）を選択">
+          <label for="fretZoneSelect" class="param-label">ポジション</label>
           <select id="fretZoneSelect" class="select-input"></select>
         </div>
 
@@ -166,16 +163,10 @@
             <input id="chkLoop" type="checkbox" checked />
             <span>ループ</span>
           </label>
-          <span id="autoRegenGroup" class="autoregen-group">
-            <label id="autoRegenLabel" class="checkbox-label" title="1周終わるごとに自動で新譜へ切替（10回で自動終了）">
-              <input id="chkAutoRegen" type="checkbox" />
-              <span>自動新譜×10</span>
-            </label>
-            <div class="btn-group" id="autoRegenModeButtons" title="新譜へ切り替わるときの4拍カウント有無を選択">
-              <button data-armode="count" class="autoregen-mode-btn active">カウント有</button>
-              <button data-armode="continuous" class="autoregen-mode-btn">連続(無し)</button>
-            </div>
-          </span>
+          <label id="autoRegenLabel" class="checkbox-label" title="同じキーのまま1周ごとにカウント無しでノンストップ自動新譜（10回で自動終了）">
+            <input id="chkAutoRegen" type="checkbox" />
+            <span>自動新譜×10（連続）</span>
+          </label>
           <label class="checkbox-label">
             <input id="chkMetro" type="checkbox" checked />
             <span>クリック</span>
@@ -193,12 +184,12 @@
         <button id="btnCloseHelp" class="modal-close" aria-label="閉じる">✕</button>
       </div>
       <ul class="help-list">
-        <li><strong>▶ 再生 / ⏸ 一時停止（Spaceキー）</strong>：再生を押すと <strong>4拍カウント（1・2・3・4）</strong> のあとスタートします。カウントは譜面の上部ヘッダーに表示されるため、譜面全体を見ながら準備できます。先頭へ戻すときは <strong>⏮ 戻る</strong> を押します。</li>
-        <li><strong>自動新譜×10（カウント有／連続(無し)）</strong>：チェックを入れると1周ごとに自動で次の新譜へ切り替わり、10回完走で自動終了します。「<strong>カウント有</strong>」は新譜ごとに4拍の譜読み猶予、「<strong>連続(無し)</strong>」は間を空けずノンストップで10回連続再生します。</li>
-        <li><strong>難易度（初級／中級）</strong>：「<strong>初級</strong>」はベースの基本リズム（4つ打ち・8ビート・ミュート×等）を `[1111]` 反復で新譜ごとに順番に巡回し、コード変化の譜読みに集中できます。「<strong>中級</strong>」では最初から2小節単位で作られた自然なフレーズ（`[1212]`）や応用展開を練習できます。</li>
-        <li><strong>3つのコース</strong>：「<strong>基本</strong>（開放弦・ルート音のみ・0〜4F・12小節ブルース・シマンドル）」「<strong>ジャズ</strong>（ウォーキング＆モチーフソロ）」「<strong>クラシック</strong>（ベースソロ名曲）」を切り替えられます。</li>
-        <li><strong>調号とキーモード</strong>：ヘ音記号と拍子記号（4/4）の間にキーに応じた♯／♭の調号を表示します。初心者の方は「<strong>Cメジャー</strong>」で調号なしに固定できます。</li>
-        <li><strong>指板表記（音名／度数）＆全域ガイド</strong>：指板の丸の中を「<strong>音名</strong>」と現在小節コード基準の「<strong>度数（R, ♭3, 3, 5, ♭7 等）</strong>」で切り替えられます。</li>
+        <li><strong>キー＆ポジション選択</strong>：まず覚えたい「<strong>キー（全24調）</strong>」と「<strong>ポジション（0〜4F〜7〜12F・全域）</strong>」を選びます。スコア左上にそのキーで使う7音が常時表示されます。</li>
+        <li><strong>▶ 再生 / ⏸ 一時停止（Spaceキー）</strong>：再生を押すと <strong>4拍カウント（1・2・3・4）</strong> のあとスタートします。カウントはスコア上部ヘッダーに表示され、譜面を一切隠しません。</li>
+        <li><strong>自動新譜×10（連続）</strong>：チェックを入れると、<strong>キーを固定したままカウント無しでノンストップ連続</strong>して10回分の新譜を弾き切り、自動で停止します。「コードが動いても使う音は基本7音」を指板上で体感できます。</li>
+        <li><strong>基本コースの構成</strong>：開放弦・ルート音のみ・<strong>4小節 / 8小節 / 12小節(8+4) / 12小節ブルース / 16小節(8+8')</strong> のバリエーションで、選んだキーの音の位置を12Fまで無理なく覚えられます。</li>
+        <li><strong>難易度（初級／中級）</strong>：「<strong>初級</strong>」はベースの基本リズム10種を `[1111]` 反復で順番に巡回。「<strong>中級</strong>」では2小節単位の自然なフレーズ `[1212]` や応用展開を練習できます。</li>
+        <li><strong>指板表記（音名／度数）</strong>：指板の丸の中を「<strong>音名</strong>」と現在小節コード基準の「<strong>度数（R, ♭3, 3, 5, ♭7 等）</strong>」で切り替えられます。</li>
       </ul>
       <div class="modal-footer">
         <span class="modal-tip">※ 譜面クリックで移動・確認、指板クリックで直接試奏できます</span>
@@ -207,7 +198,7 @@
     </div>
   </div>
 
-  <script src="courses.js?v=30"></script>
-  <script src="app.js?v=30"></script>
+  <script src="courses.js?v=31"></script>
+  <script src="app.js?v=31"></script>
 </body>
 </html>

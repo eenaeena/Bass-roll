@@ -203,16 +203,45 @@ body {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: nowrap;
+  height: 26px;
   gap: 8px;
   margin-bottom: 5px;
+  overflow: hidden;
 }
 
-.card-header-left,
-.card-header-right {
+.card-header-left {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.card-header-right {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* Prominent Key & Scale 7-Note Badge (fixed height, never shifts staff/fretboard) */
+.key-scale-badge {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  white-space: nowrap;
+  height: 22px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  background: color-mix(in srgb, var(--primary) 18%, var(--surface));
+  border: 1.5px solid color-mix(in srgb, var(--primary) 75%, transparent);
+  color: var(--fg);
 }
 
 .badge {
@@ -222,6 +251,10 @@ body {
   border-radius: 999px;
   background: var(--secondary);
   color: var(--secondary-fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .beat-indicator {
@@ -229,6 +262,7 @@ body {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 /* Measure Progress Strip (for 8-32 bar pieces) */
