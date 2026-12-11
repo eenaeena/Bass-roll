@@ -202,6 +202,7 @@ const state = {
   bpm: 76,
   loop: true,
   autoRegen: false,
+  autoRegenCountIn: true, // true: 4拍カウント有 | false: 連続(カウント無し)
   autoRegenMax: 10,
   autoRegenIndex: 1,
   autoRegenCompleted: false,
@@ -1266,65 +1267,6 @@ function renderStaff() {
   staffCtx.closePath();
   staffCtx.fill();
   staffCtx.restore();
-
-  // 4-Beat Count-In Overlay (centered so Bar 1 on the left stays clearly readable)
-  if (state.isPlaying && state.isCountingIn) {
-    const cNum = Math.max(1, Math.min(4, Math.floor(state.countInBeat) + 1));
-    const frac = state.countInBeat - Math.floor(state.countInBeat);
-    const pulse = frac < 0.28 ? 1 + 0.14 * Math.sin((frac / 0.28) * Math.PI) : 1;
-    const accentColor = cNum === 1 ? theme.playhead : theme.primary;
-    const boxW = 178;
-    const boxH = 82;
-    const cx = Math.round(w * 0.5);
-    const cy = Math.round(h * 0.5);
-    const bx = cx - boxW / 2;
-    const by = cy - boxH / 2;
-
-    staffCtx.save();
-    staffCtx.fillStyle = theme.isLight ? 'rgba(255,255,255,0.92)' : 'rgba(15,23,42,0.88)';
-    staffCtx.strokeStyle = hexAlpha(accentColor, 0.85);
-    staffCtx.lineWidth = 2.2;
-    staffCtx.beginPath();
-    if (staffCtx.roundRect) staffCtx.roundRect(bx, by, boxW, boxH, 12);
-    else staffCtx.rect(bx, by, boxW, boxH);
-    staffCtx.fill();
-    staffCtx.stroke();
-
-    // Header label (shows Next Score X/10 during auto-regen)
-    const subLabel = state.countInIsNextScore
-      ? `次の新譜 ${state.autoRegenIndex} / ${state.autoRegenMax}`
-      : (isAutoRegenActive() ? `新譜 ${state.autoRegenIndex} / ${state.autoRegenMax} ・ カウント` : 'カウントイン');
-    staffCtx.fillStyle = theme.muted;
-    staffCtx.font = '700 11px system-ui, sans-serif';
-    staffCtx.textAlign = 'center';
-    staffCtx.textBaseline = 'middle';
-    staffCtx.fillText(subLabel, cx, by + 15);
-
-    // Big pulsing beat number (1..4)
-    staffCtx.save();
-    staffCtx.translate(cx, cy + 4);
-    staffCtx.scale(pulse, pulse);
-    staffCtx.fillStyle = accentColor;
-    staffCtx.font = '900 36px system-ui, sans-serif';
-    staffCtx.fillText(String(cNum), 0, 0);
-    staffCtx.restore();
-
-    // 4-beat progress dots
-    const dotGap = 16;
-    const dotStartX = cx - dotGap * 1.5;
-    const dotY = by + boxH - 12;
-    for (let d = 1; d <= 4; d++) {
-      staffCtx.beginPath();
-      staffCtx.arc(dotStartX + (d - 1) * dotGap, dotY, d === cNum ? 4.5 : 3.3, 0, Math.PI * 2);
-      if (d <= cNum) {
-        staffCtx.fillStyle = d === 1 ? theme.playhead : theme.primary;
-      } else {
-        staffCtx.fillStyle = hexAlpha(theme.muted, 0.35);
-      }
-      staffCtx.fill();
-    }
-    staffCtx.restore();
-  }
 }
 
 // =========================================================================
@@ -1942,6 +1884,39 @@ function startPlayback(options = {}) {
   updatePlayButton();
 }
 
+function updateCountInUI(active, countNum = 1) {
+  const pill = document.getElementById('countInPill');
+  if (!pill) return;
+  if (!active) {
+    pill.classList.add('hidden');
+    pill.classList.remove('is-accent');
+    return;
+  }
+  const n = Math.max(1, Math.min(4, countNum));
+  pill.classList.remove('hidden');
+  pill.classList.toggle('is-accent', n === 1);
+
+  const lbl = document.getElementById('countInLabel');
+  if (lbl) {
+    lbl.textContent = state.countInIsNextScore
+      ? `次の新譜 ${state.autoRegenIndex}/${state.autoRegenMax}`
+      : (isAutoRegenActive() ? `新譜 ${state.autoRegenIndex}/${state.autoRegenMax}` : 'カウント');
+  }
+  const numEl = document.getElementById('countInNum');
+  if (numEl) numEl.textContent = String(n);
+
+  const dotsWrap = document.getElementById('countInDots');
+  if (dotsWrap && dotsWrap.children) {
+    for (let i = 0; i < dotsWrap.children.length; i++) {
+      const dot = dotsWrap.children[i];
+      const idx = i + 1;
+      dot.classList.toggle('filled', idx <= n);
+      dot.classList.toggle('accent', idx === 1 && idx <= n);
+      dot.classList.toggle('current', idx === n);
+    }
+  }
+}
+
 function pausePlayback() {
   state.isPlaying = false;
   if (state.isCountingIn) {
@@ -1950,6 +1925,7 @@ function pausePlayback() {
   } else {
     state.playOffsetBeats = state.currentBeat;
   }
+  updateCountInUI(false);
   stopActiveBassVoice();
   updatePlayButton();
   updateBeatIndicator(Math.max(0, state.currentBeat));
@@ -1960,6 +1936,7 @@ function stopPlayback(options = {}) {
   state.isPlaying = false;
   state.isCountingIn = false;
   state.countInIsNextScore = false;
+  updateCountInUI(false);
   if (!keepCompletedBanner) {
     state.autoRegenCompleted = false;
   }
@@ -1973,6 +1950,7 @@ function rewindToStart() {
   resetAutoRegenProgress();
   state.isCountingIn = false;
   state.countInIsNextScore = false;
+  updateCountInUI(false);
   stopActiveBassVoice();
   resetToStart();
   if (wasPlaying) {
@@ -1991,6 +1969,7 @@ function jumpToMeasure(m) {
   state.isCountingIn = false;
   state.countInIsNextScore = false;
   state.autoRegenCompleted = false;
+  updateCountInUI(false);
   state.currentBeat = targetBeat;
   state.playOffsetBeats = targetBeat;
   state.viewStartMeasure = getTargetViewStartMeasure(targetBeat);
@@ -2027,6 +2006,7 @@ function updatePlayButton() {
 }
 
 function updateCountInIndicator(countNum) {
+  updateCountInUI(true, countNum);
   const prefix = isAutoRegenActive() ? `新譜 ${state.autoRegenIndex}/${state.autoRegenMax} ・ ` : '';
   document.getElementById('beatIndicator').textContent = `${prefix}カウント ${countNum} / 4`;
 }
@@ -2082,7 +2062,7 @@ function tick(now) {
   if (state.isPlaying && audioCtx) {
     const beatsPerSec = state.bpm / 60;
 
-    // Phase 1: 4-Beat Count-In before starting (or between auto-regen scores)
+    // Phase 1: 4-Beat Count-In before starting (or between auto-regen scores when Count-In is enabled)
     if (state.isCountingIn) {
       const cElapsed = state.countInOffsetBeats + (audioCtx.currentTime - state.countInStartAudioTime) * beatsPerSec;
       if (cElapsed < 4) {
@@ -2099,6 +2079,7 @@ function tick(now) {
         const startBeat = state.countInTargetBeat;
         state.isCountingIn = false;
         state.countInIsNextScore = false;
+        updateCountInUI(false);
         state.inStandby = false;
         state.playOffsetBeats = startBeat + overshoot;
         state.playStartAudioTime = audioCtx.currentTime;
@@ -2131,11 +2112,24 @@ function tick(now) {
             state.autoRegenIndex += 1;
             stopActiveBassVoice();
             generateScore();
-            startPlayback({ useCountIn: true, isNextScore: true, initialCountOffset: overshoot });
-            // Trigger Beat 1 of the next score's count-in on the exact downbeat
-            state.lastCountInClick = 0;
-            playClick(true, true);
-            updateCountInIndicator(1);
+            if (state.autoRegenCountIn) {
+              // Mode A: 4-beat count-in before each new score
+              startPlayback({ useCountIn: true, isNextScore: true, initialCountOffset: overshoot });
+              state.lastCountInClick = 0;
+              playClick(true, true);
+              updateCountInIndicator(1);
+            } else {
+              // Mode B: Nonstop continuous — jump straight into Bar 1 Beat 1 with 0-beat gap!
+              state.inStandby = false;
+              state.isCountingIn = false;
+              state.countInIsNextScore = false;
+              updateCountInUI(false);
+              state.playStartAudioTime = audioCtx.currentTime;
+              state.playOffsetBeats = overshoot;
+              state.lastTriggeredIndex = -1;
+              state.lastClickBeat = -1;
+              beat = overshoot;
+            }
           } else {
             state.autoRegenCompleted = true;
             stopPlayback({ keepCompletedBanner: true });
@@ -2200,6 +2194,20 @@ function syncBpmUI(newBpm) {
   document.getElementById('bpmValue').textContent = String(newBpm);
 }
 
+function updateAutoRegenModeUI() {
+  const isFixed = getCurrentItem().kind === 'fixed';
+  const group = document.getElementById('autoRegenGroup');
+  if (group) {
+    group.classList.toggle('is-disabled', isFixed);
+    group.classList.toggle('is-inactive', !isFixed && !state.autoRegen);
+  }
+  const activeMode = state.autoRegenCountIn ? 'count' : 'continuous';
+  document.querySelectorAll('.autoregen-mode-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.armode === activeMode);
+    btn.disabled = isFixed;
+  });
+}
+
 function updateContextControlsUI() {
   const item = getCurrentItem();
   const isRootStudy = item.kind === 'root_study';
@@ -2241,6 +2249,7 @@ function updateContextControlsUI() {
       ? '原曲固定スコアでは自動連続新譜は使用できません'
       : '1周終わるごとに自動で新譜へ切替（10回で自動終了）';
   }
+  updateAutoRegenModeUI();
 
   if (isProg) {
     const lvInfo = THEORY_LEVELS.find(l => l.id === state.theoryLevel) || THEORY_LEVELS[0];
@@ -2410,6 +2419,7 @@ staffCanvas.addEventListener('click', (e) => {
     state.isCountingIn = false;
     state.countInIsNextScore = false;
     state.autoRegenCompleted = false;
+    updateCountInUI(false);
     state.currentBeat = ev.startBeat;
     state.playOffsetBeats = ev.startBeat;
     if (state.isPlaying && audioCtx) {
@@ -2592,6 +2602,7 @@ document.getElementById('chkLoop').addEventListener('change', (e) => {
     const chkAuto = document.getElementById('chkAutoRegen');
     if (chkAuto) chkAuto.checked = false;
   }
+  updateAutoRegenModeUI();
   if (!state.isCountingIn) updateBeatIndicator(Math.max(0, state.currentBeat));
 });
 
@@ -2603,7 +2614,28 @@ document.getElementById('chkAutoRegen').addEventListener('change', (e) => {
     const chkLoop = document.getElementById('chkLoop');
     if (chkLoop) chkLoop.checked = false;
   }
+  updateAutoRegenModeUI();
   if (!state.isCountingIn) updateBeatIndicator(Math.max(0, state.currentBeat));
+});
+
+document.querySelectorAll('.autoregen-mode-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    if (getCurrentItem().kind === 'fixed') return;
+    state.autoRegenCountIn = (btn.dataset.armode === 'count');
+    if (!state.autoRegen) {
+      state.autoRegen = true;
+      resetAutoRegenProgress();
+      const chkAuto = document.getElementById('chkAutoRegen');
+      if (chkAuto) chkAuto.checked = true;
+      if (state.loop) {
+        state.loop = false;
+        const chkLoop = document.getElementById('chkLoop');
+        if (chkLoop) chkLoop.checked = false;
+      }
+    }
+    updateAutoRegenModeUI();
+    if (!state.isCountingIn) updateBeatIndicator(Math.max(0, state.currentBeat));
+  });
 });
 
 document.getElementById('chkMetro').addEventListener('change', e => state.metronome = e.target.checked);
