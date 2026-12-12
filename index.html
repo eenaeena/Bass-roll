@@ -83,9 +83,9 @@
               <input id="chkLookahead" type="checkbox" checked />
               <span>先読み</span>
             </label>
-            <label class="checkbox-label" title="使用予定の音階・音を0〜12F指板全域に薄く表示します（実験機能）">
+            <label class="checkbox-label" title="現在コードの最低音ルート基準フォームと＋5F先の1本低い弦の同音フォームを指板上に薄く表示します">
               <input id="chkAllNotes" type="checkbox" checked />
-              <span>全音薄表示（全域）</span>
+              <span>コードフォーム薄表示</span>
             </label>
             <label class="checkbox-label">
               <input id="chkTrail" type="checkbox" />
@@ -108,7 +108,7 @@
 
     <!-- Compact Course & Controls Dock (Below Fretboard) -->
     <section class="card card-tight controls-dock">
-      <!-- Row 1: 4 Course Tabs + Items -->
+      <!-- Row 1: 3 Course Tabs + Items -->
       <div class="dock-row dock-courses">
         <div id="courseTabs" class="course-tabs" role="tablist"></div>
         <div id="presetButtons" class="preset-buttons"></div>
@@ -116,12 +116,13 @@
 
       <!-- Row 2: Context-Aware Controls -->
       <div class="dock-row dock-params">
-        <!-- Difficulty Selector (Beginner / Intermediate across all courses) -->
-        <div id="difficultyGroup" class="mini-group" title="初級（定番リズム[1111]反復・譜読み重視）／中級（2小節フレーズ・応用展開）を切り替え">
+        <!-- Difficulty Selector (Beginner / Intermediate / Advanced across all courses) -->
+        <div id="difficultyGroup" class="mini-group" title="初級（1拍目頭が必ず最低音R・No.1〜14）／中級（頭休符・ゴースト・16ビート・No.15〜28）／上級（16枠・2連ゴースト・クロスリズム・No.29〜36）">
           <span class="param-label">難易度</span>
           <div class="btn-group" id="difficultyButtons">
             <button data-difficulty="beginner" class="difficulty-btn active">初級</button>
             <button data-difficulty="intermediate" class="difficulty-btn">中級</button>
+            <button data-difficulty="advanced" class="difficulty-btn">上級</button>
           </div>
         </div>
 
@@ -145,12 +146,6 @@
         <div id="progressionLevelGroup" class="mini-group hidden">
           <label for="levelSelect" class="param-label">理論レベル</label>
           <select id="levelSelect" class="select-input"></select>
-        </div>
-
-        <!-- Selectable Fret Position across 0-12F -->
-        <div id="fretZoneGroup" class="mini-group hidden" title="覚えたい指板ポジション（0〜4F / 0〜5F / 3〜7F / 5〜9F / 7〜12F / 全域）を選択">
-          <label for="fretZoneSelect" class="param-label">ポジション</label>
-          <select id="fretZoneSelect" class="select-input"></select>
         </div>
 
         <!-- Fixed score info badge -->
@@ -184,11 +179,10 @@
         <button id="btnCloseHelp" class="modal-close" aria-label="閉じる">✕</button>
       </div>
       <ul class="help-list">
-        <li><strong>キー＆ポジション選択</strong>：まず覚えたい「<strong>キー（全24調）</strong>」と「<strong>ポジション（0〜4F〜7〜12F・全域）</strong>」を選びます。スコア左上にそのキーで使う7音が常時表示されます。</li>
+        <li><strong>キー選択＆コードフォーム表示</strong>：覚えたい「<strong>キー（全24調）</strong>」を選ぶと、スコア左上にそのキーで使う7音が常時表示されます。すべての難易度で<strong>最低音ルート</strong>を基準にし、指板上には現在コードのまとまり（基本フォーム）と<strong>＋5F先の1本低い弦の同音フォーム</strong>を薄く表示します。</li>
+        <li><strong>難易度（初級／中級／上級・定番36パターン）</strong>：「<strong>初級（No.1〜14）</strong>」は必ず1拍目頭で最低音ルートを発音、「<strong>中級（No.15〜28）</strong>」は頭休符・シンコペーション・ゴースト・16ビート導入、「<strong>上級（No.29〜36）</strong>」は2連ゴースト・クロスリズム・7th/9th・経過音を含みます。7th音を使う際はコード名も7th表記になります。</li>
         <li><strong>▶ 再生 / ⏸ 一時停止（Spaceキー）</strong>：再生を押すと <strong>4拍カウント（1・2・3・4）</strong> のあとスタートします。カウントはスコア上部ヘッダーに表示され、譜面を一切隠しません。</li>
-        <li><strong>自動新譜×10（連続）</strong>：チェックを入れると、<strong>キーを固定したままカウント無しでノンストップ連続</strong>して10回分の新譜を弾き切り、自動で停止します。「コードが動いても使う音は基本7音」を指板上で体感できます。</li>
-        <li><strong>基本コースの構成</strong>：開放弦・ルート音のみ・<strong>4小節 / 8小節 / 12小節(8+4) / 12小節ブルース / 16小節(8+8')</strong> のバリエーションで、選んだキーの音の位置を12Fまで無理なく覚えられます。</li>
-        <li><strong>難易度（初級／中級）</strong>：「<strong>初級</strong>」はベースの基本リズム10種を `[1111]` 反復で順番に巡回。「<strong>中級</strong>」では2小節単位の自然なフレーズ `[1212]` や応用展開を練習できます。</li>
+        <li><strong>自動新譜×10（連続）</strong>：チェックを入れると、<strong>キーを固定したままカウント無しでノンストップ連続</strong>して10回分の新譜を弾き切り、自動で停止します。</li>
         <li><strong>指板表記（音名／度数）</strong>：指板の丸の中を「<strong>音名</strong>」と現在小節コード基準の「<strong>度数（R, ♭3, 3, 5, ♭7 等）</strong>」で切り替えられます。</li>
       </ul>
       <div class="modal-footer">
@@ -198,7 +192,7 @@
     </div>
   </div>
 
-  <script src="courses.js?v=31"></script>
-  <script src="app.js?v=31"></script>
+  <script src="courses.js?v=32"></script>
+  <script src="app.js?v=32"></script>
 </body>
 </html>

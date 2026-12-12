@@ -175,9 +175,10 @@ const {
   KEY_SCALES,
   getKeyScaleById,
   getKeyScaleBySig,
+  CLASSIC_BASS_PATTERNS,
+  lowestRootMidi,
+  getChordFormPositions,
   THEORY_LEVELS,
-  FRET_ZONES,
-  getZoneById,
   parseChord,
   computeOptimalFingering,
   generateProgressionEvents,
@@ -195,10 +196,9 @@ const DEGREE_LABELS = ['R', '♭2', '2', '♭3', '3', '4', '♭5', '5', '♭6', 
 const state = {
   courseId: 'method',
   itemId: 'prog_4',
-  difficulty: 'beginner', // 'beginner' (初級) | 'intermediate' (中級)
+  difficulty: 'beginner', // 'beginner' (初級) | 'intermediate' (中級) | 'advanced' (上級)
   keyScaleId: 'C_maj', // User-selected Key & Scale from 24 KEY_SCALES (stays fixed during 自動新譜×10!)
   rootMotifCount: 1, // 1 (Root) | 2 (2-note) | 3 (Blues Classic)
-  fretZoneId: '0_4', // 'auto' | '0_4' | '0_5' | '3_7' | '5_9' | '7_12' | '0_12'
   fretLabelMode: 'note', // 'note' (音名) | 'degree' (コード度数)
   theoryLevel: 3,
   bpm: 78,
@@ -209,7 +209,7 @@ const state = {
   autoRegenCompleted: false,
   metronome: true,
   showLookahead: true,
-  showAllNotes: true,
+  showAllNotes: true, // Chord Form (+5F lower-string mirror) thin guide on fretboard
   showTrail: false,
   showGhost: false,
 
@@ -218,7 +218,7 @@ const state = {
   keySig: 0,
   activePreferFlat: false,
   activeKeyScale: null,
-  activeFretRange: [0, 4],
+  activeFretRange: [0, 12],
   activeScalePcs: new Set([0, 2, 4, 5, 7, 9, 11]),
   dynamicSubtitle: '',
   totalMeasures: 4,
@@ -362,7 +362,7 @@ function generateScore() {
   let rawEvents;
   let keySig = item.keySig || 0;
   let preferFlat = Boolean(item.preferFlat);
-  let fretRange = item.fretRange || [0, 5];
+  let fretRange = item.fretRange || [0, MAX_FRET];
   let fingeringOptions = {};
   let activeKeyScale = getKeyScaleById(state.keyScaleId);
   state.dynamicSubtitle = '';
@@ -377,7 +377,7 @@ function generateScore() {
     activeKeyScale = getKeyScaleById('C_maj');
     rawEvents = res.events;
   } else if (item.kind === 'scale_drill') {
-    const res = generateScalePositionDrill(item, state.keyScaleId, state.fretZoneId, state.difficulty);
+    const res = generateScalePositionDrill(item, state.keyScaleId, state.difficulty);
     state.totalMeasures = res.chords.length;
     state.chords = res.chords;
     state.dynamicSubtitle = res.subtitle;
@@ -388,7 +388,7 @@ function generateScore() {
     fingeringOptions = res.fingeringOptions || {};
     rawEvents = res.events;
   } else if (item.kind === 'root_study') {
-    const res = generateRootStudy(item, state.rootMotifCount, state.keyScaleId, state.fretZoneId, state.difficulty);
+    const res = generateRootStudy(item, state.rootMotifCount, state.keyScaleId, state.difficulty);
     state.totalMeasures = res.chords.length;
     state.chords = res.chords;
     state.dynamicSubtitle = res.subtitle;
@@ -406,32 +406,25 @@ function generateScore() {
     keySig = resolved.keySig;
     preferFlat = resolved.preferFlat;
     activeKeyScale = resolved.keyScale;
-    const zone = getZoneById(state.fretZoneId);
-    const isBoxLocked = zone.range !== null;
-    if (isBoxLocked) {
-      fretRange = zone.range;
-      fingeringOptions = { allowedStrings: [0, 1, 2, 3], strictFretRange: true };
-    } else if (state.fretZoneId === '0_12') {
-      fretRange = [0, MAX_FRET];
-    }
     const res = generateProgressionEvents(activeChords, state.theoryLevel, {
       fretRange,
       allowedStrings: [0, 1, 2, 3],
-      strictFretRange: isBoxLocked,
-      difficulty: state.difficulty,
+      strictFretRange: false,
+      difficulty: state.difficulty === 'beginner' ? 'beginner' : 'intermediate',
     });
     rawEvents = res.events;
     const lvInfo = THEORY_LEVELS.find(l => l.id === state.theoryLevel) || THEORY_LEVELS[0];
     const parts = [item.label];
     if (res.motifLabel) parts.push(res.motifLabel);
     else parts.push(lvInfo.label);
-    if (isBoxLocked || state.fretZoneId === '0_12') parts.push(zone.label);
     state.dynamicSubtitle = parts.join(' ・ ');
   } else {
     state.totalMeasures = item.bars.length;
     const isCMajorSelected = state.keyScaleId === 'C_maj';
     const shift = (isCMajorSelected && item.cMajorShift) ? item.cMajorShift : 0;
-    const tempoTag = isBeginner ? '初級（ゆったり練習テンポ）' : '中級（標準テンポ）';
+    const tempoTag = isBeginner
+      ? '初級（ゆったり練習テンポ）'
+      : (state.difficulty === 'advanced' ? '上級（ハイテンポ）' : '中級（標準テンポ）');
     if (shift) {
       keySig = 0;
       preferFlat = false;
@@ -458,7 +451,7 @@ function generateScore() {
   // Update prominent fixed-height Key & 7-Note Scale badge above staff
   updateKeyScaleBadge(item, activeKeyScale);
 
-  // Build full-neck scale pitch-class set for neck-wide dimmed guide (always shows the 7 diatonic notes!)
+  // Build scale pitch-class set
   if (item.id === 'open_basic' || item.id === 'open_move') {
     state.activeScalePcs = new Set(item.allowedMidis.map(m => ((m % 12) + 12) % 12));
   } else {
@@ -834,6 +827,7 @@ function drawRest(ctx, x, dur, layout, color) {
   ctx.save();
   ctx.fillStyle = color;
   ctx.strokeStyle = color;
+  const isDottedRest = Math.abs(dur - 3) < 0.01 || Math.abs(dur - 1.5) < 0.01 || Math.abs(dur - 0.75) < 0.01;
   if (dur >= 4) {
     ctx.fillRect(x - 7, layout.topLineY + g, 14, g * 0.48);
   } else if (dur >= 2) {
@@ -852,7 +846,8 @@ function drawRest(ctx, x, dur, layout, color) {
     ctx.beginPath();
     ctx.arc(x - 1, cy + g * 0.85, 4, Math.PI * 0.4, Math.PI * 1.45);
     ctx.stroke();
-  } else {
+  } else if (dur >= 0.49) {
+    // 8th rest (0.5) or dotted 8th rest (0.75)
     const cy = layout.topLineY + g * 2;
     ctx.beginPath();
     ctx.arc(x - 3, cy - 3, 2.8, 0, Math.PI * 2);
@@ -863,6 +858,28 @@ function drawRest(ctx, x, dur, layout, color) {
     ctx.quadraticCurveTo(x + 4, cy - 1, x + 5, cy - 5);
     ctx.lineTo(x - 2, cy + 12);
     ctx.stroke();
+  } else {
+    // 16th rest (0.25) — double flag!
+    const cy = layout.topLineY + g * 2;
+    ctx.beginPath();
+    ctx.arc(x - 2, cy - 6, 2.5, 0, Math.PI * 2);
+    ctx.arc(x - 4, cy + 1, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = 1.9;
+    ctx.beginPath();
+    ctx.moveTo(x, cy - 5);
+    ctx.quadraticCurveTo(x + 4.5, cy - 4, x + 5.5, cy - 8);
+    ctx.lineTo(x - 2.5, cy + 13);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x - 2, cy + 2);
+    ctx.quadraticCurveTo(x + 2, cy + 3, x + 3.2, cy - 1);
+    ctx.stroke();
+  }
+  if (isDottedRest) {
+    ctx.beginPath();
+    ctx.arc(x + 9.5, layout.topLineY + g * 1.5, 2.1, 0, Math.PI * 2);
+    ctx.fill();
   }
   ctx.restore();
 }
@@ -1136,47 +1153,52 @@ function renderStaff() {
       staffCtx.restore();
     }
 
-    // Note Name Label below the staff (aligned with each note's X; "×" for ghost/mute)
-    const labelText = ev.isMute ? '×' : ev.info.name;
-    staffCtx.save();
-    staffCtx.textAlign = 'center';
-    staffCtx.textBaseline = 'middle';
-    if (isCurrent) {
-      staffCtx.fillStyle = hexAlpha(strColor, theme.isLight ? 0.22 : 0.26);
-      staffCtx.beginPath();
-      const pillW = labelText.length >= 2 ? 24 : 18;
-      if (staffCtx.roundRect) staffCtx.roundRect(x - pillW / 2, noteLabelY - 8.5, pillW, 17, 5);
-      else staffCtx.rect(x - pillW / 2, noteLabelY - 8.5, pillW, 17);
-      staffCtx.fill();
-      staffCtx.fillStyle = strTextColor;
-      staffCtx.font = '800 12px system-ui, sans-serif';
-    } else {
-      staffCtx.fillStyle = (isPast || ev.isMute) ? hexAlpha(theme.muted, 0.85) : strTextColor;
-      staffCtx.font = '700 11px system-ui, sans-serif';
+    // Note Name Label below the staff (aligned with each note's X; "×" for ghost/mute; skip tied continuation)
+    if (!ev.tieFromPrev) {
+      const labelText = ev.isMute ? '×' : ev.info.name;
+      const isDense = ev.duration <= 0.26;
+      staffCtx.save();
+      staffCtx.textAlign = 'center';
+      staffCtx.textBaseline = 'middle';
+      if (isCurrent) {
+        staffCtx.fillStyle = hexAlpha(strColor, theme.isLight ? 0.22 : 0.26);
+        staffCtx.beginPath();
+        const pillW = labelText.length >= 2 ? (isDense ? 20 : 24) : (isDense ? 15 : 18);
+        if (staffCtx.roundRect) staffCtx.roundRect(x - pillW / 2, noteLabelY - 8.5, pillW, 17, 5);
+        else staffCtx.rect(x - pillW / 2, noteLabelY - 8.5, pillW, 17);
+        staffCtx.fill();
+        staffCtx.fillStyle = strTextColor;
+        staffCtx.font = isDense ? '800 10.5px system-ui, sans-serif' : '800 12px system-ui, sans-serif';
+      } else {
+        staffCtx.fillStyle = (isPast || ev.isMute) ? hexAlpha(theme.muted, 0.85) : strTextColor;
+        staffCtx.font = isDense ? '700 9.5px system-ui, sans-serif' : '700 11px system-ui, sans-serif';
+      }
+      staffCtx.fillText(labelText, x, noteLabelY);
+      staffCtx.restore();
     }
-    staffCtx.fillText(labelText, x, noteLabelY);
-    staffCtx.restore();
 
-    // Stem & 8th-note beaming
+    // Stem & 8th/16th-note beaming
     const stemDown = ev.info.staffStep >= 4;
     const stemLen = 33;
     const stemX = stemDown ? x - 6.3 : x + 6.3;
     const stemEndY = stemDown ? y + stemLen : y - stemLen;
 
     if (!isWhole) {
-      if (ev.duration === 0.5 || ev.isTriplet) {
+      const isSixteenth = ev.duration <= 0.26;
+      const isBeamable = isSixteenth || Math.abs(ev.duration - 0.5) < 0.02 || Math.abs(ev.duration - 0.75) < 0.02 || Boolean(ev.isTriplet);
+      if (isBeamable) {
         const isTrip = Boolean(ev.isTriplet);
-        const beatGroupId = isTrip ? Math.floor(ev.startBeat + 1e-4) : Math.floor(ev.startBeat / 2);
+        const beatGroupId = Math.floor(ev.startBeat + 1e-4); // clean 1-beat beam grouping for 8ths & 16ths!
         const maxLen = isTrip ? 3 : 4;
         if (curGroup.length > 0) {
           const prevTrip = Boolean(curGroup[0].ev.isTriplet);
-          const prevGroupId = prevTrip ? Math.floor(curGroup[0].ev.startBeat + 1e-4) : Math.floor(curGroup[0].ev.startBeat / 2);
+          const prevGroupId = Math.floor(curGroup[0].ev.startBeat + 1e-4);
           if (prevTrip !== isTrip || prevGroupId !== beatGroupId || curGroup.length >= maxLen) {
             eighthBeamGroups.push(curGroup);
             curGroup = [];
           }
         }
-        curGroup.push({ ev, x, y, stemX, stemDown, stemEndY, noteColor });
+        curGroup.push({ ev, x, y, stemX, stemDown, stemEndY, noteColor, isSixteenth });
       } else {
         if (curGroup.length > 0) { eighthBeamGroups.push(curGroup); curGroup = []; }
         staffCtx.save();
@@ -1204,11 +1226,20 @@ function renderStaff() {
       staffCtx.moveTo(n.stemX, n.y);
       staffCtx.lineTo(n.stemX, n.stemEndY);
       staffCtx.stroke();
+      const dir = n.stemDown ? -1 : 1;
+      // 1st flag (8th / dotted-8th / 16th)
       staffCtx.beginPath();
       staffCtx.moveTo(n.stemX, n.stemEndY);
-      const dir = n.stemDown ? -1 : 1;
       staffCtx.quadraticCurveTo(n.stemX + 9, n.stemEndY + dir * 7, n.stemX + 7, n.stemEndY + dir * 15);
       staffCtx.stroke();
+      // 2nd flag for isolated 16th note (0.25)
+      if (n.isSixteenth) {
+        const y2 = n.stemEndY + dir * 6.5;
+        staffCtx.beginPath();
+        staffCtx.moveTo(n.stemX, y2);
+        staffCtx.quadraticCurveTo(n.stemX + 9, y2 + dir * 7, n.stemX + 7, y2 + dir * 14);
+        staffCtx.stroke();
+      }
       staffCtx.restore();
     } else {
       const avgStep = grp.reduce((acc, g) => acc + g.ev.info.staffStep, 0) / grp.length;
@@ -1216,10 +1247,12 @@ function renderStaff() {
       const beamY = stemDown
         ? Math.max(...grp.map(g => g.y)) + 30
         : Math.min(...grp.map(g => g.y)) - 30;
+      const dir = stemDown ? -1 : 1; // direction inward toward noteheads
 
       staffCtx.save();
       for (const g of grp) {
         const sx = stemDown ? g.x - 6.3 : g.x + 6.3;
+        g._sx = sx;
         staffCtx.strokeStyle = g.noteColor;
         staffCtx.lineWidth = 1.7;
         staffCtx.beginPath();
@@ -1227,15 +1260,39 @@ function renderStaff() {
         staffCtx.lineTo(sx, beamY);
         staffCtx.stroke();
       }
-      const firstX = stemDown ? grp[0].x - 6.3 : grp[0].x + 6.3;
-      const lastX = stemDown ? grp[grp.length - 1].x - 6.3 : grp[grp.length - 1].x + 6.3;
+      const firstX = grp[0]._sx;
+      const lastX = grp[grp.length - 1]._sx;
+      // Primary beam (8th level)
       staffCtx.strokeStyle = theme.fg;
-      staffCtx.lineWidth = 4;
+      staffCtx.lineWidth = 3.8;
       staffCtx.lineCap = 'butt';
       staffCtx.beginPath();
       staffCtx.moveTo(firstX, beamY);
       staffCtx.lineTo(lastX, beamY);
       staffCtx.stroke();
+
+      // Secondary beam for 16th notes (0.25) — spans consecutive 16ths or draws crisp stub beam!
+      const beamY2 = beamY + dir * 6.2;
+      staffCtx.lineWidth = 3.2;
+      let idx = 0;
+      while (idx < grp.length) {
+        if (!grp[idx].isSixteenth) { idx++; continue; }
+        let endIdx = idx;
+        while (endIdx + 1 < grp.length && grp[endIdx + 1].isSixteenth) endIdx++;
+        staffCtx.beginPath();
+        if (endIdx > idx) {
+          staffCtx.moveTo(grp[idx]._sx, beamY2);
+          staffCtx.lineTo(grp[endIdx]._sx, beamY2);
+        } else {
+          // Single 16th paired with dotted-8th or 8th -> stub pointing toward neighbor
+          const sx = grp[idx]._sx;
+          const towardRight = idx === 0;
+          staffCtx.moveTo(sx, beamY2);
+          staffCtx.lineTo(sx + (towardRight ? 9 : -9), beamY2);
+        }
+        staffCtx.stroke();
+        idx = endIdx + 1;
+      }
 
       // Triplet numeral "3" centered on the beam
       if (grp[0].ev.isTriplet) {
@@ -1438,18 +1495,20 @@ function renderFretboard(now) {
   fretCtx.fillStyle = theme.woodBg;
   fretCtx.fillRect(neckLeft, topPad, neckW, neckH);
 
-  // Position Window Highlight
-  const [zMin, zMax] = state.activeFretRange || [0, 5];
-  const zoneLeft = zMin === 0 ? leftLabelW : fretXs[zMin - 1];
-  const zoneRight = zMax === 0 ? neckLeft : fretXs[Math.min(MAX_FRET, zMax)];
-  fretCtx.save();
-  fretCtx.fillStyle = theme.zoneFill;
-  fretCtx.fillRect(zoneLeft, topPad, zoneRight - zoneLeft, neckH);
-  fretCtx.strokeStyle = theme.zoneStroke;
-  fretCtx.lineWidth = 1.6;
-  fretCtx.setLineDash([5, 4]);
-  fretCtx.strokeRect(zoneLeft + 1, topPad + 1, zoneRight - zoneLeft - 2, neckH - 2);
-  fretCtx.restore();
+  // Position Window Highlight (only for narrow fixed ranges like 0F open strings or classical pieces)
+  const [zMin, zMax] = state.activeFretRange || [0, MAX_FRET];
+  if (zMin > 0 || zMax < MAX_FRET) {
+    const zoneLeft = zMin === 0 ? leftLabelW : fretXs[zMin - 1];
+    const zoneRight = zMax === 0 ? neckLeft : fretXs[Math.min(MAX_FRET, zMax)];
+    fretCtx.save();
+    fretCtx.fillStyle = theme.zoneFill;
+    fretCtx.fillRect(zoneLeft, topPad, zoneRight - zoneLeft, neckH);
+    fretCtx.strokeStyle = theme.zoneStroke;
+    fretCtx.lineWidth = 1.6;
+    fretCtx.setLineDash([5, 4]);
+    fretCtx.strokeRect(zoneLeft + 1, topPad + 1, zoneRight - zoneLeft - 2, neckH - 2);
+    fretCtx.restore();
+  }
 
   // Inlays
   fretCtx.fillStyle = theme.inlay;
@@ -1545,67 +1604,107 @@ function renderFretboard(now) {
   }
 
   const isDegreeMode = state.fretLabelMode === 'degree';
-  const activeChordObj = isDegreeMode ? getActiveMeasureChord() : null;
+  const activeChordObj = getActiveMeasureChord();
   const formatFretLabel = (midi, fallbackName) => {
     if (!isDegreeMode || midi === null || midi === undefined) return { label: fallbackName, isRoot: false, isChordTone: false };
     return midiToChordDegreeInfo(midi, activeChordObj);
   };
 
-  // 0) Experimental Full-Neck Dimmed Scale & Visible-Bar Note Map (0〜12F 全域薄表示)
+  // 0) Guitar-Style Chord Form + "+5F Lower-String Mirror" Dimmed Guide
   if (state.showAllNotes && state.events.length > 0) {
-    const winStartBeat = Math.floor(state.viewStartMeasure) * 4;
-    const winEndBeat = (Math.floor(state.viewStartMeasure) + getVisibleBarCount()) * 4;
-    const visibleExact = new Set();
-    const visiblePcs = new Set();
+    const primaryMap = new Map(); // key "s:f" -> { s, f, midi, isRoot }
+    const mirrorMap = new Map();
 
-    for (const ev of state.events) {
-      if (ev.isRest || !ev.info) continue;
-      if (ev.startBeat < winStartBeat || ev.startBeat >= winEndBeat) continue;
-      visibleExact.add(`${ev.stringIdx}:${ev.fret}`);
-      visiblePcs.add(ev.info.pc);
+    const addPrimaryAndMirror = (s, f, midi, isRoot, includeMirror = true) => {
+      if (s < 0 || s > 3 || f < 0 || f > MAX_FRET) return;
+      const pk = `${s}:${f}`;
+      const existing = primaryMap.get(pk);
+      primaryMap.set(pk, { s, f, midi, isRoot: Boolean(isRoot || (existing && existing.isRoot)) });
+      if (includeMirror) {
+        const ms = s + 1;
+        const mf = f + 5;
+        if (ms <= 3 && mf <= MAX_FRET) {
+          const mk = `${ms}:${mf}`;
+          const exM = mirrorMap.get(mk);
+          mirrorMap.set(mk, { s: ms, f: mf, midi, isRoot: Boolean(isRoot || (exM && exM.isRoot)) });
+        }
+      }
+    };
+
+    const hasChords = Boolean(state.chords && state.chords.length > 0);
+    if (hasChords) {
+      // 1) Compact lowest-root chord form for active measure's chord + its +5F lower-string mirror
+      const form = getChordFormPositions(activeChordObj);
+      for (const p of form.primary) {
+        addPrimaryAndMirror(p.stringIdx, p.fret, p.midi, p.isRoot, true);
+      }
+      // 2) Also include every scheduled note played in the active measure (e.g. 6th, 9th, passing note p)
+      const beat = Math.max(0, state.currentBeat || 0);
+      const activeM = Math.max(0, Math.min(state.totalMeasures - 1, Math.floor(beat / 4)));
+      const barStart = activeM * 4;
+      const barEnd = barStart + 4;
+      for (const ev of state.events) {
+        if (ev.isRest || ev.isMute || !ev.info) continue;
+        if (ev.startBeat < barStart - 0.001 || ev.startBeat >= barEnd - 0.001) continue;
+        const isR = (((ev.midi - activeChordObj.pc) % 12) + 12) % 12 === 0;
+        addPrimaryAndMirror(ev.stringIdx, ev.fret, ev.midi, isR, true);
+      }
+    } else {
+      // Open strings (no chord progression): highlight scheduled open strings cleanly
+      const winStartBeat = Math.floor(state.viewStartMeasure) * 4;
+      const winEndBeat = (Math.floor(state.viewStartMeasure) + getVisibleBarCount()) * 4;
+      for (const ev of state.events) {
+        if (ev.isRest || ev.isMute || !ev.info) continue;
+        if (ev.startBeat < winStartBeat || ev.startBeat >= winEndBeat) continue;
+        addPrimaryAndMirror(ev.stringIdx, ev.fret, ev.midi, false, zMax > 0);
+      }
     }
 
-    for (let s = 0; s < STRINGS.length; s++) {
-      const col = STRINGS[s].color;
-      for (let f = 0; f <= MAX_FRET; f++) {
-        const midi = STRINGS[s].openMidi + f;
-        const pc = ((midi % 12) + 12) % 12;
-        const key = `${s}:${f}`;
-        const isExactVisible = visibleExact.has(key);
-        const isInScale = state.activeScalePcs.has(pc) || visiblePcs.has(pc);
-        if (!isExactVisible && !isInScale) continue;
+    // Remove any mirror entries that overlap a primary entry
+    for (const pk of primaryMap.keys()) mirrorMap.delete(pk);
 
-        const pt = getFretXY(s, f);
-        const info = midiToInfo(midi, state.keySig, state.activePreferFlat);
-        const deg = formatFretLabel(midi, info.name);
+    // Draw Mirror (+5F lower-string equivalent form) first so Primary stays crisp on top
+    for (const mPos of mirrorMap.values()) {
+      const col = STRINGS[mPos.s].color;
+      const pt = getFretXY(mPos.s, mPos.f);
+      const info = midiToInfo(mPos.midi, state.keySig, state.activePreferFlat);
+      const deg = formatFretLabel(mPos.midi, info.name);
+      const isRoot = mPos.isRoot || deg.isRoot;
 
-        fretCtx.save();
-        if (isExactVisible) {
-          // Primary scheduled position in the visible 4-bar window
-          fretCtx.beginPath();
-          fretCtx.arc(pt.x, pt.y, deg.isRoot ? 13.0 : 12.6, 0, Math.PI * 2);
-          fretCtx.fillStyle = hexAlpha(col, deg.isRoot ? (theme.isLight ? 0.34 : 0.30) : (theme.isLight ? 0.26 : 0.22));
-          fretCtx.fill();
-          fretCtx.strokeStyle = hexAlpha(col, deg.isRoot ? 0.90 : (theme.isLight ? 0.68 : 0.58));
-          fretCtx.lineWidth = deg.isRoot ? 2.0 : 1.5;
-          fretCtx.stroke();
-          fretCtx.fillStyle = hexAlpha(theme.fg, deg.isRoot ? 0.96 : 0.88);
-          drawFretNoteText(fretCtx, deg.label, pt.x, pt.y, 11.8, deg.isRoot ? '800' : '700');
-        } else {
-          // Experimental neck-wide same-scale / same-pitch dim guide across 0-12F
-          const emphasis = isDegreeMode ? (deg.isRoot ? 1.55 : (deg.isChordTone ? 1.25 : 0.85)) : 1.0;
-          fretCtx.beginPath();
-          fretCtx.arc(pt.x, pt.y, deg.isRoot ? 11.6 : 11.0, 0, Math.PI * 2);
-          fretCtx.fillStyle = hexAlpha(col, (theme.isLight ? 0.11 : 0.09) * emphasis);
-          fretCtx.fill();
-          fretCtx.strokeStyle = hexAlpha(col, Math.min(0.75, (theme.isLight ? 0.30 : 0.25) * emphasis));
-          fretCtx.lineWidth = deg.isRoot ? 1.6 : 1.1;
-          fretCtx.stroke();
-          fretCtx.fillStyle = hexAlpha(theme.fg, Math.min(0.86, (theme.isLight ? 0.52 : 0.46) * emphasis));
-          drawFretNoteText(fretCtx, deg.label, pt.x, pt.y, 10.6, deg.isRoot ? '700' : '600');
-        }
-        fretCtx.restore();
-      }
+      fretCtx.save();
+      fretCtx.beginPath();
+      fretCtx.arc(pt.x, pt.y, isRoot ? 12.2 : 11.4, 0, Math.PI * 2);
+      fretCtx.fillStyle = hexAlpha(col, isRoot ? (theme.isLight ? 0.20 : 0.17) : (theme.isLight ? 0.13 : 0.11));
+      fretCtx.fill();
+      fretCtx.strokeStyle = hexAlpha(col, isRoot ? 0.72 : (theme.isLight ? 0.48 : 0.40));
+      fretCtx.lineWidth = isRoot ? 1.8 : 1.3;
+      fretCtx.setLineDash([3.5, 2.5]);
+      fretCtx.stroke();
+      fretCtx.setLineDash([]);
+      fretCtx.fillStyle = hexAlpha(theme.fg, isRoot ? 0.80 : 0.65);
+      drawFretNoteText(fretCtx, deg.label, pt.x, pt.y, 10.8, isRoot ? '800' : '700');
+      fretCtx.restore();
+    }
+
+    // Draw Primary Chord Form (lowest-root guitar-style block)
+    for (const pPos of primaryMap.values()) {
+      const col = STRINGS[pPos.s].color;
+      const pt = getFretXY(pPos.s, pPos.f);
+      const info = midiToInfo(pPos.midi, state.keySig, state.activePreferFlat);
+      const deg = formatFretLabel(pPos.midi, info.name);
+      const isRoot = pPos.isRoot || deg.isRoot;
+
+      fretCtx.save();
+      fretCtx.beginPath();
+      fretCtx.arc(pt.x, pt.y, isRoot ? 13.4 : 12.4, 0, Math.PI * 2);
+      fretCtx.fillStyle = hexAlpha(col, isRoot ? (theme.isLight ? 0.36 : 0.32) : (theme.isLight ? 0.25 : 0.22));
+      fretCtx.fill();
+      fretCtx.strokeStyle = hexAlpha(col, isRoot ? 0.94 : (theme.isLight ? 0.68 : 0.58));
+      fretCtx.lineWidth = isRoot ? 2.2 : 1.5;
+      fretCtx.stroke();
+      fretCtx.fillStyle = hexAlpha(theme.fg, isRoot ? 0.98 : 0.88);
+      drawFretNoteText(fretCtx, deg.label, pt.x, pt.y, 11.8, isRoot ? '800' : '700');
+      fretCtx.restore();
     }
   }
 
@@ -2213,7 +2312,6 @@ function syncBpmUI(newBpm) {
 function updateContextControlsUI() {
   const item = getCurrentItem();
   const isOpenDrill = item.kind === 'drill';
-  const isScaleDrill = item.kind === 'scale_drill';
   const isRootStudy = item.kind === 'root_study';
   const isProg = item.kind === 'progression';
   const isFixed = item.kind === 'fixed';
@@ -2221,7 +2319,6 @@ function updateContextControlsUI() {
   // Hide motif selector on "3. ルート音のみ" (rootOnly), show on Blues 12-bar
   document.getElementById('rootMotifGroup').classList.toggle('hidden', !isRootStudy || Boolean(item.rootOnly));
   document.getElementById('progressionLevelGroup').classList.toggle('hidden', !isProg);
-  document.getElementById('fretZoneGroup').classList.toggle('hidden', !(isScaleDrill || isRootStudy || isProg));
   document.getElementById('fixedScoreGroup').classList.toggle('hidden', !isFixed);
 
   const keySel = document.getElementById('keySelect');
@@ -2235,14 +2332,6 @@ function updateContextControlsUI() {
     motif3Btn.textContent = (isRootStudy && item.studyType === 'blues12')
       ? 'ブルース定番'
       : '3音(トライアド)';
-  }
-
-  // Update "auto" option label contextually
-  const zoneSel = document.getElementById('fretZoneSelect');
-  if (zoneSel && zoneSel.options && zoneSel.options.length > 0) {
-    zoneSel.options[0].textContent = isRootStudy
-      ? (item.studyType === 'blues12' ? '標準（ブルース定番域）' : '3〜4弦限定（標準）')
-      : (isScaleDrill ? '0〜4F（ロー・標準）' : '標準（自動）');
   }
 
   const btnRegen = document.getElementById('btnRegen');
@@ -2279,26 +2368,24 @@ function selectItem(itemId) {
     if (found) {
       state.courseId = c.id;
       state.itemId = found.id;
-      if (found.kind === 'scale_drill') {
-        // Preserve user's chosen fret position across 4/8/12/16-bar scale drills!
-        if (!state.fretZoneId || state.fretZoneId === 'auto') {
-          state.fretZoneId = found.defaultFretZone || '0_4';
-        }
-        document.getElementById('fretZoneSelect').value = state.fretZoneId;
-      } else if (found.kind === 'root_study') {
+      if (found.kind === 'root_study') {
         state.rootMotifCount = found.rootOnly ? 1 : (found.defaultMotifCount || 1);
-        if (!state.fretZoneId) state.fretZoneId = found.defaultFretZone || 'auto';
-        document.getElementById('fretZoneSelect').value = state.fretZoneId;
       } else if (found.kind === 'progression') {
         const baseLv = found.defaultLevel || 3;
-        state.theoryLevel = state.difficulty === 'beginner' ? Math.min(baseLv, 3) : baseLv;
-        state.fretZoneId = found.defaultFretZone || 'auto';
+        state.theoryLevel = state.difficulty === 'beginner'
+          ? Math.min(baseLv, 3)
+          : state.difficulty === 'advanced'
+            ? Math.max(baseLv, 6)
+            : baseLv;
         document.getElementById('levelSelect').value = String(state.theoryLevel);
-        document.getElementById('fretZoneSelect').value = state.fretZoneId;
       }
       if (found.defaultBpm) {
-        const targetBpm = (found.kind === 'fixed' && state.difficulty === 'beginner')
-          ? Math.round(found.defaultBpm * 0.85)
+        const targetBpm = found.kind === 'fixed'
+          ? (state.difficulty === 'beginner'
+              ? Math.round(found.defaultBpm * 0.85)
+              : state.difficulty === 'advanced'
+                ? Math.round(found.defaultBpm * 1.10)
+                : found.defaultBpm)
           : found.defaultBpm;
         syncBpmUI(targetBpm);
       }
@@ -2394,19 +2481,6 @@ function populateLevelSelect() {
     if (lv.id === state.theoryLevel) opt.selected = true;
     sel.appendChild(opt);
   }
-}
-
-function populateFretZoneSelect() {
-  const sel = document.getElementById('fretZoneSelect');
-  sel.innerHTML = '';
-  for (const z of FRET_ZONES) {
-    const opt = document.createElement('option');
-    opt.value = z.id;
-    opt.textContent = z.label;
-    if (z.id === state.fretZoneId) opt.selected = true;
-    sel.appendChild(opt);
-  }
-  sel.value = state.fretZoneId;
 }
 
 function updateMotifButtons() {
@@ -2542,8 +2616,18 @@ document.querySelectorAll('.difficulty-btn').forEach(btn => {
     if (item && item.kind === 'fixed' && item.defaultBpm) {
       const targetBpm = nextDiff === 'beginner'
         ? Math.round(item.defaultBpm * 0.85)
-        : item.defaultBpm;
+        : nextDiff === 'advanced'
+          ? Math.round(item.defaultBpm * 1.10)
+          : item.defaultBpm;
       syncBpmUI(targetBpm);
+    } else if (item && item.kind === 'progression') {
+      const baseLv = item.defaultLevel || 3;
+      state.theoryLevel = nextDiff === 'beginner'
+        ? Math.min(baseLv, 3)
+        : nextDiff === 'advanced'
+          ? Math.max(baseLv, 6)
+          : baseLv;
+      document.getElementById('levelSelect').value = String(state.theoryLevel);
     }
     resetAutoRegenProgress();
     updateContextControlsUI();
@@ -2588,14 +2672,6 @@ document.querySelectorAll('.fretlabel-btn').forEach(btn => {
     state.fretLabelMode = nextMode;
     updateFretLabelButtons();
   });
-});
-
-document.getElementById('fretZoneSelect').addEventListener('change', (e) => {
-  state.fretZoneId = e.target.value;
-  resetAutoRegenProgress();
-  stopActiveBassVoice();
-  generateScore();
-  if (state.isPlaying) startPlayback({ useCountIn: true });
 });
 
 document.getElementById('levelSelect').addEventListener('change', (e) => {
@@ -2669,7 +2745,6 @@ const savedTheme = (() => { try { return localStorage.getItem('bass-roll-theme')
 applyTheme(savedTheme || 'dark');
 populateKeySelect();
 populateLevelSelect();
-populateFretZoneSelect();
 renderCourseTabs();
 renderItemControls();
 updateDifficultyButtons();
