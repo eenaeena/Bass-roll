@@ -470,15 +470,30 @@ function generateScore() {
 let audioCtx = null;
 let activeBassVoice = null;
 
+// Monotonic high-precision clock (seconds) — never freezes even on Windows PCs
+// where AudioContext.currentTime stays at 0 (no audio output device, WASAPI suspend, etc.)
+function getClockSec() {
+  if (typeof performance !== 'undefined' && typeof performance.now === 'function') {
+    return performance.now() / 1000;
+  }
+  return Date.now() / 1000;
+}
+
 function ensureAudio() {
-  if (!audioCtx) {
-    const AC = window.AudioContext || window.webkitAudioContext;
-    audioCtx = new AC();
+  try {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      audioCtx = new AC();
+    }
+    if (audioCtx.state === 'suspended' && typeof audioCtx.resume === 'function') {
+      const p = audioCtx.resume();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    }
+    return audioCtx;
+  } catch (_) {
+    return null;
   }
-  if (audioCtx.state === 'suspended') {
-    audioCtx.resume();
-  }
-  return audioCtx;
 }
 
 function midiToFreq(midi) {
@@ -489,8 +504,8 @@ function stopActiveBassVoice() {
   if (!activeBassVoice || !audioCtx) return;
   const { amp, oscs } = activeBassVoice;
   activeBassVoice = null;
-  const now = audioCtx.currentTime;
   try {
+    const now = audioCtx.currentTime;
     amp.gain.cancelScheduledValues(now);
     amp.gain.setValueAtTime(Math.max(0.0001, amp.gain.value), now);
     amp.gain.exponentialRampToValueAtTime(0.0005, now + 0.022);
@@ -502,116 +517,125 @@ function stopActiveBassVoice() {
 
 function playBassNote(midi, fullDurationSec = 0.5) {
   const ctx = ensureAudio();
+  if (!ctx || ctx.state === 'closed') return;
   stopActiveBassVoice();
 
-  const now = ctx.currentTime;
-  const freq = midiToFreq(midi);
-  const fullDur = Math.max(0.12, Math.min(fullDurationSec, 12.0));
-  const isLongNote = fullDur >= 1.2;
-  const gateDur = fullDur * (isLongNote ? 0.97 : 0.91);
-  const releaseSec = Math.min(0.06, Math.max(0.02, fullDur * 0.05));
-  const decayEnd = Math.min(isLongNote ? 0.16 : 0.12, gateDur * 0.35);
+  try {
+    const now = ctx.currentTime;
+    const freq = midiToFreq(midi);
+    const fullDur = Math.max(0.12, Math.min(fullDurationSec, 12.0));
+    const isLongNote = fullDur >= 1.2;
+    const gateDur = fullDur * (isLongNote ? 0.97 : 0.91);
+    const releaseSec = Math.min(0.06, Math.max(0.02, fullDur * 0.05));
+    const decayEnd = Math.min(isLongNote ? 0.16 : 0.12, gateDur * 0.35);
 
-  const osc1 = ctx.createOscillator();
-  osc1.type = 'triangle';
-  osc1.frequency.setValueAtTime(freq, now);
+    const osc1 = ctx.createOscillator();
+    osc1.type = 'triangle';
+    osc1.frequency.setValueAtTime(freq, now);
 
-  const osc2 = ctx.createOscillator();
-  osc2.type = 'sawtooth';
-  osc2.frequency.setValueAtTime(freq, now);
+    const osc2 = ctx.createOscillator();
+    osc2.type = 'sawtooth';
+    osc2.frequency.setValueAtTime(freq, now);
 
-  const oscSub = ctx.createOscillator();
-  oscSub.type = 'sine';
-  oscSub.frequency.setValueAtTime(freq * 2, now);
+    const oscSub = ctx.createOscillator();
+    oscSub.type = 'sine';
+    oscSub.frequency.setValueAtTime(freq * 2, now);
 
-  const g1 = ctx.createGain();
-  g1.gain.value = 0.65;
-  const g2 = ctx.createGain();
-  g2.gain.value = 0.26;
-  const gSub = ctx.createGain();
-  gSub.gain.value = 0.14;
+    const g1 = ctx.createGain();
+    g1.gain.value = 0.65;
+    const g2 = ctx.createGain();
+    g2.gain.value = 0.26;
+    const gSub = ctx.createGain();
+    gSub.gain.value = 0.14;
 
-  const filter = ctx.createBiquadFilter();
-  filter.type = 'lowpass';
-  filter.Q.value = 1.5;
-  filter.frequency.setValueAtTime(Math.min(1800, freq * 14), now);
-  filter.frequency.exponentialRampToValueAtTime(Math.max(240, freq * 4.2), now + Math.min(0.18, gateDur));
-  if (gateDur > 0.20) {
-    filter.frequency.exponentialRampToValueAtTime(Math.max(200, freq * (isLongNote ? 3.3 : 3.0)), now + gateDur);
-  }
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.Q.value = 1.5;
+    filter.frequency.setValueAtTime(Math.min(1800, freq * 14), now);
+    filter.frequency.exponentialRampToValueAtTime(Math.max(240, freq * 4.2), now + Math.min(0.18, gateDur));
+    if (gateDur > 0.20) {
+      filter.frequency.exponentialRampToValueAtTime(Math.max(200, freq * (isLongNote ? 3.3 : 3.0)), now + gateDur);
+    }
 
-  const amp = ctx.createGain();
-  amp.gain.setValueAtTime(0.0001, now);
-  amp.gain.linearRampToValueAtTime(0.58, now + 0.008);
-  amp.gain.exponentialRampToValueAtTime(0.43, now + decayEnd);
-  if (gateDur > decayEnd + 0.01) {
-    amp.gain.exponentialRampToValueAtTime(isLongNote ? 0.35 : 0.30, now + gateDur);
-  }
-  amp.gain.exponentialRampToValueAtTime(0.0006, now + gateDur + releaseSec);
+    const amp = ctx.createGain();
+    amp.gain.setValueAtTime(0.0001, now);
+    amp.gain.linearRampToValueAtTime(0.58, now + 0.008);
+    amp.gain.exponentialRampToValueAtTime(0.43, now + decayEnd);
+    if (gateDur > decayEnd + 0.01) {
+      amp.gain.exponentialRampToValueAtTime(isLongNote ? 0.35 : 0.30, now + gateDur);
+    }
+    amp.gain.exponentialRampToValueAtTime(0.0006, now + gateDur + releaseSec);
 
-  osc1.connect(g1).connect(filter);
-  osc2.connect(g2).connect(filter);
-  oscSub.connect(gSub).connect(filter);
-  filter.connect(amp).connect(ctx.destination);
+    osc1.connect(g1).connect(filter);
+    osc2.connect(g2).connect(filter);
+    oscSub.connect(gSub).connect(filter);
+    filter.connect(amp).connect(ctx.destination);
 
-  osc1.start(now);
-  osc2.start(now);
-  oscSub.start(now);
-  const stopAt = now + gateDur + releaseSec + 0.02;
-  osc1.stop(stopAt);
-  osc2.stop(stopAt);
-  oscSub.stop(stopAt);
+    osc1.start(now);
+    osc2.start(now);
+    oscSub.start(now);
+    const stopAt = now + gateDur + releaseSec + 0.02;
+    osc1.stop(stopAt);
+    osc2.stop(stopAt);
+    oscSub.stop(stopAt);
 
-  const voice = { amp, oscs: [osc1, osc2, oscSub] };
-  activeBassVoice = voice;
-  osc1.onended = () => {
-    if (activeBassVoice === voice) activeBassVoice = null;
-  };
+    const voice = { amp, oscs: [osc1, osc2, oscSub] };
+    activeBassVoice = voice;
+    osc1.onended = () => {
+      if (activeBassVoice === voice) activeBassVoice = null;
+    };
+  } catch (_) {}
 }
 
 // Percussive electric bass ghost/muted note ("×" thump)
 function playBassMute() {
   const ctx = ensureAudio();
+  if (!ctx || ctx.state === 'closed') return;
   stopActiveBassVoice();
-  const now = ctx.currentTime;
+  try {
+    const now = ctx.currentTime;
 
-  // Low damped string thump
-  const osc = ctx.createOscillator();
-  osc.type = 'triangle';
-  osc.frequency.setValueAtTime(110, now);
-  osc.frequency.exponentialRampToValueAtTime(46, now + 0.045);
+    // Low damped string thump
+    const osc = ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(110, now);
+    osc.frequency.exponentialRampToValueAtTime(46, now + 0.045);
 
-  const gain = ctx.createGain();
-  gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.linearRampToValueAtTime(0.38, now + 0.004);
-  gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.055);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.38, now + 0.004);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.055);
 
-  const filter = ctx.createBiquadFilter();
-  filter.type = 'lowpass';
-  filter.frequency.setValueAtTime(340, now);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(340, now);
 
-  osc.connect(filter).connect(gain).connect(ctx.destination);
-  osc.start(now);
-  osc.stop(now + 0.06);
+    osc.connect(filter).connect(gain).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.06);
+  } catch (_) {}
 }
 
 function playClick(isAccent, force = false) {
   if (!force && !state.metronome) return;
   const ctx = ensureAudio();
-  const now = ctx.currentTime;
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = 'sine';
-  osc.frequency.setValueAtTime(isAccent ? 1150 : 760, now);
-  osc.frequency.exponentialRampToValueAtTime(isAccent ? 600 : 420, now + 0.035);
+  if (!ctx || ctx.state === 'closed') return;
+  try {
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(isAccent ? 1150 : 760, now);
+    osc.frequency.exponentialRampToValueAtTime(isAccent ? 600 : 420, now + 0.035);
 
-  gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.linearRampToValueAtTime(isAccent ? 0.18 : 0.10, now + 0.003);
-  gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.045);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(isAccent ? 0.18 : 0.10, now + 0.003);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.045);
 
-  osc.connect(gain).connect(ctx.destination);
-  osc.start(now);
-  osc.stop(now + 0.05);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.05);
+  } catch (_) {}
 }
 
 // =========================================================================
@@ -1961,7 +1985,8 @@ function resetLoopProgress() {
 
 function startPlayback(options = {}) {
   const { useCountIn = true, isNextScore = false, initialCountOffset = 0 } = options;
-  const ctx = ensureAudio();
+  ensureAudio();
+  const clockNow = getClockSec();
   if (!isNextScore && (state.loopCompleted || state.inStandby)) {
     resetLoopProgress();
   }
@@ -1975,7 +2000,7 @@ function startPlayback(options = {}) {
 
   if (useCountIn) {
     state.isCountingIn = true;
-    state.countInStartAudioTime = ctx.currentTime;
+    state.countInStartAudioTime = clockNow;
     state.countInOffsetBeats = initialCountOffset;
     state.countInBeat = initialCountOffset;
     state.lastCountInClick = -1;
@@ -1988,7 +2013,7 @@ function startPlayback(options = {}) {
     state.isCountingIn = false;
     state.countInIsNextScore = false;
     updateCountInUI(false);
-    state.playStartAudioTime = ctx.currentTime;
+    state.playStartAudioTime = clockNow;
     if (state.inStandby) {
       const sb = getCurrentStandbyBeat();
       state.inStandby = false;
@@ -2108,8 +2133,8 @@ function jumpToMeasure(m) {
   state.currentBeat = targetBeat;
   state.playOffsetBeats = targetBeat;
   state.viewStartMeasure = getTargetViewStartMeasure(targetBeat);
-  if (state.isPlaying && audioCtx) {
-    state.playStartAudioTime = audioCtx.currentTime;
+  if (state.isPlaying) {
+    state.playStartAudioTime = getClockSec();
     state.lastTriggeredIndex = -1;
     state.lastClickBeat = -1;
   } else {
@@ -2202,12 +2227,15 @@ function updateMeasureProgressUI(activeMeasure, force = false) {
 }
 
 function tick(now) {
-  if (state.isPlaying && audioCtx) {
+  requestAnimationFrame(tick);
+
+  if (state.isPlaying) {
     const beatsPerSec = state.bpm / 60;
+    const clockNow = getClockSec();
 
     // Phase 1: 4-Beat Count-In before starting
     if (state.isCountingIn) {
-      const cElapsed = state.countInOffsetBeats + (audioCtx.currentTime - state.countInStartAudioTime) * beatsPerSec;
+      const cElapsed = state.countInOffsetBeats + (clockNow - state.countInStartAudioTime) * beatsPerSec;
       if (cElapsed < 4) {
         state.countInBeat = cElapsed;
         const cInt = Math.floor(cElapsed);
@@ -2225,7 +2253,7 @@ function tick(now) {
         updateCountInUI(false);
         state.inStandby = false;
         state.playOffsetBeats = startBeat + overshoot;
-        state.playStartAudioTime = audioCtx.currentTime;
+        state.playStartAudioTime = clockNow;
         if (startBeat > 0) {
           const curIdx = findEventIndexAtBeat(state.playOffsetBeats);
           if (curIdx !== -1 && (state.playOffsetBeats - state.events[curIdx].startBeat) > 0.06) {
@@ -2245,7 +2273,7 @@ function tick(now) {
 
     // Phase 2: Active Score Playback
     if (state.isPlaying && !state.isCountingIn) {
-      const elapsedSec = audioCtx.currentTime - state.playStartAudioTime;
+      const elapsedSec = clockNow - state.playStartAudioTime;
       let beat = state.playOffsetBeats + elapsedSec * beatsPerSec;
 
       if (beat >= state.totalBeats) {
@@ -2262,14 +2290,14 @@ function tick(now) {
             state.isCountingIn = false;
             state.countInIsNextScore = false;
             updateCountInUI(false);
-            state.playStartAudioTime = audioCtx.currentTime;
+            state.playStartAudioTime = clockNow;
             state.playOffsetBeats = overshoot;
             state.lastTriggeredIndex = -1;
             state.lastClickBeat = -1;
             beat = overshoot;
           } else {
             beat = beat % state.totalBeats;
-            state.playStartAudioTime = audioCtx.currentTime;
+            state.playStartAudioTime = clockNow;
             state.playOffsetBeats = beat;
             state.lastTriggeredIndex = -1;
             state.lastClickBeat = -1;
@@ -2318,7 +2346,6 @@ function tick(now) {
 
   renderStaff();
   renderFretboard(now);
-  requestAnimationFrame(tick);
 }
 
 // =========================================================================
@@ -2527,8 +2554,8 @@ staffCanvas.addEventListener('click', (e) => {
     updateCountInUI(false);
     state.currentBeat = ev.startBeat;
     state.playOffsetBeats = ev.startBeat;
-    if (state.isPlaying && audioCtx) {
-      state.playStartAudioTime = audioCtx.currentTime;
+    if (state.isPlaying) {
+      state.playStartAudioTime = getClockSec();
       state.lastTriggeredIndex = -1;
       state.lastClickBeat = -1;
     } else {
@@ -2668,13 +2695,14 @@ document.querySelectorAll('.fretlabel-btn').forEach(btn => {
 
 document.getElementById('bpmSlider').addEventListener('input', (e) => {
   const newBpm = Number(e.target.value);
-  if (state.isPlaying && audioCtx) {
+  if (state.isPlaying) {
+    const clockNow = getClockSec();
     if (state.isCountingIn) {
       state.countInOffsetBeats = state.countInBeat;
-      state.countInStartAudioTime = audioCtx.currentTime;
+      state.countInStartAudioTime = clockNow;
     } else {
       state.playOffsetBeats = state.currentBeat;
-      state.playStartAudioTime = audioCtx.currentTime;
+      state.playStartAudioTime = clockNow;
     }
   }
   state.bpm = newBpm;
