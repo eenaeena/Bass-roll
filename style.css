@@ -703,3 +703,282 @@ body {
 .hidden {
   display: none !important;
 }
+
+/* Mobile-only helpers (hidden on desktop so PC layout stays unchanged) */
+.mobile-only-btn {
+  display: none;
+}
+
+.mobile-status-bar {
+  display: none;
+}
+
+.settings-dock-header {
+  display: none;
+}
+
+/* =========================================================================
+   Mobile Compact 1-Screen Stage (Play/Watch/Fretboard without scrolling)
+   ========================================================================= */
+@media (max-width: 768px) {
+  .container {
+    padding: 4px 6px 24px;
+    gap: 5px;
+  }
+
+  .mobile-only-btn {
+    display: inline-flex;
+  }
+
+  /* Sticky 1-row compact transport bar at top of viewport */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    padding: 5px 7px;
+    gap: 4px;
+    border-radius: 9px;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    background: color-mix(in srgb, var(--card) 94%, transparent);
+    backdrop-filter: blur(8px);
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.22);
+  }
+
+  .topbar-left {
+    gap: 4px;
+    flex-wrap: nowrap;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .topbar-right {
+    gap: 4px;
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+  }
+
+  .topbar .brand,
+  .topbar .select-pill,
+  .topbar .btn-text {
+    display: none;
+  }
+
+  .topbar .btn-sm {
+    padding: 5px 8px;
+    font-size: 12px;
+    line-height: 1.1;
+    white-space: nowrap;
+  }
+
+  #btnPlay {
+    padding: 5px 11px;
+    font-weight: 800;
+  }
+
+  .bpm-inline {
+    padding: 2px 6px;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .bpm-label {
+    font-size: 10px;
+  }
+
+  .bpm-inline input[type="range"] {
+    width: 56px;
+  }
+
+  .bpm-value {
+    font-size: 11px;
+    min-width: 22px;
+  }
+
+  /* Always-visible Current-Settings Summary Strip */
+  .mobile-status-bar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding: 3px 6px;
+    border-radius: 8px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    cursor: pointer;
+  }
+
+  .mobile-status-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .ms-chip {
+    flex-shrink: 0;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--secondary);
+    color: var(--secondary-fg);
+    white-space: nowrap;
+  }
+
+  .ms-chip-strong {
+    background: color-mix(in srgb, var(--primary) 18%, var(--surface));
+    color: var(--primary);
+    border: 1px solid color-mix(in srgb, var(--primary) 42%, transparent);
+  }
+
+  .ms-chip-muted {
+    background: transparent;
+    color: var(--muted);
+    font-weight: 600;
+    padding: 1px 4px;
+  }
+
+  .ms-chip-muted:empty {
+    display: none;
+  }
+
+  /* Tightly packed Staff + Fretboard so both fit in 1 screen with zero scroll */
+  .stage-stack {
+    gap: 5px;
+  }
+
+  .card-stage {
+    padding: 5px 6px;
+    border-radius: 10px;
+  }
+
+  .card-header {
+    margin-bottom: 4px;
+    gap: 4px;
+    min-height: 22px;
+  }
+
+  .card-header-left {
+    gap: 4px;
+  }
+
+  /* Full description is summarized in #mobileStatusBar so staff header stays single-line */
+  #lessonBadge {
+    display: none;
+  }
+
+  .key-scale-badge {
+    font-size: 10.5px;
+    padding: 1px 6px;
+  }
+
+  .beat-indicator {
+    font-size: 10.5px;
+  }
+
+  .measure-progress {
+    display: none !important;
+  }
+
+  .countin-pill {
+    padding: 1px 7px;
+    gap: 5px;
+  }
+
+  .countin-label {
+    font-size: 10px;
+  }
+
+  .countin-num {
+    font-size: 14px;
+  }
+
+  .ci-dot {
+    width: 6px;
+    height: 6px;
+  }
+
+  .staff-canvas {
+    height: 132px;
+  }
+
+  .fret-canvas {
+    height: 150px;
+  }
+
+  .fret-footer {
+    margin-top: 4px;
+    padding: 0;
+    gap: 4px;
+  }
+
+  .fret-footer .legend-items {
+    display: none;
+  }
+
+  .visual-toggles {
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 8px;
+    padding-bottom: 1px;
+  }
+
+  .visual-toggles::-webkit-scrollbar {
+    display: none;
+  }
+
+  .visual-toggles .checkbox-label,
+  .visual-toggles .mini-group {
+    flex-shrink: 0;
+    font-size: 11px;
+  }
+
+  /* Consolidated Settings Dock below the fold */
+  .controls-dock {
+    margin-top: 8px;
+    padding: 10px;
+    gap: 10px;
+  }
+
+  .settings-dock-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .settings-dock-title {
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--fg);
+  }
+
+  .dock-params {
+    gap: 7px;
+  }
+
+  .mini-group {
+    padding: 5px 8px;
+  }
+
+  .radio-group {
+    gap: 8px;
+    padding: 4px 8px;
+    flex-wrap: wrap;
+  }
+}
+
+/* Mobile landscape (short viewport height) — pack canvases slightly tighter */
+@media (max-height: 520px) and (max-width: 960px) {
+  .staff-canvas {
+    height: 116px;
+  }
+
+  .fret-canvas {
+    height: 128px;
+  }
+}

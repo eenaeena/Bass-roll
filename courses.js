@@ -349,12 +349,78 @@ window.BASS_COURSES = (function () {
     return { kind: 'note', dur: raw };
   }
 
-  // Sequential rhythm cycler so clicking "新譜" systematically walks [1111] -> [2222] -> [3333] -> [4444]...
-  const rhythmCycleCursors = {};
+  // Persistent Shuffle-Bag pattern picker (Fisher-Yates + localStorage)
+  // Ensures EVERY pattern in a pool (e.g. Beginner #1..14, Inter #15..28, Adv #29..36, Jazz)
+  // appears evenly without duplicates before reshuffling, and remembers progress across reloads
+  // so 10-round auto-stop never traps users on patterns #1..#10!
+  const BAG_STORAGE_KEY = 'bass-roll-pattern-bags-v1';
+  const patternBags = (() => {
+    try {
+      const raw = (typeof localStorage !== 'undefined') ? localStorage.getItem(BAG_STORAGE_KEY) : null;
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch (_) {}
+    return {};
+  })();
+
+  function savePatternBags() {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(BAG_STORAGE_KEY, JSON.stringify(patternBags));
+      }
+    } catch (_) {}
+  }
+
+  function makeShuffledOrder(len, avoidFirst = -1) {
+    const arr = Array.from({ length: len }, (_, i) => i);
+    for (let i = len - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = arr[i];
+      arr[i] = arr[j];
+      arr[j] = tmp;
+    }
+    if (len > 1 && avoidFirst >= 0 && arr[0] === avoidFirst) {
+      const swapWith = 1 + Math.floor(Math.random() * (len - 1));
+      const tmp = arr[0];
+      arr[0] = arr[swapWith];
+      arr[swapWith] = tmp;
+    }
+    return arr;
+  }
+
   function nextCyclicItem(key, list) {
-    const idx = rhythmCycleCursors[key] || 0;
-    rhythmCycleCursors[key] = (idx + 1) % list.length;
-    return { item: list[idx], num: idx + 1, total: list.length };
+    const len = list.length;
+    if (len <= 1) return { item: list[0], num: 1, total: len };
+
+    let bag = patternBags[key];
+    const isValid = bag
+      && Array.isArray(bag.order)
+      && bag.order.length === len
+      && typeof bag.pos === 'number'
+      && bag.pos >= 0
+      && bag.pos < len;
+
+    if (!isValid) {
+      const prevLast = (bag && typeof bag.lastIdx === 'number') ? bag.lastIdx : -1;
+      bag = {
+        order: makeShuffledOrder(len, prevLast),
+        pos: 0,
+        lastIdx: prevLast,
+      };
+      patternBags[key] = bag;
+    }
+
+    const idx = bag.order[bag.pos];
+    bag.pos += 1;
+    bag.lastIdx = idx;
+    if (bag.pos >= len) {
+      bag.order = makeShuffledOrder(len, idx);
+      bag.pos = 0;
+    }
+    savePatternBags();
+    return { item: list[idx], num: idx + 1, total: len };
   }
 
   // Researched Essential Electric Bass Foundational Rhythms (Beginner [1111] library)

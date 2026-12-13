@@ -219,9 +219,12 @@ const state = {
   activeFretRange: [0, 12],
   activeScalePcs: new Set([0, 2, 4, 5, 7, 9, 11]),
   dynamicSubtitle: '',
+  unitMeasures: 4,
+  appendedRounds: 1,
+  roundSubtitles: [],
   totalMeasures: 4,
   totalBeats: 16,
-  viewStartMeasure: 0, // smoothly animated left edge of 4-bar sliding window
+  viewStartMeasure: 0, // smoothly animated left edge of sliding window
 
   isPlaying: false,
   inStandby: true,
@@ -276,19 +279,61 @@ function isRegenLoopActive() {
   return Boolean(state.loopMode === 'regen' && getCurrentItem().kind !== 'fixed');
 }
 
-function getVisibleBarCount() {
-  return Math.min(4, Math.max(1, state.totalMeasures));
+function getVisibleBarCount(canvasW) {
+  let w = canvasW;
+  if (!w && typeof staffCanvas !== 'undefined' && staffCanvas && staffCanvas.getBoundingClientRect) {
+    w = staffCanvas.getBoundingClientRect().width;
+  }
+  const maxBars = (w && w < 540) ? 2 : 4;
+  return Math.min(maxBars, Math.max(1, state.totalMeasures));
 }
 
 function getTargetViewStartMeasure(beat) {
   const visible = getVisibleBarCount();
   if (state.totalMeasures <= visible) return 0;
   const curM = Math.max(0, Math.floor(Math.max(0, beat) / 4));
+  if (visible <= 2) {
+    // On narrow mobile (2-bar view), keep current bar on left so the upcoming bar is always visible on the right
+    return Math.max(0, Math.min(state.totalMeasures - visible, curM));
+  }
   return Math.max(0, Math.min(state.totalMeasures - visible, curM - 1));
 }
 
+function updateMobileStatusBar(activeRoundIdx = 0) {
+  const course = getCurrentCourse();
+  const item = getCurrentItem();
+  const elCourseItem = document.getElementById('msCourseItem');
+  const elDiff = document.getElementById('msDifficulty');
+  const elKey = document.getElementById('msKey');
+  const elLoop = document.getElementById('msLoop');
+  const elPat = document.getElementById('msPattern');
+  if (!elCourseItem) return;
+
+  const shortCourse = course.id === 'method' ? '基本' : (course.id === 'jazz' ? 'ジャズ' : 'クラシック');
+  elCourseItem.textContent = `${shortCourse}・${item.label}`;
+  if (elDiff) {
+    elDiff.textContent = state.difficulty === 'beginner' ? '初級' : (state.difficulty === 'advanced' ? '上級' : '中級');
+  }
+  if (elKey) {
+    if (item.id === 'open_basic' || item.id === 'open_move') {
+      elKey.textContent = '開放弦';
+    } else {
+      const ks = state.activeKeyScale || getKeyScaleById(state.keyScaleId);
+      elKey.textContent = ks ? ks.label : '';
+    }
+  }
+  if (elLoop) {
+    const effMode = (state.loopMode === 'regen' && item.kind === 'fixed') ? 'same' : state.loopMode;
+    elLoop.textContent = effMode === 'none' ? 'ループ無し' : (effMode === 'regen' ? '新譜ループ' : 'ループ');
+  }
+  if (elPat) {
+    const sub = (state.roundSubtitles && state.roundSubtitles[activeRoundIdx]) || state.dynamicSubtitle || '';
+    elPat.textContent = sub;
+  }
+}
+
 // =========================================================================
-// 3. Score Generation & Reset
+// 3. Score Generation, Seamless Lookahead Append & Reset
 // =========================================================================
 function enrichEvents(rawEvents, fretRange, keySig = 0, preferFlat = false, fingeringOptions = {}) {
   computeOptimalFingering(rawEvents, fretRange, fingeringOptions);
@@ -354,31 +399,32 @@ function updateKeyScaleBadge(item, activeKeyScale) {
   }
 }
 
-function generateScore() {
-  const item = getCurrentItem();
+function buildSingleScoreChunk(item) {
   const isBeginner = state.difficulty === 'beginner';
   let rawEvents;
+  let chords = null;
+  let totalMeasures = 4;
   let keySig = item.keySig || 0;
   let preferFlat = Boolean(item.preferFlat);
   let fretRange = item.fretRange || [0, MAX_FRET];
   let fingeringOptions = {};
   let activeKeyScale = getKeyScaleById(state.keyScaleId);
-  state.dynamicSubtitle = '';
+  let dynamicSubtitle = '';
 
   if (item.kind === 'drill') {
-    state.totalMeasures = 4;
+    totalMeasures = 4;
     const res = generateOpenStringDrill(item, state.difficulty);
-    state.chords = null;
-    state.dynamicSubtitle = res.subtitle;
+    chords = null;
+    dynamicSubtitle = res.subtitle;
     keySig = 0;
     preferFlat = false;
     activeKeyScale = getKeyScaleById('C_maj');
     rawEvents = res.events;
   } else if (item.kind === 'scale_drill') {
     const res = generateScalePositionDrill(item, state.keyScaleId, state.difficulty);
-    state.totalMeasures = res.chords.length;
-    state.chords = res.chords;
-    state.dynamicSubtitle = res.subtitle;
+    totalMeasures = res.chords.length;
+    chords = res.chords.slice();
+    dynamicSubtitle = res.subtitle;
     keySig = res.keySig;
     preferFlat = res.preferFlat;
     activeKeyScale = res.keyScale;
@@ -387,9 +433,9 @@ function generateScore() {
     rawEvents = res.events;
   } else if (item.kind === 'root_study') {
     const res = generateRootStudy(item, state.rootMotifCount, state.keyScaleId, state.difficulty);
-    state.totalMeasures = res.chords.length;
-    state.chords = res.chords;
-    state.dynamicSubtitle = res.subtitle;
+    totalMeasures = res.chords.length;
+    chords = res.chords.slice();
+    dynamicSubtitle = res.subtitle;
     keySig = res.keySig;
     preferFlat = res.preferFlat;
     activeKeyScale = res.keyScale;
@@ -399,8 +445,8 @@ function generateScore() {
   } else if (item.kind === 'progression') {
     const resolved = resolveProgressionKey(item, state.keyScaleId);
     const activeChords = resolved.chords;
-    state.totalMeasures = activeChords.length;
-    state.chords = activeChords;
+    totalMeasures = activeChords.length;
+    chords = activeChords.slice();
     keySig = resolved.keySig;
     preferFlat = resolved.preferFlat;
     activeKeyScale = resolved.keyScale;
@@ -409,9 +455,9 @@ function generateScore() {
     fingeringOptions = res.fingeringOptions || { allowedStrings: [0, 1, 2, 3], avoidOpenStrings: true };
     const parts = [item.label];
     if (res.motifLabel) parts.push(res.motifLabel);
-    state.dynamicSubtitle = parts.join(' ・ ');
+    dynamicSubtitle = parts.join(' ・ ');
   } else {
-    state.totalMeasures = item.bars.length;
+    totalMeasures = item.bars.length;
     const isCMajorSelected = state.keyScaleId === 'C_maj';
     const shift = (isCMajorSelected && item.cMajorShift) ? item.cMajorShift : 0;
     const tempoTag = isBeginner
@@ -422,32 +468,113 @@ function generateScore() {
       preferFlat = false;
       activeKeyScale = getKeyScaleById('C_maj');
       fretRange = item.cMajorFretRange || item.fretRange;
-      state.chords = item.chords ? item.chords.map(c => transposeChordSymbol(c, shift, false)) : null;
-      state.dynamicSubtitle = `${tempoTag} ・ ${item.desc}（Cメジャー移調）`;
+      chords = item.chords ? item.chords.map(c => transposeChordSymbol(c, shift, false)) : null;
+      dynamicSubtitle = `${tempoTag} ・ ${item.desc}（Cメジャー移調）`;
       rawEvents = buildFixedEvents(transposeBars(item.bars, shift));
     } else {
       activeKeyScale = getKeyScaleBySig(keySig, false);
-      state.chords = item.chords || null;
-      state.dynamicSubtitle = `${tempoTag} ・ ${item.desc}`;
+      chords = item.chords ? item.chords.slice() : null;
+      dynamicSubtitle = `${tempoTag} ・ ${item.desc}`;
       rawEvents = buildFixedEvents(item.bars);
     }
   }
 
-  state.keySig = keySig;
-  state.activePreferFlat = preferFlat;
-  state.activeKeyScale = activeKeyScale;
-  state.activeFretRange = fretRange;
-  state.events = enrichEvents(rawEvents, fretRange, keySig, preferFlat, fingeringOptions);
+  return {
+    rawEvents,
+    chords,
+    totalMeasures,
+    keySig,
+    preferFlat,
+    activeKeyScale,
+    fretRange,
+    fingeringOptions,
+    dynamicSubtitle,
+  };
+}
+
+// Append the next freshly generated score onto the end of the current timeline
+// so 新譜ループ scrolls smoothly forward and the player can always sight-read upcoming bars in advance!
+function appendNextScoreChunk() {
+  if (!isRegenLoopActive()) return false;
+  if (state.appendedRounds >= state.loopMax) return false;
+
+  const item = getCurrentItem();
+  const chunk = buildSingleScoreChunk(item);
+  const enriched = enrichEvents(chunk.rawEvents, chunk.fretRange, chunk.keySig, chunk.preferFlat, chunk.fingeringOptions);
+  const beatOffset = state.totalMeasures * 4;
+  for (const ev of enriched) {
+    ev.startBeat += beatOffset;
+  }
+
+  state.events.push(...enriched);
+  if (state.chords && chunk.chords) {
+    state.chords.push(...chunk.chords);
+  }
+  state.totalMeasures += chunk.totalMeasures;
+  state.totalBeats = state.totalMeasures * 4;
+  state.appendedRounds += 1;
+  state.roundSubtitles.push(chunk.dynamicSubtitle || item.desc);
+
+  if (state.activeScalePcs) {
+    for (const ev of enriched) {
+      if (!ev.isRest && ev.info) state.activeScalePcs.add(ev.info.pc);
+    }
+  }
+  buildMeasureProgressUI();
+  const activeM = Math.max(0, Math.min(state.totalMeasures - 1, Math.floor(Math.max(0, state.currentBeat) / 4)));
+  updateMeasureProgressUI(activeM, true);
+  return true;
+}
+
+function trimToSingleRound() {
+  if (state.appendedRounds <= 1) return;
+  const unitM = Math.max(1, state.unitMeasures || 4);
+  const unitBeats = unitM * 4;
+  state.events = state.events.filter(ev => ev.startBeat < unitBeats - 0.001);
+  if (state.chords) {
+    state.chords = state.chords.slice(0, unitM);
+  }
+  state.totalMeasures = unitM;
+  state.totalBeats = unitBeats;
+  state.appendedRounds = 1;
+  state.roundSubtitles = state.roundSubtitles.slice(0, 1);
+  if (state.currentBeat >= unitBeats) {
+    state.currentBeat = state.currentBeat % unitBeats;
+    state.playOffsetBeats = state.currentBeat;
+    state.playStartAudioTime = getClockSec();
+    state.lastTriggeredIndex = -1;
+    state.lastClickBeat = -1;
+  }
+  state.viewStartMeasure = getTargetViewStartMeasure(Math.max(0, state.currentBeat));
+  buildMeasureProgressUI();
+  updateMeasureProgressUI(Math.floor(Math.max(0, state.currentBeat) / 4), true);
+}
+
+function generateScore() {
+  const item = getCurrentItem();
+  const chunk = buildSingleScoreChunk(item);
+
+  state.unitMeasures = chunk.totalMeasures;
+  state.appendedRounds = 1;
+  state.totalMeasures = chunk.totalMeasures;
+  state.chords = chunk.chords;
+  state.keySig = chunk.keySig;
+  state.activePreferFlat = chunk.preferFlat;
+  state.activeKeyScale = chunk.activeKeyScale;
+  state.activeFretRange = chunk.fretRange;
+  state.dynamicSubtitle = chunk.dynamicSubtitle;
+  state.roundSubtitles = [chunk.dynamicSubtitle || item.desc];
+  state.events = enrichEvents(chunk.rawEvents, chunk.fretRange, chunk.keySig, chunk.preferFlat, chunk.fingeringOptions);
   state.totalBeats = state.totalMeasures * 4;
 
   // Update prominent fixed-height Key & 7-Note Scale badge above staff
-  updateKeyScaleBadge(item, activeKeyScale);
+  updateKeyScaleBadge(item, chunk.activeKeyScale);
 
   // Build scale pitch-class set
   if (item.id === 'open_basic' || item.id === 'open_move') {
     state.activeScalePcs = new Set(item.allowedMidis.map(m => ((m % 12) + 12) % 12));
   } else {
-    const pcs = getKeyScalePcs(keySig);
+    const pcs = getKeyScalePcs(chunk.keySig);
     for (const ev of state.events) {
       if (!ev.isRest && ev.info) pcs.add(ev.info.pc);
     }
@@ -460,7 +587,15 @@ function generateScore() {
     document.getElementById('lessonBadge').textContent = item.desc;
   }
 
-  buildMeasureProgressUI();
+  // In 新譜ループ mode, pre-append round #2 right away so the player can sight-read
+  // the incoming new score smoothly as bars scroll forward!
+  if (isRegenLoopActive()) {
+    appendNextScoreChunk();
+  } else {
+    buildMeasureProgressUI();
+  }
+
+  updateMobileStatusBar(0);
   resetToStart();
 }
 
@@ -693,26 +828,28 @@ const staffCanvas = document.getElementById('staffCanvas');
 const staffCtx = staffCanvas.getContext('2d');
 
 function getStaffLayout(w, h) {
-  const visibleBars = getVisibleBarCount();
-  const lineGap = 12.5;
-  const topLineY = Math.round(h * 0.32);
+  const visibleBars = getVisibleBarCount(w);
+  const isCompactH = h < 150;
+  const isNarrow = w < 540;
+  const lineGap = isCompactH ? 10.2 : 12.5;
+  const topLineY = Math.round(h * (isCompactH ? 0.30 : 0.32));
   const bottomLineY = topLineY + lineGap * 4;
   // Standard music engraving order: Bass Clef (x=24..55) -> Key Signature -> Time Signature (4/4)
   const keySigCount = Math.abs(state.keySig || 0);
-  const keySigStartX = 63;
-  const keySigStepX = 10;
-  const keySigWidth = keySigCount > 0 ? (keySigCount * keySigStepX + 6) : 0;
-  const timeSigX = keySigCount > 0 ? Math.round(keySigStartX + keySigWidth + 11) : 74;
-  const musicStartX = Math.max(timeSigX + 32, Math.round(w * 0.105));
-  const rightPad = 24;
-  const gridW = Math.max(220, w - musicStartX - rightPad);
+  const keySigStartX = isNarrow ? 54 : 63;
+  const keySigStepX = isNarrow ? 8.5 : 10;
+  const keySigWidth = keySigCount > 0 ? (keySigCount * keySigStepX + 5) : 0;
+  const timeSigX = keySigCount > 0 ? Math.round(keySigStartX + keySigWidth + (isNarrow ? 9 : 11)) : (isNarrow ? 64 : 74);
+  const musicStartX = Math.max(timeSigX + (isNarrow ? 24 : 32), Math.round(w * (isNarrow ? 0.14 : 0.105)));
+  const rightPad = isNarrow ? 10 : 24;
+  const gridW = Math.max(160, w - musicStartX - rightPad);
   const measureW = gridW / visibleBars;
-  const measurePadL = Math.min(34, Math.max(22, Math.round(measureW * 0.14)));
-  const measurePadR = 10;
+  const measurePadL = Math.min(34, Math.max(18, Math.round(measureW * 0.14)));
+  const measurePadR = isNarrow ? 6 : 10;
   const innerW = Math.max(40, measureW - measurePadL - measurePadR);
   const innerBeatPx = innerW / 4;
   const firstBeatX = musicStartX + measurePadL;
-  const standbyX = Math.round(((timeSigX + 10) + (firstBeatX - 16)) * 0.5);
+  const standbyX = Math.round(((timeSigX + 8) + (firstBeatX - 12)) * 0.5);
   const standbyBeat = -(firstBeatX - standbyX) / innerBeatPx;
   return {
     visibleBars,
@@ -975,22 +1112,38 @@ function renderStaff() {
       staffCtx.stroke();
     }
 
-    // Left barline for measures > 0
+    const isNewRoundStart = isRegenLoopActive() && m > 0 && state.unitMeasures > 0 && (m % state.unitMeasures === 0);
+
+    // Left barline for measures > 0 (double barline at each incoming new-score boundary!)
     if (m > 0) {
-      staffCtx.strokeStyle = theme.barLine;
-      staffCtx.lineWidth = 1.4;
-      staffCtx.beginPath();
-      staffCtx.moveTo(mLeft, topLineY);
-      staffCtx.lineTo(mLeft, bottomLineY);
-      staffCtx.stroke();
+      if (isNewRoundStart) {
+        staffCtx.strokeStyle = theme.primary;
+        staffCtx.lineWidth = 1.6;
+        staffCtx.beginPath();
+        staffCtx.moveTo(mLeft - 2.5, topLineY);
+        staffCtx.lineTo(mLeft - 2.5, bottomLineY);
+        staffCtx.moveTo(mLeft + 1.5, topLineY);
+        staffCtx.lineTo(mLeft + 1.5, bottomLineY);
+        staffCtx.stroke();
+      } else {
+        staffCtx.strokeStyle = theme.barLine;
+        staffCtx.lineWidth = 1.4;
+        staffCtx.beginPath();
+        staffCtx.moveTo(mLeft, topLineY);
+        staffCtx.lineTo(mLeft, bottomLineY);
+        staffCtx.stroke();
+      }
     }
 
-    // Measure number
-    staffCtx.fillStyle = isFocus ? theme.primary : theme.muted;
-    staffCtx.font = '600 12px system-ui, sans-serif';
+    // Measure number (or round boundary marker #2, #3... in 新譜ループ)
+    staffCtx.fillStyle = (isFocus || isNewRoundStart) ? theme.primary : theme.muted;
+    staffCtx.font = isNewRoundStart ? '800 11.5px system-ui, sans-serif' : '600 12px system-ui, sans-serif';
     staffCtx.textAlign = 'left';
     staffCtx.textBaseline = 'alphabetic';
-    staffCtx.fillText(String(m + 1), mLeft + 5, 16);
+    const barLabel = isNewRoundStart
+      ? `#${Math.floor(m / state.unitMeasures) + 1}`
+      : String(isRegenLoopActive() && state.unitMeasures > 0 ? ((m % state.unitMeasures) + 1) : (m + 1));
+    staffCtx.fillText(barLabel, mLeft + 5, 16);
 
     // Chord symbol(s) (supports both 1 chord/bar and 2 chords/bar e.g. "Cmaj7 A7")
     if (state.chords && state.chords[m]) {
@@ -1382,13 +1535,15 @@ const fretCanvas = document.getElementById('fretCanvas');
 const fretCtx = fretCanvas.getContext('2d');
 
 function getFretLayout(w, h) {
-  const leftLabelW = 54;
-  const openColW = 54;
-  const rightPad = 16;
-  const topPad = 26;
-  const bottomPad = 14;
+  const isNarrow = w < 540;
+  const isCompactH = h < 160;
+  const leftLabelW = isNarrow ? 34 : 54;
+  const openColW = isNarrow ? 28 : 54;
+  const rightPad = isNarrow ? 8 : 16;
+  const topPad = isCompactH ? 20 : 26;
+  const bottomPad = isCompactH ? 10 : 14;
   const neckLeft = leftLabelW + openColW;
-  const neckW = Math.max(240, w - neckLeft - rightPad);
+  const neckW = Math.max(160, w - neckLeft - rightPad);
   const neckH = h - topPad - bottomPad;
 
   const fretXs = [neckLeft];
@@ -1987,8 +2142,12 @@ function startPlayback(options = {}) {
   const { useCountIn = true, isNextScore = false, initialCountOffset = 0 } = options;
   ensureAudio();
   const clockNow = getClockSec();
+  const wasCompletedRegen = state.loopCompleted && isRegenLoopActive();
   if (!isNextScore && (state.loopCompleted || state.inStandby)) {
     resetLoopProgress();
+  }
+  if (wasCompletedRegen) {
+    generateScore();
   }
 
   const targetBeat = (state.inStandby || state.currentBeat >= state.totalBeats - 0.05)
@@ -2177,10 +2336,10 @@ function updateCountInIndicator(countNum) {
 
 function updateBeatIndicator(beat) {
   const clamped = Math.max(0, Math.min(state.totalBeats - 0.001, beat));
-  const m = Math.floor(clamped / 4) + 1;
+  const absM = Math.floor(clamped / 4);
   const b = Math.floor(clamped % 4) + 1;
   if (state.loopMode === 'none') {
-    document.getElementById('beatIndicator').textContent = `小節 ${m} / ${state.totalMeasures} ・ 拍 ${b}`;
+    document.getElementById('beatIndicator').textContent = `小節 ${absM + 1} / ${state.totalMeasures} ・ 拍 ${b}`;
     return;
   }
   const modeLabel = isRegenLoopActive() ? '新譜' : 'ループ';
@@ -2188,14 +2347,21 @@ function updateBeatIndicator(beat) {
     document.getElementById('beatIndicator').textContent = `${modeLabel} ${state.loopMax} / ${state.loopMax} 完了！`;
     return;
   }
-  document.getElementById('beatIndicator').textContent = `${modeLabel} ${state.loopCount}/${state.loopMax} ・ 小節 ${m} / ${state.totalMeasures} ・ 拍 ${b}`;
+  if (isRegenLoopActive()) {
+    const unitM = Math.max(1, state.unitMeasures || 4);
+    const curRound = Math.min(state.loopMax, Math.floor(absM / unitM) + 1);
+    const inRoundM = (absM % unitM) + 1;
+    document.getElementById('beatIndicator').textContent = `${modeLabel} ${curRound}/${state.loopMax} ・ 小節 ${inRoundM} / ${unitM} ・ 拍 ${b}`;
+  } else {
+    document.getElementById('beatIndicator').textContent = `${modeLabel} ${state.loopCount}/${state.loopMax} ・ 小節 ${absM + 1} / ${state.totalMeasures} ・ 拍 ${b}`;
+  }
 }
 
 function buildMeasureProgressUI() {
   const wrap = document.getElementById('measureProgressWrap');
   wrap.innerHTML = '';
   state.lastProgressMeasure = -1;
-  if (state.totalMeasures <= 4) {
+  if (state.totalMeasures <= 4 || isRegenLoopActive()) {
     wrap.classList.add('hidden');
     return;
   }
@@ -2212,7 +2378,7 @@ function buildMeasureProgressUI() {
 }
 
 function updateMeasureProgressUI(activeMeasure, force = false) {
-  if (state.totalMeasures <= 4) return;
+  if (state.totalMeasures <= 4 || isRegenLoopActive()) return;
   if (!force && activeMeasure === state.lastProgressMeasure) return;
   state.lastProgressMeasure = activeMeasure;
 
@@ -2276,32 +2442,34 @@ function tick(now) {
       const elapsedSec = clockNow - state.playStartAudioTime;
       let beat = state.playOffsetBeats + elapsedSec * beatsPerSec;
 
+      // In 新譜ループ mode, proactively append the next freshly generated score
+      // ahead of the playhead so bars scroll forward smoothly without sudden jumps!
+      if (isRegenLoopActive() && state.appendedRounds < state.loopMax) {
+        const curAbsM = Math.floor(Math.max(0, beat) / 4);
+        const lookaheadMargin = Math.max(4, state.unitMeasures || 4);
+        while (state.appendedRounds < state.loopMax && curAbsM >= state.totalMeasures - lookaheadMargin) {
+          if (!appendNextScoreChunk()) break;
+        }
+      }
+
       if (beat >= state.totalBeats) {
         if (state.loopMode === 'none') {
           stopPlayback();
-        } else if (state.loopCount < state.loopMax) {
-          const overshoot = Math.max(0, beat - state.totalBeats);
-          state.loopCount += 1;
-          if (isRegenLoopActive()) {
-            stopActiveBassVoice();
-            generateScore();
-            // Always nonstop continuous (0-beat gap, key/scale locked) so player feels the 7 diatonic notes!
-            state.inStandby = false;
-            state.isCountingIn = false;
-            state.countInIsNextScore = false;
-            updateCountInUI(false);
-            state.playStartAudioTime = clockNow;
-            state.playOffsetBeats = overshoot;
-            state.lastTriggeredIndex = -1;
-            state.lastClickBeat = -1;
-            beat = overshoot;
+        } else if (isRegenLoopActive()) {
+          if (state.appendedRounds < state.loopMax && appendNextScoreChunk()) {
+            // Seamlessly continue forward into newly appended score
           } else {
-            beat = beat % state.totalBeats;
-            state.playStartAudioTime = clockNow;
-            state.playOffsetBeats = beat;
-            state.lastTriggeredIndex = -1;
-            state.lastClickBeat = -1;
+            // Safety stop: all 10 rounds of 新譜ループ completed!
+            state.loopCompleted = true;
+            stopPlayback({ keepCompletedBanner: true });
           }
+        } else if (state.loopCount < state.loopMax) {
+          state.loopCount += 1;
+          beat = beat % state.totalBeats;
+          state.playStartAudioTime = clockNow;
+          state.playOffsetBeats = beat;
+          state.lastTriggeredIndex = -1;
+          state.lastClickBeat = -1;
         } else {
           // Safety stop: always stop automatically after 10 rounds in both loop modes
           state.loopCompleted = true;
@@ -2311,8 +2479,21 @@ function tick(now) {
 
       if (state.isPlaying && !state.isCountingIn) {
         state.currentBeat = beat;
-        updateBeatIndicator(beat);
         const activeM = Math.max(0, Math.min(state.totalMeasures - 1, Math.floor(Math.max(0, beat) / 4)));
+        if (isRegenLoopActive()) {
+          const unitM = Math.max(1, state.unitMeasures || 4);
+          const roundIdx = Math.min(state.loopMax - 1, Math.floor(activeM / unitM));
+          if (state.loopCount !== roundIdx + 1) {
+            state.loopCount = roundIdx + 1;
+            const sub = state.roundSubtitles[roundIdx];
+            if (sub) {
+              state.dynamicSubtitle = sub;
+              document.getElementById('lessonBadge').textContent = sub;
+            }
+            updateMobileStatusBar(roundIdx);
+          }
+        }
+        updateBeatIndicator(beat);
         updateMeasureProgressUI(activeM, false);
 
         const intBeat = Math.floor(beat);
@@ -2712,6 +2893,12 @@ document.getElementById('bpmSlider').addEventListener('input', (e) => {
 function handleLoopModeChange(mode) {
   state.loopMode = (mode === 'none' || mode === 'regen') ? mode : 'same';
   resetLoopProgress();
+  if (isRegenLoopActive()) {
+    if (state.appendedRounds < 2) appendNextScoreChunk();
+  } else {
+    trimToSingleRound();
+  }
+  updateMobileStatusBar(0);
   if (!state.isCountingIn) updateBeatIndicator(Math.max(0, state.currentBeat));
 }
 
@@ -2726,6 +2913,27 @@ document.getElementById('radLoopSame').addEventListener('change', (e) => {
 document.getElementById('radLoopRegen').addEventListener('change', (e) => {
   if (e.target.checked) handleLoopModeChange('regen');
 });
+
+// Mobile quick navigation between stage and consolidated settings dock
+function scrollToSettingsDock() {
+  const dock = document.getElementById('settingsDock');
+  if (dock && typeof dock.scrollIntoView === 'function') {
+    dock.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+
+function scrollToStageTop() {
+  if (typeof window.scrollTo === 'function') {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+}
+
+const btnJumpSettings = document.getElementById('btnJumpSettings');
+if (btnJumpSettings) btnJumpSettings.addEventListener('click', scrollToSettingsDock);
+const mobileStatusBar = document.getElementById('mobileStatusBar');
+if (mobileStatusBar) mobileStatusBar.addEventListener('click', scrollToSettingsDock);
+const btnBackToStage = document.getElementById('btnBackToStage');
+if (btnBackToStage) btnBackToStage.addEventListener('click', scrollToStageTop);
 
 document.getElementById('chkMetro').addEventListener('change', e => state.metronome = e.target.checked);
 document.getElementById('chkLookahead').addEventListener('change', e => state.showLookahead = e.target.checked);
