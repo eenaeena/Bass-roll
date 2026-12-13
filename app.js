@@ -197,16 +197,15 @@ const state = {
   courseId: 'method',
   itemId: 'prog_4',
   difficulty: 'beginner', // 'beginner' (初級) | 'intermediate' (中級) | 'advanced' (上級)
-  keyScaleId: 'C_maj', // User-selected Key & Scale from 24 KEY_SCALES (stays fixed during 自動新譜×10!)
+  keyScaleId: 'C_maj', // User-selected Key & Scale from 24 KEY_SCALES (stays fixed during 新譜ループ!)
   rootMotifCount: 1, // 1 (Root) | 2 (2-note) | 3 (Blues Classic)
   fretLabelMode: 'note', // 'note' (音名) | 'degree' (コード度数)
   theoryLevel: 3,
   bpm: 78,
-  loop: true,
-  autoRegen: false, // Always nonstop continuous (no count-in between scores) & key-locked x10!
-  autoRegenMax: 10,
-  autoRegenIndex: 1,
-  autoRegenCompleted: false,
+  loopMode: 'same', // 'same' (今の譜面をループ) | 'regen' (新譜ループ: キー固定ノンストップ連続)
+  loopMax: 10,      // Safety stop: always stop automatically after 10 rounds
+  loopCount: 1,
+  loopCompleted: false,
   metronome: true,
   showLookahead: true,
   showAllNotes: true, // Chord Form (+5F lower-string mirror) thin guide on fretboard
@@ -274,8 +273,8 @@ function getCurrentItem() {
   return course.items.find(it => it.id === state.itemId) || course.items[0];
 }
 
-function isAutoRegenActive() {
-  return Boolean(state.autoRegen && getCurrentItem().kind !== 'fixed');
+function isRegenLoopActive() {
+  return Boolean(state.loopMode === 'regen' && getCurrentItem().kind !== 'fixed');
 }
 
 function getVisibleBarCount() {
@@ -1949,17 +1948,16 @@ function findEventIndexAtBeat(beat) {
   return -1;
 }
 
-function resetAutoRegenProgress() {
-  state.autoRegenIndex = 1;
-  state.autoRegenCompleted = false;
+function resetLoopProgress() {
+  state.loopCount = 1;
+  state.loopCompleted = false;
 }
 
 function startPlayback(options = {}) {
   const { useCountIn = true, isNextScore = false, initialCountOffset = 0 } = options;
   const ctx = ensureAudio();
-  if (!isNextScore && isAutoRegenActive() && (state.autoRegenCompleted || state.inStandby)) {
-    state.autoRegenIndex = 1;
-    state.autoRegenCompleted = false;
+  if (!isNextScore && (state.loopCompleted || state.inStandby)) {
+    resetLoopProgress();
   }
 
   const targetBeat = (state.inStandby || state.currentBeat >= state.totalBeats - 0.05)
@@ -2022,9 +2020,8 @@ function updateCountInUI(active, countNum = 1) {
 
   const lbl = document.getElementById('countInLabel');
   if (lbl) {
-    lbl.textContent = state.countInIsNextScore
-      ? `次の新譜 ${state.autoRegenIndex}/${state.autoRegenMax}`
-      : (isAutoRegenActive() ? `新譜 ${state.autoRegenIndex}/${state.autoRegenMax}` : 'カウント');
+    const modeLabel = isRegenLoopActive() ? '新譜' : 'ループ';
+    lbl.textContent = `${modeLabel} ${state.loopCount}/${state.loopMax}`;
   }
   const numEl = document.getElementById('countInNum');
   if (numEl) numEl.textContent = String(n);
@@ -2062,7 +2059,7 @@ function stopPlayback(options = {}) {
   state.countInIsNextScore = false;
   updateCountInUI(false);
   if (!keepCompletedBanner) {
-    state.autoRegenCompleted = false;
+    state.loopCompleted = false;
   }
   stopActiveBassVoice();
   resetToStart();
@@ -2071,7 +2068,7 @@ function stopPlayback(options = {}) {
 
 function rewindToStart() {
   const wasPlaying = state.isPlaying;
-  resetAutoRegenProgress();
+  resetLoopProgress();
   state.isCountingIn = false;
   state.countInIsNextScore = false;
   updateCountInUI(false);
@@ -2096,7 +2093,7 @@ function jumpToMeasure(m) {
   state.inStandby = false;
   state.isCountingIn = false;
   state.countInIsNextScore = false;
-  state.autoRegenCompleted = false;
+  state.loopCompleted = false;
   updateCountInUI(false);
   state.currentBeat = targetBeat;
   state.playOffsetBeats = targetBeat;
@@ -2135,20 +2132,20 @@ function updatePlayButton() {
 
 function updateCountInIndicator(countNum) {
   updateCountInUI(true, countNum);
-  const prefix = isAutoRegenActive() ? `新譜 ${state.autoRegenIndex}/${state.autoRegenMax} ・ ` : '';
-  document.getElementById('beatIndicator').textContent = `${prefix}カウント ${countNum} / 4`;
+  const modeLabel = isRegenLoopActive() ? '新譜' : 'ループ';
+  document.getElementById('beatIndicator').textContent = `${modeLabel} ${state.loopCount}/${state.loopMax} ・ カウント ${countNum} / 4`;
 }
 
 function updateBeatIndicator(beat) {
-  if (state.autoRegenCompleted && isAutoRegenActive()) {
-    document.getElementById('beatIndicator').textContent = `新譜 ${state.autoRegenMax} / ${state.autoRegenMax} 完了！`;
+  const modeLabel = isRegenLoopActive() ? '新譜' : 'ループ';
+  if (state.loopCompleted) {
+    document.getElementById('beatIndicator').textContent = `${modeLabel} ${state.loopMax} / ${state.loopMax} 完了！`;
     return;
   }
   const clamped = Math.max(0, Math.min(state.totalBeats - 0.001, beat));
   const m = Math.floor(clamped / 4) + 1;
   const b = Math.floor(clamped % 4) + 1;
-  const prefix = isAutoRegenActive() ? `新譜 ${state.autoRegenIndex}/${state.autoRegenMax} ・ ` : '';
-  document.getElementById('beatIndicator').textContent = `${prefix}小節 ${m} / ${state.totalMeasures} ・ 拍 ${b}`;
+  document.getElementById('beatIndicator').textContent = `${modeLabel} ${state.loopCount}/${state.loopMax} ・ 小節 ${m} / ${state.totalMeasures} ・ 拍 ${b}`;
 }
 
 function buildMeasureProgressUI() {
@@ -2190,7 +2187,7 @@ function tick(now) {
   if (state.isPlaying && audioCtx) {
     const beatsPerSec = state.bpm / 60;
 
-    // Phase 1: 4-Beat Count-In before starting (or between auto-regen scores when Count-In is enabled)
+    // Phase 1: 4-Beat Count-In before starting
     if (state.isCountingIn) {
       const cElapsed = state.countInOffsetBeats + (audioCtx.currentTime - state.countInStartAudioTime) * beatsPerSec;
       if (cElapsed < 4) {
@@ -2234,10 +2231,10 @@ function tick(now) {
       let beat = state.playOffsetBeats + elapsedSec * beatsPerSec;
 
       if (beat >= state.totalBeats) {
-        if (isAutoRegenActive()) {
-          if (state.autoRegenIndex < state.autoRegenMax) {
-            const overshoot = Math.max(0, beat - state.totalBeats);
-            state.autoRegenIndex += 1;
+        if (state.loopCount < state.loopMax) {
+          const overshoot = Math.max(0, beat - state.totalBeats);
+          state.loopCount += 1;
+          if (isRegenLoopActive()) {
             stopActiveBassVoice();
             generateScore();
             // Always nonstop continuous (0-beat gap, key/scale locked) so player feels the 7 diatonic notes!
@@ -2251,17 +2248,16 @@ function tick(now) {
             state.lastClickBeat = -1;
             beat = overshoot;
           } else {
-            state.autoRegenCompleted = true;
-            stopPlayback({ keepCompletedBanner: true });
+            beat = beat % state.totalBeats;
+            state.playStartAudioTime = audioCtx.currentTime;
+            state.playOffsetBeats = beat;
+            state.lastTriggeredIndex = -1;
+            state.lastClickBeat = -1;
           }
-        } else if (state.loop) {
-          beat = beat % state.totalBeats;
-          state.playStartAudioTime = audioCtx.currentTime;
-          state.playOffsetBeats = beat;
-          state.lastTriggeredIndex = -1;
-          state.lastClickBeat = -1;
         } else {
-          stopPlayback();
+          // Safety stop: always stop automatically after 10 rounds in both loop modes
+          state.loopCompleted = true;
+          stopPlayback({ keepCompletedBanner: true });
         }
       }
 
@@ -2343,14 +2339,18 @@ function updateContextControlsUI() {
   btnRegen.disabled = isFixed;
   btnRegen.title = isFixed ? '原曲固定スコアのため再生成はありません' : '現在の条件で新しいフレーズを自動生成';
 
-  const chkAutoRegen = document.getElementById('chkAutoRegen');
-  const autoRegenLabel = document.getElementById('autoRegenLabel');
-  if (chkAutoRegen && autoRegenLabel) {
-    chkAutoRegen.disabled = isFixed;
-    autoRegenLabel.classList.toggle('is-disabled', isFixed);
-    autoRegenLabel.title = isFixed
-      ? '原曲固定スコアでは自動連続新譜は使用できません'
-      : '同じキーのまま1周ごとにカウント無しでノンストップ自動新譜（10回で自動終了）';
+  const radLoopSame = document.getElementById('radLoopSame');
+  const radLoopRegen = document.getElementById('radLoopRegen');
+  const loopRegenLabel = document.getElementById('loopRegenLabel');
+  if (radLoopSame && radLoopRegen && loopRegenLabel) {
+    radLoopRegen.disabled = isFixed;
+    loopRegenLabel.classList.toggle('is-disabled', isFixed);
+    loopRegenLabel.title = isFixed
+      ? '原曲固定スコアでは新譜ループは使用できません（通常ループが適用されます）'
+      : '同じキーのまま1周ごとに新譜へ更新してノンストップ連続再生します（安全機能として10回で自動停止）';
+    const effectiveRegen = isRegenLoopActive();
+    radLoopSame.checked = !effectiveRegen;
+    radLoopRegen.checked = effectiveRegen;
   }
 
   if (isProg) {
@@ -2398,7 +2398,7 @@ function selectItem(itemId) {
     }
   }
 
-  resetAutoRegenProgress();
+  resetLoopProgress();
   stopActiveBassVoice();
   renderCourseTabs();
   renderItemControls();
@@ -2528,7 +2528,7 @@ staffCanvas.addEventListener('click', (e) => {
     state.inStandby = false;
     state.isCountingIn = false;
     state.countInIsNextScore = false;
-    state.autoRegenCompleted = false;
+    state.loopCompleted = false;
     updateCountInUI(false);
     state.currentBeat = ev.startBeat;
     state.playOffsetBeats = ev.startBeat;
@@ -2599,7 +2599,7 @@ document.getElementById('btnPlay').addEventListener('click', togglePlayback);
 document.getElementById('btnRewind').addEventListener('click', rewindToStart);
 document.getElementById('btnRegen').addEventListener('click', () => {
   if (getCurrentItem().kind === 'fixed') return;
-  resetAutoRegenProgress();
+  resetLoopProgress();
   stopActiveBassVoice();
   generateScore();
   if (state.isPlaying) startPlayback({ useCountIn: true });
@@ -2634,7 +2634,7 @@ document.querySelectorAll('.difficulty-btn').forEach(btn => {
           : baseLv;
       document.getElementById('levelSelect').value = String(state.theoryLevel);
     }
-    resetAutoRegenProgress();
+    resetLoopProgress();
     updateContextControlsUI();
     stopActiveBassVoice();
     generateScore();
@@ -2646,7 +2646,7 @@ document.getElementById('keySelect').addEventListener('change', (e) => {
   const nextKey = e.target.value;
   if (nextKey === state.keyScaleId) return;
   state.keyScaleId = nextKey;
-  resetAutoRegenProgress();
+  resetLoopProgress();
   stopActiveBassVoice();
   generateScore();
   if (state.isPlaying) startPlayback({ useCountIn: true });
@@ -2657,7 +2657,7 @@ document.querySelectorAll('.motif-btn').forEach(btn => {
     const nextCnt = Number(btn.dataset.motif);
     state.rootMotifCount = nextCnt;
     updateMotifButtons();
-    resetAutoRegenProgress();
+    resetLoopProgress();
     stopActiveBassVoice();
     generateScore();
     if (state.isPlaying) startPlayback({ useCountIn: true });
@@ -2681,7 +2681,7 @@ document.querySelectorAll('.fretlabel-btn').forEach(btn => {
 
 document.getElementById('levelSelect').addEventListener('change', (e) => {
   state.theoryLevel = Number(e.target.value);
-  resetAutoRegenProgress();
+  resetLoopProgress();
   updateContextControlsUI();
   stopActiveBassVoice();
   generateScore();
@@ -2703,26 +2703,18 @@ document.getElementById('bpmSlider').addEventListener('input', (e) => {
   document.getElementById('bpmValue').textContent = String(newBpm);
 });
 
-document.getElementById('chkLoop').addEventListener('change', (e) => {
-  state.loop = e.target.checked;
-  if (state.loop && state.autoRegen) {
-    state.autoRegen = false;
-    state.autoRegenCompleted = false;
-    const chkAuto = document.getElementById('chkAutoRegen');
-    if (chkAuto) chkAuto.checked = false;
-  }
+function handleLoopModeChange(mode) {
+  state.loopMode = mode === 'regen' ? 'regen' : 'same';
+  resetLoopProgress();
   if (!state.isCountingIn) updateBeatIndicator(Math.max(0, state.currentBeat));
+}
+
+document.getElementById('radLoopSame').addEventListener('change', (e) => {
+  if (e.target.checked) handleLoopModeChange('same');
 });
 
-document.getElementById('chkAutoRegen').addEventListener('change', (e) => {
-  state.autoRegen = e.target.checked;
-  resetAutoRegenProgress();
-  if (state.autoRegen && state.loop) {
-    state.loop = false;
-    const chkLoop = document.getElementById('chkLoop');
-    if (chkLoop) chkLoop.checked = false;
-  }
-  if (!state.isCountingIn) updateBeatIndicator(Math.max(0, state.currentBeat));
+document.getElementById('radLoopRegen').addEventListener('change', (e) => {
+  if (e.target.checked) handleLoopModeChange('regen');
 });
 
 document.getElementById('chkMetro').addEventListener('change', e => state.metronome = e.target.checked);
