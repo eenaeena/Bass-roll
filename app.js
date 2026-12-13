@@ -279,12 +279,28 @@ function isRegenLoopActive() {
   return Boolean(state.loopMode === 'regen' && getCurrentItem().kind !== 'fixed');
 }
 
+function hasSixteenthEvents() {
+  if (!state.events || state.events.length === 0) return false;
+  for (let i = 0; i < state.events.length; i++) {
+    if (state.events[i].duration <= 0.35) return true;
+  }
+  return false;
+}
+
 function getVisibleBarCount(canvasW) {
   let w = canvasW;
   if (!w && typeof staffCanvas !== 'undefined' && staffCanvas && staffCanvas.getBoundingClientRect) {
     w = staffCanvas.getBoundingClientRect().width;
   }
-  const maxBars = (w && w < 540) ? 2 : 4;
+  const dense = hasSixteenthEvents();
+  let maxBars;
+  if (w && w < 540) {
+    maxBars = dense ? 1 : 2;
+  } else if (dense) {
+    maxBars = (w && w >= 1260) ? 3 : 2;
+  } else {
+    maxBars = 4;
+  }
   return Math.min(maxBars, Math.max(1, state.totalMeasures));
 }
 
@@ -293,7 +309,7 @@ function getTargetViewStartMeasure(beat) {
   if (state.totalMeasures <= visible) return 0;
   const curM = Math.max(0, Math.floor(Math.max(0, beat) / 4));
   if (visible <= 2) {
-    // On narrow mobile (2-bar view), keep current bar on left so the upcoming bar is always visible on the right
+    // Keep current bar on left so the upcoming bar is always visible on the right (or active bar centered in 1-bar view)
     return Math.max(0, Math.min(state.totalMeasures - visible, curM));
   }
   return Math.max(0, Math.min(state.totalMeasures - visible, curM - 1));
@@ -844,8 +860,8 @@ function getStaffLayout(w, h) {
   const rightPad = isNarrow ? 10 : 24;
   const gridW = Math.max(160, w - musicStartX - rightPad);
   const measureW = gridW / visibleBars;
-  const measurePadL = Math.min(34, Math.max(18, Math.round(measureW * 0.14)));
-  const measurePadR = isNarrow ? 6 : 10;
+  const measurePadL = Math.min(28, Math.max(18, Math.round(measureW * 0.095)));
+  const measurePadR = Math.min(18, Math.max(10, Math.round(measureW * 0.04)));
   const innerW = Math.max(40, measureW - measurePadL - measurePadR);
   const innerBeatPx = innerW / 4;
   const firstBeatX = musicStartX + measurePadL;
@@ -861,6 +877,8 @@ function getStaffLayout(w, h) {
   };
 }
 
+// Note/Rest X coordinate: stays cleanly inside each measure's [measurePadL .. measureW - measurePadR]
+// so beat 3.5 / 3.75 symbols never collide with the right barline or the next bar's beat 1!
 function beatToX(globalBeat, layout) {
   const { musicStartX, measureW, measurePadL, innerW, innerBeatPx } = layout;
   const viewOrigin = state.viewStartMeasure;
@@ -876,16 +894,28 @@ function beatToX(globalBeat, layout) {
   const m = Math.floor(globalBeat / 4);
   const b = globalBeat - m * 4;
   const barLeft = musicStartX + (m - viewOrigin) * measureW;
+  return barLeft + measurePadL + (b / 4) * innerW;
+}
 
-  if (b <= 3.5) {
-    return barLeft + measurePadL + (b / 4) * innerW;
+// Smooth red playhead X coordinate (bridges final 0.25 beat smoothly to next bar's beat 1)
+function playheadBeatToX(globalBeat, layout) {
+  const { musicStartX, measureW, measurePadL, innerW } = layout;
+  const viewOrigin = state.viewStartMeasure;
+  if (globalBeat < 0 || globalBeat >= state.totalBeats) {
+    return beatToX(globalBeat, layout);
   }
-  const x35 = barLeft + measurePadL + (3.5 / 4) * innerW;
+  const m = Math.floor(globalBeat / 4);
+  const b = globalBeat - m * 4;
+  if (b <= 3.75) {
+    return beatToX(globalBeat, layout);
+  }
+  const barLeft = musicStartX + (m - viewOrigin) * measureW;
+  const x375 = barLeft + measurePadL + (3.75 / 4) * innerW;
   const xEnd = (m < state.totalMeasures - 1)
     ? (musicStartX + (m + 1 - viewOrigin) * measureW + measurePadL)
     : (musicStartX + (state.totalMeasures - viewOrigin) * measureW);
-  const t = (b - 3.5) / 0.5;
-  return x35 + (xEnd - x35) * t;
+  const t = (b - 3.75) / 0.25;
+  return x375 + (xEnd - x375) * t;
 }
 
 function xToBeat(x, layout) {
@@ -975,63 +1005,63 @@ function drawTimeSignature(ctx, x, layout, color) {
   ctx.restore();
 }
 
-function drawRest(ctx, x, dur, layout, color) {
+function drawRest(ctx, x, dur, layout, color, scale = 1.0) {
   const g = layout.lineGap;
+  const cy = layout.topLineY + g * 2;
   ctx.save();
+  ctx.translate(x, cy);
+  if (scale !== 1.0) ctx.scale(scale, scale);
   ctx.fillStyle = color;
   ctx.strokeStyle = color;
   const isDottedRest = Math.abs(dur - 3) < 0.01 || Math.abs(dur - 1.5) < 0.01 || Math.abs(dur - 0.75) < 0.01;
   if (dur >= 4) {
-    ctx.fillRect(x - 7, layout.topLineY + g, 14, g * 0.48);
+    ctx.fillRect(-7, -g, 14, g * 0.48);
   } else if (dur >= 2) {
-    ctx.fillRect(x - 7, layout.topLineY + g * 2 - g * 0.48, 14, g * 0.48);
+    ctx.fillRect(-7, -g * 0.48, 14, g * 0.48);
   } else if (dur >= 1) {
-    const cy = layout.topLineY + g * 2;
     ctx.lineWidth = 2.4;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.beginPath();
-    ctx.moveTo(x - 3, cy - g * 1.0);
-    ctx.lineTo(x + 4, cy - g * 0.3);
-    ctx.lineTo(x - 4, cy + g * 0.25);
-    ctx.lineTo(x + 3, cy + g * 0.9);
+    ctx.moveTo(-3, -g * 1.0);
+    ctx.lineTo(4, -g * 0.3);
+    ctx.lineTo(-4, g * 0.25);
+    ctx.lineTo(3, g * 0.9);
     ctx.stroke();
     ctx.beginPath();
-    ctx.arc(x - 1, cy + g * 0.85, 4, Math.PI * 0.4, Math.PI * 1.45);
+    ctx.arc(-1, g * 0.85, 4, Math.PI * 0.4, Math.PI * 1.45);
     ctx.stroke();
   } else if (dur >= 0.49) {
     // 8th rest (0.5) or dotted 8th rest (0.75)
-    const cy = layout.topLineY + g * 2;
     ctx.beginPath();
-    ctx.arc(x - 3, cy - 3, 2.8, 0, Math.PI * 2);
+    ctx.arc(-3, -3, 2.8, 0, Math.PI * 2);
     ctx.fill();
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(x - 1, cy - 2);
-    ctx.quadraticCurveTo(x + 4, cy - 1, x + 5, cy - 5);
-    ctx.lineTo(x - 2, cy + 12);
+    ctx.moveTo(-1, -2);
+    ctx.quadraticCurveTo(4, -1, 5, -5);
+    ctx.lineTo(-2, 12);
     ctx.stroke();
   } else {
     // 16th rest (0.25) — double flag!
-    const cy = layout.topLineY + g * 2;
     ctx.beginPath();
-    ctx.arc(x - 2, cy - 6, 2.5, 0, Math.PI * 2);
-    ctx.arc(x - 4, cy + 1, 2.5, 0, Math.PI * 2);
+    ctx.arc(-2, -6, 2.5, 0, Math.PI * 2);
+    ctx.arc(-4, 1, 2.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.lineWidth = 1.9;
     ctx.beginPath();
-    ctx.moveTo(x, cy - 5);
-    ctx.quadraticCurveTo(x + 4.5, cy - 4, x + 5.5, cy - 8);
-    ctx.lineTo(x - 2.5, cy + 13);
+    ctx.moveTo(0, -5);
+    ctx.quadraticCurveTo(4.5, -4, 5.5, -8);
+    ctx.lineTo(-2.5, 13);
     ctx.stroke();
     ctx.beginPath();
-    ctx.moveTo(x - 2, cy + 2);
-    ctx.quadraticCurveTo(x + 2, cy + 3, x + 3.2, cy - 1);
+    ctx.moveTo(-2, 2);
+    ctx.quadraticCurveTo(2, 3, 3.2, -1);
     ctx.stroke();
   }
   if (isDottedRest) {
     ctx.beginPath();
-    ctx.arc(x + 9.5, layout.topLineY + g * 1.5, 2.1, 0, Math.PI * 2);
+    ctx.arc(9.0, -g * 0.5, 2.1, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.restore();
@@ -1179,7 +1209,7 @@ function renderStaff() {
     }
   }
 
-  // Draw Visible Notes & Rests
+  // Draw Visible Notes & Rests with collision-free spacing & density-adaptive symbol sizing
   const minBeat = mMin * 4;
   const maxBeat = (mMax + 1) * 4;
   const activeIdx = findEventIndexAtBeat(state.currentBeat);
@@ -1187,17 +1217,91 @@ function renderStaff() {
   let curGroup = [];
   const noteLabelY = h - 13;
 
+  // 1) Collect visible event indices grouped by measure and inspect minimum spacing
+  const visibleIndices = [];
+  const barEventMap = new Map();
+  let minRawGapPx = Infinity;
   for (let i = 0; i < state.events.length; i++) {
     const ev = state.events[i];
     if (ev.startBeat + ev.duration <= minBeat || ev.startBeat >= maxBeat) continue;
+    visibleIndices.push(i);
+    const bm = Math.floor(ev.startBeat / 4);
+    if (!barEventMap.has(bm)) barEventMap.set(bm, []);
+    barEventMap.get(bm).push(i);
+  }
+  for (const idxList of barEventMap.values()) {
+    for (let k = 1; k < idxList.length; k++) {
+      const gap = beatToX(state.events[idxList[k]].startBeat, layout)
+        - beatToX(state.events[idxList[k - 1]].startBeat, layout);
+      if (gap > 0.1 && gap < minRawGapPx) minRawGapPx = gap;
+    }
+  }
 
-    const x = beatToX(ev.startBeat, layout);
+  // Adaptive notehead / rest / accidental sizing based on real pixel spacing
+  const noteRx = minRawGapPx >= 24 ? 6.6 : (minRawGapPx >= 17 ? 5.6 : 4.6);
+  const noteRy = minRawGapPx >= 24 ? 4.8 : (minRawGapPx >= 17 ? 4.2 : 3.5);
+  const restScale = minRawGapPx >= 24 ? 1.0 : (minRawGapPx >= 17 ? 0.88 : 0.78);
+  const stemOffset = noteRx - 0.6;
+  const dotOffset = noteRx + 3.8;
+  const accOffset = noteRx + 2.4;
+
+  // 2) Compute collision-free X coordinate for every visible event (notes, rests, dots & accidentals)
+  const eventXMap = new Map();
+  for (const [bm, idxList] of barEventMap.entries()) {
+    const barLeft = musicStartX + (bm - state.viewStartMeasure) * measureW;
+    const leftBound = barLeft + Math.min(20, Math.max(12, measurePadL * 0.72));
+    const rightBound = barLeft + measureW - 9;
+    const xs = idxList.map(idx => beatToX(state.events[idx].startBeat, layout));
+
+    // Forward clearance pass: ensure visible white space between adjacent symbols (note-note, rest-note, dot, accidental)
+    for (let k = 1; k < idxList.length; k++) {
+      const prevEv = state.events[idxList[k - 1]];
+      const curEv = state.events[idxList[k]];
+      const prevDotted = Math.abs(prevEv.duration - 3) < 0.01 || Math.abs(prevEv.duration - 1.5) < 0.01 || Math.abs(prevEv.duration - 0.75) < 0.01;
+      const prevRight = prevEv.isRest
+        ? (6.0 * restScale + (prevDotted ? 4.8 * restScale : 0))
+        : (noteRx + (prevDotted ? 6.2 : 0));
+      const curLeft = curEv.isRest
+        ? (5.2 * restScale)
+        : (noteRx + (curEv.displayAcc ? 11.5 : 0));
+      const needGap = prevRight + curLeft + 4.2;
+      if (xs[k] - xs[k - 1] < needGap) {
+        xs[k] = xs[k - 1] + needGap;
+      }
+    }
+
+    // If pushed past right barline, shift left gently or proportionally fit within [leftBound, rightBound]
+    const n = xs.length;
+    if (n > 0 && xs[n - 1] > rightBound) {
+      const overflow = xs[n - 1] - rightBound;
+      const maxShiftLeft = Math.max(0, xs[0] - leftBound);
+      const shift = Math.min(overflow, maxShiftLeft);
+      for (let k = 0; k < n; k++) xs[k] -= shift;
+
+      if (xs[n - 1] > rightBound && n > 1) {
+        const span = Math.max(1, xs[n - 1] - xs[0]);
+        const avail = Math.max(1, rightBound - leftBound);
+        const startX = xs[0];
+        for (let k = 0; k < n; k++) {
+          xs[k] = leftBound + ((xs[k] - startX) / span) * avail;
+        }
+      }
+    }
+
+    for (let k = 0; k < n; k++) {
+      eventXMap.set(idxList[k], xs[k]);
+    }
+  }
+
+  for (const i of visibleIndices) {
+    const ev = state.events[i];
+    const x = eventXMap.has(i) ? eventXMap.get(i) : beatToX(ev.startBeat, layout);
     const isCurrent = (i === activeIdx) && (state.isPlaying || state.lastTriggeredIndex === i);
     const isPast = state.isPlaying && (ev.startBeat + ev.duration <= state.currentBeat);
 
     if (ev.isRest) {
       if (curGroup.length > 0) { eighthBeamGroups.push(curGroup); curGroup = []; }
-      drawRest(staffCtx, x, ev.duration, layout, isCurrent ? theme.primary : theme.muted);
+      drawRest(staffCtx, x, ev.duration, layout, isCurrent ? theme.primary : theme.muted, restScale);
       continue;
     }
 
@@ -1211,13 +1315,14 @@ function renderStaff() {
       staffCtx.save();
       staffCtx.globalAlpha = 0.22;
       staffCtx.beginPath();
-      staffCtx.arc(x, y, 16, 0, Math.PI * 2);
+      staffCtx.arc(x, y, Math.max(12, noteRx * 2.2), 0, Math.PI * 2);
       staffCtx.fillStyle = strColor;
       staffCtx.fill();
       staffCtx.restore();
     }
 
     // Ledger lines
+    const ledgerHalfW = Math.round(noteRx + 3.8);
     staffCtx.save();
     staffCtx.strokeStyle = theme.barLine;
     staffCtx.lineWidth = 1.4;
@@ -1225,8 +1330,8 @@ function renderStaff() {
       for (let s = -2; s >= ev.info.staffStep; s -= 2) {
         const ly = stepToY(s, layout);
         staffCtx.beginPath();
-        staffCtx.moveTo(x - 11, ly);
-        staffCtx.lineTo(x + 11, ly);
+        staffCtx.moveTo(x - ledgerHalfW, ly);
+        staffCtx.lineTo(x + ledgerHalfW, ly);
         staffCtx.stroke();
       }
     }
@@ -1234,8 +1339,8 @@ function renderStaff() {
       for (let s = 10; s <= ev.info.staffStep; s += 2) {
         const ly = stepToY(s, layout);
         staffCtx.beginPath();
-        staffCtx.moveTo(x - 11, ly);
-        staffCtx.lineTo(x + 11, ly);
+        staffCtx.moveTo(x - ledgerHalfW, ly);
+        staffCtx.lineTo(x + ledgerHalfW, ly);
         staffCtx.stroke();
       }
     }
@@ -1245,11 +1350,11 @@ function renderStaff() {
     if (ev.displayAcc) {
       staffCtx.save();
       staffCtx.fillStyle = noteColor;
-      staffCtx.font = 'bold 15px system-ui, sans-serif';
+      staffCtx.font = `bold ${minRawGapPx < 17 ? 13 : 15}px system-ui, sans-serif`;
       staffCtx.textAlign = 'right';
       staffCtx.textBaseline = 'middle';
       const accYOffset = ev.displayAcc === '♭' ? -1.5 : 0.8;
-      staffCtx.fillText(ev.displayAcc, x - 9, y + accYOffset);
+      staffCtx.fillText(ev.displayAcc, x - accOffset, y + accYOffset);
       staffCtx.restore();
     }
 
@@ -1260,9 +1365,9 @@ function renderStaff() {
     staffCtx.save();
     staffCtx.translate(x, y);
     if (ev.isMute) {
-      const s = 5.4;
+      const s = Math.max(4.0, noteRx * 0.78);
       staffCtx.strokeStyle = isCurrent ? strColor : (isPast ? theme.muted : theme.fg);
-      staffCtx.lineWidth = isCurrent ? 2.8 : 2.2;
+      staffCtx.lineWidth = isCurrent ? 2.6 : 2.1;
       staffCtx.lineCap = 'round';
       staffCtx.beginPath();
       staffCtx.moveTo(-s, -s);
@@ -1273,9 +1378,9 @@ function renderStaff() {
     } else {
       staffCtx.rotate(isWhole ? 0 : -0.30);
       staffCtx.beginPath();
-      staffCtx.ellipse(0, 0, isWhole ? 8.0 : 7.0, 5.1, 0, 0, Math.PI * 2);
+      staffCtx.ellipse(0, 0, isWhole ? (noteRx + 1.0) : noteRx, noteRy, 0, 0, Math.PI * 2);
       if (isHollow) {
-        staffCtx.lineWidth = isCurrent ? 2.8 : 2.1;
+        staffCtx.lineWidth = isCurrent ? 2.6 : 2.0;
         staffCtx.strokeStyle = noteColor;
         staffCtx.stroke();
         if (!isCurrent) {
@@ -1289,7 +1394,7 @@ function renderStaff() {
         staffCtx.fillStyle = isCurrent ? strColor : noteColor;
         staffCtx.fill();
         if (!isCurrent && !isPast) {
-          staffCtx.lineWidth = 1.9;
+          staffCtx.lineWidth = 1.6;
           staffCtx.strokeStyle = strColor;
           staffCtx.stroke();
         }
@@ -1300,11 +1405,11 @@ function renderStaff() {
     // Augmentation dot (付点音符)
     if (isDotted) {
       const onLine = (ev.info.staffStep % 2 === 0);
-      const dotY = onLine ? y - 3.2 : y;
+      const dotY = onLine ? y - 3.0 : y;
       staffCtx.save();
       staffCtx.fillStyle = noteColor;
       staffCtx.beginPath();
-      staffCtx.arc(x + 11.2, dotY, 2.2, 0, Math.PI * 2);
+      staffCtx.arc(x + dotOffset, dotY, minRawGapPx < 17 ? 1.9 : 2.2, 0, Math.PI * 2);
       staffCtx.fill();
       staffCtx.restore();
     }
@@ -1312,17 +1417,17 @@ function renderStaff() {
     // Tie slur arc (タイ) connecting previous notehead seamlessly to this tied note
     if (ev.tieFromPrev && i > 0 && !state.events[i - 1].isRest) {
       const prevEv = state.events[i - 1];
-      const prevX = beatToX(prevEv.startBeat, layout);
+      const prevX = eventXMap.has(i - 1) ? eventXMap.get(i - 1) : beatToX(prevEv.startBeat, layout);
       const stemDownTie = ev.info.staffStep >= 4;
       const curveDir = stemDownTie ? -1 : 1; // curve away from stems
-      const startX = prevX + 8;
-      const endX = x - 8;
-      const baseY = y + curveDir * 7;
+      const startX = prevX + noteRx + 1;
+      const endX = x - noteRx - 1;
+      const baseY = y + curveDir * (noteRy + 2.2);
       const midX = (startX + endX) * 0.5;
-      const ctrlY = baseY + curveDir * Math.min(18, Math.max(9, (endX - startX) * 0.16));
+      const ctrlY = baseY + curveDir * Math.min(18, Math.max(8, (endX - startX) * 0.16));
       staffCtx.save();
       staffCtx.strokeStyle = noteColor;
-      staffCtx.lineWidth = 2.0;
+      staffCtx.lineWidth = 1.9;
       staffCtx.lineCap = 'round';
       staffCtx.beginPath();
       staffCtx.moveTo(startX, baseY);
@@ -1334,22 +1439,22 @@ function renderStaff() {
     // Note Name Label below the staff (aligned with each note's X; "×" for ghost/mute; skip tied continuation)
     if (!ev.tieFromPrev) {
       const labelText = ev.isMute ? '×' : ev.info.name;
-      const isDense = ev.duration <= 0.26;
+      const isDense = ev.duration <= 0.26 || minRawGapPx < 20;
       staffCtx.save();
       staffCtx.textAlign = 'center';
       staffCtx.textBaseline = 'middle';
       if (isCurrent) {
         staffCtx.fillStyle = hexAlpha(strColor, theme.isLight ? 0.22 : 0.26);
         staffCtx.beginPath();
-        const pillW = labelText.length >= 2 ? (isDense ? 20 : 24) : (isDense ? 15 : 18);
+        const pillW = labelText.length >= 2 ? (isDense ? 18 : 24) : (isDense ? 14 : 18);
         if (staffCtx.roundRect) staffCtx.roundRect(x - pillW / 2, noteLabelY - 8.5, pillW, 17, 5);
         else staffCtx.rect(x - pillW / 2, noteLabelY - 8.5, pillW, 17);
         staffCtx.fill();
         staffCtx.fillStyle = strTextColor;
-        staffCtx.font = isDense ? '800 10.5px system-ui, sans-serif' : '800 12px system-ui, sans-serif';
+        staffCtx.font = isDense ? '800 10px system-ui, sans-serif' : '800 12px system-ui, sans-serif';
       } else {
         staffCtx.fillStyle = (isPast || ev.isMute) ? hexAlpha(theme.muted, 0.85) : strTextColor;
-        staffCtx.font = isDense ? '700 9.5px system-ui, sans-serif' : '700 11px system-ui, sans-serif';
+        staffCtx.font = isDense ? '700 9.2px system-ui, sans-serif' : '700 11px system-ui, sans-serif';
       }
       staffCtx.fillText(labelText, x, noteLabelY);
       staffCtx.restore();
@@ -1357,8 +1462,8 @@ function renderStaff() {
 
     // Stem & 8th/16th-note beaming
     const stemDown = ev.info.staffStep >= 4;
-    const stemLen = 33;
-    const stemX = stemDown ? x - 6.3 : x + 6.3;
+    const stemLen = layout.lineGap < 11 ? 28 : 33;
+    const stemX = stemDown ? x - stemOffset : x + stemOffset;
     const stemEndY = stemDown ? y + stemLen : y - stemLen;
 
     if (!isWhole) {
@@ -1376,7 +1481,7 @@ function renderStaff() {
             curGroup = [];
           }
         }
-        curGroup.push({ ev, x, y, stemX, stemDown, stemEndY, noteColor, isSixteenth });
+        curGroup.push({ ev, x, y, stemX, stemDown, stemEndY, noteColor, isSixteenth, stemOffset });
       } else {
         if (curGroup.length > 0) { eighthBeamGroups.push(curGroup); curGroup = []; }
         staffCtx.save();
@@ -1408,28 +1513,29 @@ function renderStaff() {
       // 1st flag (8th / dotted-8th / 16th)
       staffCtx.beginPath();
       staffCtx.moveTo(n.stemX, n.stemEndY);
-      staffCtx.quadraticCurveTo(n.stemX + 9, n.stemEndY + dir * 7, n.stemX + 7, n.stemEndY + dir * 15);
+      staffCtx.quadraticCurveTo(n.stemX + 8.5, n.stemEndY + dir * 7, n.stemX + 6.5, n.stemEndY + dir * 14);
       staffCtx.stroke();
       // 2nd flag for isolated 16th note (0.25)
       if (n.isSixteenth) {
-        const y2 = n.stemEndY + dir * 6.5;
+        const y2 = n.stemEndY + dir * 6.0;
         staffCtx.beginPath();
         staffCtx.moveTo(n.stemX, y2);
-        staffCtx.quadraticCurveTo(n.stemX + 9, y2 + dir * 7, n.stemX + 7, y2 + dir * 14);
+        staffCtx.quadraticCurveTo(n.stemX + 8.5, y2 + dir * 6.5, n.stemX + 6.5, y2 + dir * 13);
         staffCtx.stroke();
       }
       staffCtx.restore();
     } else {
       const avgStep = grp.reduce((acc, g) => acc + g.ev.info.staffStep, 0) / grp.length;
       const stemDown = avgStep >= 4;
+      const beamSpan = layout.lineGap < 11 ? 25 : 30;
       const beamY = stemDown
-        ? Math.max(...grp.map(g => g.y)) + 30
-        : Math.min(...grp.map(g => g.y)) - 30;
+        ? Math.max(...grp.map(g => g.y)) + beamSpan
+        : Math.min(...grp.map(g => g.y)) - beamSpan;
       const dir = stemDown ? -1 : 1; // direction inward toward noteheads
 
       staffCtx.save();
       for (const g of grp) {
-        const sx = stemDown ? g.x - 6.3 : g.x + 6.3;
+        const sx = stemDown ? g.x - g.stemOffset : g.x + g.stemOffset;
         g._sx = sx;
         staffCtx.strokeStyle = g.noteColor;
         staffCtx.lineWidth = 1.7;
@@ -1442,7 +1548,7 @@ function renderStaff() {
       const lastX = grp[grp.length - 1]._sx;
       // Primary beam (8th level)
       staffCtx.strokeStyle = theme.fg;
-      staffCtx.lineWidth = 3.8;
+      staffCtx.lineWidth = 3.6;
       staffCtx.lineCap = 'butt';
       staffCtx.beginPath();
       staffCtx.moveTo(firstX, beamY);
@@ -1450,8 +1556,8 @@ function renderStaff() {
       staffCtx.stroke();
 
       // Secondary beam for 16th notes (0.25) — spans consecutive 16ths or draws crisp stub beam!
-      const beamY2 = beamY + dir * 6.2;
-      staffCtx.lineWidth = 3.2;
+      const beamY2 = beamY + dir * 6.0;
+      staffCtx.lineWidth = 3.0;
       let idx = 0;
       while (idx < grp.length) {
         if (!grp[idx].isSixteenth) { idx++; continue; }
@@ -1466,7 +1572,7 @@ function renderStaff() {
           const sx = grp[idx]._sx;
           const towardRight = idx === 0;
           staffCtx.moveTo(sx, beamY2);
-          staffCtx.lineTo(sx + (towardRight ? 9 : -9), beamY2);
+          staffCtx.lineTo(sx + (towardRight ? 8 : -8), beamY2);
         }
         staffCtx.stroke();
         idx = endIdx + 1;
@@ -1502,7 +1608,7 @@ function renderStaff() {
   // DTM Vertical Playhead (unclipped so standby line between 4/4 and Bar 1 is always clear)
   const playX = ((!state.isPlaying && state.inStandby) || (state.isCountingIn && state.countInTargetBeat <= 0))
     ? layout.standbyX
-    : beatToX(state.currentBeat, layout);
+    : playheadBeatToX(state.currentBeat, layout);
   staffCtx.save();
   const grad = staffCtx.createLinearGradient(playX - 18, 0, playX + 6, 0);
   grad.addColorStop(0, 'rgba(239,68,68,0)');
