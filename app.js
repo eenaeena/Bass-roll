@@ -1983,6 +1983,7 @@ function startPlayback(options = {}) {
   } else {
     state.isCountingIn = false;
     state.countInIsNextScore = false;
+    updateCountInUI(false);
     state.playStartAudioTime = ctx.currentTime;
     if (state.inStandby) {
       const sb = getCurrentStandbyBeat();
@@ -2082,8 +2083,12 @@ function rewindToStart() {
 }
 
 function togglePlayback() {
-  if (state.isPlaying) pausePlayback();
-  else startPlayback({ useCountIn: true });
+  if (state.isPlaying) {
+    pausePlayback();
+  } else {
+    const isFreshStart = state.inStandby || state.currentBeat >= state.totalBeats - 0.05;
+    startPlayback({ useCountIn: isFreshStart });
+  }
 }
 
 function jumpToMeasure(m) {
