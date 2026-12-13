@@ -176,12 +176,12 @@ const {
   getKeyScaleById,
   getKeyScaleBySig,
   CLASSIC_BASS_PATTERNS,
+  splitMeasureChords,
   lowestRootMidi,
   getChordFormPositions,
-  THEORY_LEVELS,
   parseChord,
   computeOptimalFingering,
-  generateProgressionEvents,
+  generateJazzWalkingEvents,
   generateRootStudy,
   generateOpenStringDrill,
   generateScalePositionDrill,
@@ -200,10 +200,9 @@ const state = {
   keyScaleId: 'C_maj', // User-selected Key & Scale from 24 KEY_SCALES (stays fixed during 新譜ループ!)
   rootMotifCount: 1, // 1 (Root) | 2 (2-note) | 3 (Blues Classic)
   fretLabelMode: 'note', // 'note' (音名) | 'degree' (コード度数)
-  theoryLevel: 3,
   bpm: 78,
-  loopMode: 'same', // 'same' (今の譜面をループ) | 'regen' (新譜ループ: キー固定ノンストップ連続)
-  loopMax: 10,      // Safety stop: always stop automatically after 10 rounds
+  loopMode: 'same', // 'none' (ループ無し) | 'same' (今の譜面をループ) | 'regen' (新譜ループ)
+  loopMax: 10,      // Safety stop: always stop automatically after 10 rounds in loop/regen modes
   loopCount: 1,
   loopCompleted: false,
   metronome: true,
@@ -405,17 +404,11 @@ function generateScore() {
     keySig = resolved.keySig;
     preferFlat = resolved.preferFlat;
     activeKeyScale = resolved.keyScale;
-    const res = generateProgressionEvents(activeChords, state.theoryLevel, {
-      fretRange,
-      allowedStrings: [0, 1, 2, 3],
-      strictFretRange: false,
-      difficulty: state.difficulty === 'beginner' ? 'beginner' : 'intermediate',
-    });
+    const res = generateJazzWalkingEvents(activeChords, state.difficulty, item.id);
     rawEvents = res.events;
-    const lvInfo = THEORY_LEVELS.find(l => l.id === state.theoryLevel) || THEORY_LEVELS[0];
+    fingeringOptions = res.fingeringOptions || { allowedStrings: [0, 1, 2, 3], avoidOpenStrings: true };
     const parts = [item.label];
     if (res.motifLabel) parts.push(res.motifLabel);
-    else parts.push(lvInfo.label);
     state.dynamicSubtitle = parts.join(' ・ ');
   } else {
     state.totalMeasures = item.bars.length;
@@ -975,12 +968,21 @@ function renderStaff() {
     staffCtx.textBaseline = 'alphabetic';
     staffCtx.fillText(String(m + 1), mLeft + 5, 16);
 
-    // Chord symbol (if present for this measure)
+    // Chord symbol(s) (supports both 1 chord/bar and 2 chords/bar e.g. "Cmaj7 A7")
     if (state.chords && state.chords[m]) {
+      const barChords = splitMeasureChords(state.chords[m]);
       staffCtx.fillStyle = isFocus ? theme.amber : hexAlpha(theme.amber, 0.85);
-      staffCtx.font = '800 13px system-ui, sans-serif';
+      staffCtx.font = barChords.length >= 2
+        ? '800 12.5px system-ui, sans-serif'
+        : '800 13px system-ui, sans-serif';
       staffCtx.textAlign = 'left';
-      staffCtx.fillText(state.chords[m], mLeft + Math.max(26, measurePadL - 2), 17);
+      if (barChords.length >= 2) {
+        staffCtx.fillText(barChords[0], mLeft + Math.max(24, measurePadL - 2), 17);
+        const secondX = Math.max(mLeft + measureW * 0.5, beatToX(m * 4 + 2, layout) - 6);
+        staffCtx.fillText(barChords[1], secondX, 17);
+      } else if (barChords.length === 1) {
+        staffCtx.fillText(barChords[0], mLeft + Math.max(26, measurePadL - 2), 17);
+      }
     }
 
     // Final double barline at end of last measure
@@ -1632,19 +1634,24 @@ function renderFretboard(now) {
 
     const hasChords = Boolean(state.chords && state.chords.length > 0);
     if (hasChords) {
-      // 1) Compact lowest-root chord form for active measure's chord + its +5F lower-string mirror
-      const form = getChordFormPositions(activeChordObj);
+      // 1) Compact lowest-root chord tones for active chord + its +5F lower-string mirror
+      const avoidOpen = state.courseId === 'jazz';
+      const form = getChordFormPositions(activeChordObj, { avoidOpenStrings: avoidOpen });
       for (const p of form.primary) {
         addPrimaryAndMirror(p.stringIdx, p.fret, p.midi, p.isRoot, true);
       }
-      // 2) Also include every scheduled note played in the active measure (e.g. 6th, 9th, passing note p)
+      // 2) Also include scheduled notes played in the active chord segment (whole bar or half-bar for 2 chords/bar)
       const beat = Math.max(0, state.currentBeat || 0);
       const activeM = Math.max(0, Math.min(state.totalMeasures - 1, Math.floor(beat / 4)));
-      const barStart = activeM * 4;
-      const barEnd = barStart + 4;
+      const barChords = splitMeasureChords(state.chords[activeM]);
+      const isTwoChordBar = barChords.length >= 2;
+      const segStart = isTwoChordBar
+        ? (activeM * 4 + ((beat % 4) >= 2 ? 2 : 0))
+        : (activeM * 4);
+      const segEnd = segStart + (isTwoChordBar ? 2 : 4);
       for (const ev of state.events) {
         if (ev.isRest || ev.isMute || !ev.info) continue;
-        if (ev.startBeat < barStart - 0.001 || ev.startBeat >= barEnd - 0.001) continue;
+        if (ev.startBeat < segStart - 0.001 || ev.startBeat >= segEnd - 0.001) continue;
         const isR = (((ev.midi - activeChordObj.pc) % 12) + 12) % 12 === 0;
         addPrimaryAndMirror(ev.stringIdx, ev.fret, ev.midi, isR, true);
       }
@@ -1916,8 +1923,7 @@ function getActiveMeasureChord() {
   const beat = Math.max(0, state.currentBeat || 0);
   const activeM = Math.max(0, Math.min(state.totalMeasures - 1, Math.floor(beat / 4)));
   if (state.chords && state.chords[activeM]) {
-    const raw = String(state.chords[activeM]);
-    const parts = raw.split('→').map(s => s.trim()).filter(Boolean);
+    const parts = splitMeasureChords(state.chords[activeM]);
     const sym = (parts.length >= 2 && (beat % 4) >= 2) ? parts[1] : parts[0];
     return parseChord(sym);
   }
@@ -2020,8 +2026,12 @@ function updateCountInUI(active, countNum = 1) {
 
   const lbl = document.getElementById('countInLabel');
   if (lbl) {
-    const modeLabel = isRegenLoopActive() ? '新譜' : 'ループ';
-    lbl.textContent = `${modeLabel} ${state.loopCount}/${state.loopMax}`;
+    if (state.loopMode === 'none') {
+      lbl.textContent = 'カウント';
+    } else {
+      const modeLabel = isRegenLoopActive() ? '新譜' : 'ループ';
+      lbl.textContent = `${modeLabel} ${state.loopCount}/${state.loopMax}`;
+    }
   }
   const numEl = document.getElementById('countInNum');
   if (numEl) numEl.textContent = String(n);
@@ -2132,19 +2142,27 @@ function updatePlayButton() {
 
 function updateCountInIndicator(countNum) {
   updateCountInUI(true, countNum);
-  const modeLabel = isRegenLoopActive() ? '新譜' : 'ループ';
-  document.getElementById('beatIndicator').textContent = `${modeLabel} ${state.loopCount}/${state.loopMax} ・ カウント ${countNum} / 4`;
+  if (state.loopMode === 'none') {
+    document.getElementById('beatIndicator').textContent = `カウント ${countNum} / 4`;
+  } else {
+    const modeLabel = isRegenLoopActive() ? '新譜' : 'ループ';
+    document.getElementById('beatIndicator').textContent = `${modeLabel} ${state.loopCount}/${state.loopMax} ・ カウント ${countNum} / 4`;
+  }
 }
 
 function updateBeatIndicator(beat) {
+  const clamped = Math.max(0, Math.min(state.totalBeats - 0.001, beat));
+  const m = Math.floor(clamped / 4) + 1;
+  const b = Math.floor(clamped % 4) + 1;
+  if (state.loopMode === 'none') {
+    document.getElementById('beatIndicator').textContent = `小節 ${m} / ${state.totalMeasures} ・ 拍 ${b}`;
+    return;
+  }
   const modeLabel = isRegenLoopActive() ? '新譜' : 'ループ';
   if (state.loopCompleted) {
     document.getElementById('beatIndicator').textContent = `${modeLabel} ${state.loopMax} / ${state.loopMax} 完了！`;
     return;
   }
-  const clamped = Math.max(0, Math.min(state.totalBeats - 0.001, beat));
-  const m = Math.floor(clamped / 4) + 1;
-  const b = Math.floor(clamped % 4) + 1;
   document.getElementById('beatIndicator').textContent = `${modeLabel} ${state.loopCount}/${state.loopMax} ・ 小節 ${m} / ${state.totalMeasures} ・ 拍 ${b}`;
 }
 
@@ -2231,7 +2249,9 @@ function tick(now) {
       let beat = state.playOffsetBeats + elapsedSec * beatsPerSec;
 
       if (beat >= state.totalBeats) {
-        if (state.loopCount < state.loopMax) {
+        if (state.loopMode === 'none') {
+          stopPlayback();
+        } else if (state.loopCount < state.loopMax) {
           const overshoot = Math.max(0, beat - state.totalBeats);
           state.loopCount += 1;
           if (isRegenLoopActive()) {
@@ -2314,12 +2334,10 @@ function updateContextControlsUI() {
   const item = getCurrentItem();
   const isOpenDrill = item.kind === 'drill';
   const isRootStudy = item.kind === 'root_study';
-  const isProg = item.kind === 'progression';
   const isFixed = item.kind === 'fixed';
 
   // Hide motif selector on "3. ルート音のみ" (rootOnly), show on Blues 12-bar
   document.getElementById('rootMotifGroup').classList.toggle('hidden', !isRootStudy || Boolean(item.rootOnly));
-  document.getElementById('progressionLevelGroup').classList.toggle('hidden', !isProg);
   document.getElementById('fixedScoreGroup').classList.toggle('hidden', !isFixed);
 
   const keySel = document.getElementById('keySelect');
@@ -2339,26 +2357,23 @@ function updateContextControlsUI() {
   btnRegen.disabled = isFixed;
   btnRegen.title = isFixed ? '原曲固定スコアのため再生成はありません' : '現在の条件で新しいフレーズを自動生成';
 
+  const radLoopNone = document.getElementById('radLoopNone');
   const radLoopSame = document.getElementById('radLoopSame');
   const radLoopRegen = document.getElementById('radLoopRegen');
   const loopRegenLabel = document.getElementById('loopRegenLabel');
-  if (radLoopSame && radLoopRegen && loopRegenLabel) {
+  if (radLoopNone && radLoopSame && radLoopRegen && loopRegenLabel) {
     radLoopRegen.disabled = isFixed;
     loopRegenLabel.classList.toggle('is-disabled', isFixed);
     loopRegenLabel.title = isFixed
       ? '原曲固定スコアでは新譜ループは使用できません（通常ループが適用されます）'
       : '同じキーのまま1周ごとに新譜へ更新してノンストップ連続再生します（安全機能として10回で自動停止）';
-    const effectiveRegen = isRegenLoopActive();
-    radLoopSame.checked = !effectiveRegen;
-    radLoopRegen.checked = effectiveRegen;
+    const effectiveMode = (state.loopMode === 'regen' && isFixed) ? 'same' : state.loopMode;
+    radLoopNone.checked = effectiveMode === 'none';
+    radLoopSame.checked = effectiveMode === 'same';
+    radLoopRegen.checked = effectiveMode === 'regen';
   }
 
-  if (isProg) {
-    const lvInfo = THEORY_LEVELS.find(l => l.id === state.theoryLevel) || THEORY_LEVELS[0];
-    document.getElementById('lessonBadge').textContent = `${item.label} ・ ${lvInfo.desc}`;
-  } else {
-    document.getElementById('lessonBadge').textContent = item.desc;
-  }
+  document.getElementById('lessonBadge').textContent = item.desc;
 }
 
 function selectCourse(courseId) {
@@ -2375,14 +2390,6 @@ function selectItem(itemId) {
       state.itemId = found.id;
       if (found.kind === 'root_study') {
         state.rootMotifCount = found.rootOnly ? 1 : (found.defaultMotifCount || 1);
-      } else if (found.kind === 'progression') {
-        const baseLv = found.defaultLevel || 3;
-        state.theoryLevel = state.difficulty === 'beginner'
-          ? Math.min(baseLv, 3)
-          : state.difficulty === 'advanced'
-            ? Math.max(baseLv, 6)
-            : baseLv;
-        document.getElementById('levelSelect').value = String(state.theoryLevel);
       }
       if (found.defaultBpm) {
         const targetBpm = found.kind === 'fixed'
@@ -2474,18 +2481,6 @@ function populateKeySelect() {
     sel.appendChild(og);
   }
   sel.value = state.keyScaleId;
-}
-
-function populateLevelSelect() {
-  const sel = document.getElementById('levelSelect');
-  sel.innerHTML = '';
-  for (const lv of THEORY_LEVELS) {
-    const opt = document.createElement('option');
-    opt.value = String(lv.id);
-    opt.textContent = lv.label;
-    if (lv.id === state.theoryLevel) opt.selected = true;
-    sel.appendChild(opt);
-  }
 }
 
 function updateMotifButtons() {
@@ -2625,14 +2620,6 @@ document.querySelectorAll('.difficulty-btn').forEach(btn => {
           ? Math.round(item.defaultBpm * 1.10)
           : item.defaultBpm;
       syncBpmUI(targetBpm);
-    } else if (item && item.kind === 'progression') {
-      const baseLv = item.defaultLevel || 3;
-      state.theoryLevel = nextDiff === 'beginner'
-        ? Math.min(baseLv, 3)
-        : nextDiff === 'advanced'
-          ? Math.max(baseLv, 6)
-          : baseLv;
-      document.getElementById('levelSelect').value = String(state.theoryLevel);
     }
     resetLoopProgress();
     updateContextControlsUI();
@@ -2679,15 +2666,6 @@ document.querySelectorAll('.fretlabel-btn').forEach(btn => {
   });
 });
 
-document.getElementById('levelSelect').addEventListener('change', (e) => {
-  state.theoryLevel = Number(e.target.value);
-  resetLoopProgress();
-  updateContextControlsUI();
-  stopActiveBassVoice();
-  generateScore();
-  if (state.isPlaying) startPlayback({ useCountIn: true });
-});
-
 document.getElementById('bpmSlider').addEventListener('input', (e) => {
   const newBpm = Number(e.target.value);
   if (state.isPlaying && audioCtx) {
@@ -2704,10 +2682,14 @@ document.getElementById('bpmSlider').addEventListener('input', (e) => {
 });
 
 function handleLoopModeChange(mode) {
-  state.loopMode = mode === 'regen' ? 'regen' : 'same';
+  state.loopMode = (mode === 'none' || mode === 'regen') ? mode : 'same';
   resetLoopProgress();
   if (!state.isCountingIn) updateBeatIndicator(Math.max(0, state.currentBeat));
 }
+
+document.getElementById('radLoopNone').addEventListener('change', (e) => {
+  if (e.target.checked) handleLoopModeChange('none');
+});
 
 document.getElementById('radLoopSame').addEventListener('change', (e) => {
   if (e.target.checked) handleLoopModeChange('same');
@@ -2741,7 +2723,6 @@ window.addEventListener('keydown', (e) => {
 const savedTheme = (() => { try { return localStorage.getItem('bass-roll-theme'); } catch (_) { return null; } })();
 applyTheme(savedTheme || 'dark');
 populateKeySelect();
-populateLevelSelect();
 renderCourseTabs();
 renderItemControls();
 updateDifficultyButtons();

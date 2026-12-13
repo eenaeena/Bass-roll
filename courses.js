@@ -97,9 +97,22 @@ window.BASS_COURSES = (function () {
     return m;
   }
 
+  // Split a measure's chord string into 1 or 2 chords (supports "Cmaj7 A7" or "Cmaj7 → A7")
+  function splitMeasureChords(raw) {
+    if (!raw) return [];
+    return String(raw).trim().split(/(?:→|\s+)/).filter(Boolean);
+  }
+
   // Home root position for a chord on 4-string bass (guitar-style compact chord form anchor)
-  function getChordHomeRootPos(ch) {
+  // When options.avoidOpenStrings is true (Jazz course), avoid 0F open strings whenever a 1F+ position exists
+  // (e.g. A1 = 4th string 5F instead of 3rd string 0F; E1=28 has no 1F+ option so remains 4th string 0F).
+  function getChordHomeRootPos(ch, options = {}) {
+    const avoidOpen = Boolean(options && options.avoidOpenStrings);
     const rootMidi = lowestRootMidi(ch.pc);
+    if (avoidOpen && rootMidi === 33) {
+      // A1 on 4th string 5F (avoid 3rd string 0F open string)
+      return { stringIdx: 3, fret: 5, rootMidi };
+    }
     if (rootMidi <= 32) {
       // E..Ab on 4th string (0..4F)
       return { stringIdx: 3, fret: rootMidi - OPEN_MIDIS[3], rootMidi };
@@ -110,25 +123,32 @@ window.BASS_COURSES = (function () {
 
   // Compute compact guitar-like chord form positions around the lowest root
   // PLUS the equivalent shifted form (+5 frets on the next lower string, where <= 12F)
-  function getChordFormPositions(ch) {
-    const home = getChordHomeRootPos(ch);
+  function getChordFormPositions(ch, options = {}) {
+    const avoidOpen = Boolean(options && options.avoidOpenStrings);
+    const home = getChordHomeRootPos(ch, { avoidOpenStrings: avoidOpen });
     const rMidi = home.rootMidi;
     const isSeventh = ch.quality === 'maj7' || ch.quality === 'm7' || ch.quality === '7' || ch.quality === 'm7b5';
     const [i1, i3, i5, i7] = ch.def.seventh;
     const offsets = isSeventh ? [i1, i3, i5, i7, 12] : [i1, i3, i5, 12];
 
-    const boxMin = Math.max(0, home.fret - 1);
+    const boxMin = Math.max(avoidOpen ? 1 : 0, home.fret - 1);
     const boxMax = Math.min(MAX_FRET, home.fret + 3);
     const primary = [];
     const seenPrimary = new Set();
 
     for (const off of offsets) {
       const midi = rMidi + off;
-      let best = null;
-      let bestScore = Infinity;
+      const allCands = [];
       for (let s = 0; s < OPEN_MIDIS.length; s++) {
         const f = midi - OPEN_MIDIS[s];
-        if (f < 0 || f > MAX_FRET) continue;
+        if (f >= 0 && f <= MAX_FRET) allCands.push({ s, f });
+      }
+      const frettedCands = avoidOpen ? allCands.filter(c => c.f >= 1) : allCands;
+      const evalCands = frettedCands.length > 0 ? frettedCands : allCands;
+
+      let best = null;
+      let bestScore = Infinity;
+      for (const { s, f } of evalCands) {
         let score = 0;
         if (off === 0 && s === home.stringIdx && f === home.fret) {
           score = -100;
@@ -465,6 +485,7 @@ window.BASS_COURSES = (function () {
     const allowedStrings = options.allowedStrings || null;
     const preferStrings = options.preferStrings || null;
     const strictFretRange = Boolean(options.strictFretRange);
+    const avoidOpenStrings = Boolean(options.avoidOpenStrings);
     const outOfRangeWeight = strictFretRange ? 18.0 : 3.5;
 
     const noteIndices = [];
@@ -477,6 +498,10 @@ window.BASS_COURSES = (function () {
       if (allowedStrings) {
         const filtered = all.filter(p => allowedStrings.includes(p.stringIdx));
         if (filtered.length > 0) all = filtered;
+      }
+      if (avoidOpenStrings) {
+        const fretted = all.filter(p => p.fret >= 1);
+        if (fretted.length > 0) all = fretted;
       }
       const cands = all.length > 0 ? all : [{ stringIdx: 3, stringNum: 4, fret: 0 }];
       noteIndices.push(i);
@@ -491,7 +516,7 @@ window.BASS_COURSES = (function () {
     function posPenalty(p, ev) {
       let cost = 0;
       if (ev && ev.homeFret !== undefined) {
-        const boxMin = Math.max(0, ev.homeFret - 1);
+        const boxMin = Math.max(avoidOpenStrings ? 1 : 0, ev.homeFret - 1);
         const boxMax = Math.min(MAX_FRET, ev.homeFret + 3);
         if (ev.isHomeRoot && p.stringIdx === ev.homeStringIdx && p.fret === ev.homeFret) {
           cost -= 6.0;
@@ -2026,6 +2051,156 @@ window.BASS_COURSES = (function () {
   }
 
   // =========================================================================
+  // Jazz Walking Bass Engine (Quarter-Note Walking + 7th / 9th / Passing p)
+  //   - Excludes 16-beat & funk rhythms; strictly 4-beat walking & 8th pickup p
+  //   - Supports both 1-chord/bar (8 slots) and 2-chords/bar (4+4 slots, e.g. Turnaround)
+  //   - Shares lowest-root R rule, 8=octave up, 3/5/7 auto-adjusted to chord quality
+  //   - Enforces avoidOpenStrings: true (1F+ fretted positions preferred, e.g. G7 5th D -> 3rd str 5F)
+  // =========================================================================
+  const JAZZ_WALKING_PATTERNS = {
+    beginner: [
+      { id: 'j_beg_1', name: 'No.1 全音符ルート',      bar4: 'R_______', bar2: 'R___' },
+      { id: 'j_beg_2', name: 'No.2 2ビート (R-5)',     bar4: 'R___5___', bar2: 'R_5_' },
+      { id: 'j_beg_3', name: 'No.2 2ビート (R-3)',     bar4: 'R___3___', bar2: 'R_3_' },
+      { id: 'j_beg_4', name: 'No.3 4つ打ち (R-3-5-3)', bar4: 'R_3_5_3_', bar2: 'R_3_' },
+      { id: 'j_beg_5', name: 'No.3 4つ打ち (R-5-3-5)', bar4: 'R_5_3_5_', bar2: 'R_5_' },
+    ],
+    intermediate: [
+      { id: 'j_int_1', name: 'ウォーキング (R-3-5-p)', bar4: 'R_3_5_p_', bar2: 'R_p_' },
+      { id: 'j_int_2', name: 'ウォーキング (R-5-8-7)', bar4: 'R_5_8_7_', bar2: 'R_5_' },
+      { id: 'j_int_3', name: 'ウォーキング (R-7-5-3)', bar4: 'R_7_5_3_', bar2: 'R_7_' },
+      { id: 'j_int_4', name: 'ウォーキング (R-3-5-7)', bar4: 'R_3_5_7_', bar2: 'R_3_' },
+      { id: 'j_int_5', name: 'ウォーキング (R-5-7-p)', bar4: 'R_5_7_p_', bar2: 'R_p_' },
+      { id: 'j_int_6', name: 'ウォーキング (R-3-7-p)', bar4: 'R_3_7_p_', bar2: 'R_p_' },
+      { id: 'j_int_7', name: 'ウォーキング (R-8-7-5)', bar4: 'R_8_7_5_', bar2: 'R_7_' },
+      { id: 'j_int_8', name: 'ウォーキング (R-5-3-p)', bar4: 'R_5_3_p_', bar2: 'R_p_' },
+    ],
+    advanced: [
+      { id: 'j_adv_1', name: '上級ウォーキング (R-3-5-7p)', bar4: 'R_3_5_7p', bar2: 'R_3p' },
+      { id: 'j_adv_2', name: '上級ウォーキング (R-9-8-5p)', bar4: 'R_9_8_5p', bar2: 'R_9p' },
+      { id: 'j_adv_3', name: '上級ウォーキング (R-9-3-5p)', bar4: 'R_9_3_5p', bar2: 'R_9p' },
+      { id: 'j_adv_4', name: '上級ウォーキング (R-3-7-9p)', bar4: 'R_3_7_9p', bar2: 'R_7p' },
+      { id: 'j_adv_5', name: '上級ウォーキング (R-5-9-8p)', bar4: 'R_5_9_8p', bar2: 'R_5p' },
+      { id: 'j_adv_6', name: '上級ウォーキング (R-7-5-3p)', bar4: 'R_7_5_3p', bar2: 'R_7p' },
+      { id: 'j_adv_7', name: '上級ウォーキング (R-8-7-5p)', bar4: 'R_8_7_5p', bar2: 'R_5p' },
+      { id: 'j_adv_8', name: '上級ウォーキング (R-3-5-9p)', bar4: 'R_3_5_9p', bar2: 'R_3p' },
+    ],
+  };
+
+  function resolveJazzDegreeToMidi(sym, ch, nextCh, prevMidi) {
+    const rMidi = lowestRootMidi(ch.pc);
+    if (sym === 'p') {
+      const nextR = nextCh ? lowestRootMidi(nextCh.pc) : rMidi;
+      const ref = prevMidi !== null ? prevMidi : rMidi;
+      let cand;
+      if (ref < nextR - 1) cand = nextR - 1;
+      else if (ref > nextR + 1) cand = nextR + 1;
+      else if (ref === nextR - 1) cand = nextR + 1;
+      else if (ref === nextR + 1) cand = nextR - 1;
+      else cand = nextR > 29 ? nextR - 1 : nextR + 1;
+      // Avoid unnecessary open E1 (MIDI 28) on passing tones in Jazz course
+      if (cand <= 28) cand = nextR + 1;
+      return Math.max(29, Math.min(55, cand));
+    }
+    return resolveDegreeSymbolToMidi(sym, ch, nextCh, prevMidi);
+  }
+
+  function generateJazzWalkingEvents(chords, difficulty = 'beginner', itemId = 'jazz') {
+    const diffLevel = (difficulty === 'advanced' || difficulty === 'intermediate') ? difficulty : 'beginner';
+    const pool = JAZZ_WALKING_PATTERNS[diffLevel] || JAZZ_WALKING_PATTERNS.beginner;
+    const cyc = nextCyclicItem(`jazz_walk_${itemId}_${diffLevel}`, pool);
+    const patEntry = cyc.item;
+
+    // Expand measures into 4-beat or 2-beat chord segments (handles both "Dm7" and "Cmaj7 A7")
+    const segments = [];
+    for (let m = 0; m < chords.length; m++) {
+      const parts = splitMeasureChords(chords[m]);
+      if (parts.length >= 2) {
+        segments.push({ ch: parseChord(parts[0]), startBeat: m * 4, beats: 2 });
+        segments.push({ ch: parseChord(parts[1]), startBeat: m * 4 + 2, beats: 2 });
+      } else {
+        segments.push({ ch: parseChord(parts[0] || 'C'), startBeat: m * 4, beats: 4 });
+      }
+    }
+
+    const events = [];
+    for (let si = 0; si < segments.length; si++) {
+      const seg = segments[si];
+      const nextSeg = segments[(si + 1) % segments.length];
+      const ch = seg.ch;
+      const nextCh = nextSeg.ch;
+      const home = getChordHomeRootPos(ch, { avoidOpenStrings: true });
+      const patStr = seg.beats === 2 ? patEntry.bar2 : patEntry.bar4;
+      const slots = patStr.length; // 4 (for 2 beats) or 8 (for 4 beats)
+      const stepDur = seg.beats / slots; // always 0.5 beats (8th-note grid)
+
+      let i = 0;
+      let prevMidi = home.rootMidi;
+      while (i < slots) {
+        const chSym = patStr[i];
+        let j = i + 1;
+        while (j < slots && patStr[j] === '_') j++;
+        const rawDur = (j - i) * stepDur;
+        const startOffset = i * stepDur;
+
+        if (chSym === '0' || chSym === '_') {
+          const chunks = splitDurationToStandard(rawDur);
+          let off = startOffset;
+          for (const d of chunks) {
+            events.push({ startBeat: seg.startBeat + off, duration: d, isRest: true, isMute: false, midi: null });
+            off += d;
+          }
+        } else {
+          const midi = resolveJazzDegreeToMidi(chSym, ch, nextCh, prevMidi);
+          prevMidi = midi;
+          const chunks = splitDurationToStandard(rawDur);
+          let off = startOffset;
+          for (let ci = 0; ci < chunks.length; ci++) {
+            const d = chunks[ci];
+            events.push({
+              startBeat: seg.startBeat + off,
+              duration: d,
+              isRest: false,
+              isMute: false,
+              midi,
+              tieFromPrev: ci > 0,
+              isHomeRoot: chSym === 'R',
+              homeFret: home.fret,
+              homeStringIdx: home.stringIdx,
+            });
+            off += d;
+          }
+        }
+        i = j;
+      }
+    }
+
+    // Compute sustainBeats on tie heads
+    for (let i = 0; i < events.length; i++) {
+      const ev = events[i];
+      if (ev.isRest || ev.isMute || ev.tieFromPrev) continue;
+      let totalSus = ev.duration;
+      let j = i + 1;
+      while (j < events.length && events[j].tieFromPrev && events[j].midi === ev.midi) {
+        totalSus += events[j].duration;
+        j++;
+      }
+      ev.sustainBeats = totalSus;
+    }
+
+    const diffLabel = diffLevel === 'beginner' ? '初級' : (diffLevel === 'advanced' ? '上級' : '中級');
+    return {
+      events,
+      motifLabel: `${diffLabel}・${patEntry.name} [${patEntry.bar4}]（開放弦回避）`,
+      patternEntry: patEntry,
+      fingeringOptions: {
+        allowedStrings: [0, 1, 2, 3],
+        avoidOpenStrings: true,
+      },
+    };
+  }
+
+  // =========================================================================
   // Scale & Chord-Form Mastery Engine (4 / 8 / 12 [8+4] / 16 [8+8'] Bars)
   //   - Always uses lowest playable root R on 4-string bass (positions abolished!)
   //   - Uses curated 36 Classic Bass Patterns (Beginner No.1-14 / Inter No.15-28 / Adv No.29-36)
@@ -2353,8 +2528,8 @@ window.BASS_COURSES = (function () {
           id: 'prog_12',
           kind: 'scale_drill',
           numMeasures: 12,
-          label: '6. 12小節進行（8+4）',
-          desc: '8小節テーマ＋4小節終止／折り返しの12小節構成で、キーの7音とコードフォームを定着',
+          label: '6. 12小節進行（4+4+4）',
+          desc: '4+4+4小節構成で、キーの7音とコードトーンを指板上に定着',
           fretRange: [0, 12],
           defaultBpm: 80,
           keySig: 0,
@@ -2377,7 +2552,7 @@ window.BASS_COURSES = (function () {
           kind: 'scale_drill',
           numMeasures: 16,
           label: "8. 16小節進行（8+8'）",
-          desc: "前半8小節＋展開・解決の後半8'小節の計16小節構成で、選んだキーのコードフォームを実践習得",
+          desc: "前半8小節＋展開・解決の後半8'小節の計16小節構成で、選んだキーのコードトーンを実践習得",
           fretRange: [0, 12],
           defaultBpm: 82,
           keySig: 0,
@@ -2390,29 +2565,88 @@ window.BASS_COURSES = (function () {
       label: 'ジャズコース',
       items: [
         {
-          id: 'autumn_32',
+          id: 'jazz_maj_251',
           kind: 'progression',
-          label: '枯葉進行（32小節）',
-          desc: 'スタンダード定番の4度進行32小節（選んだキーに移調・8小節対称構造×Lv.1〜8）',
-          chords: [
-            'Cm7', 'F7', 'B♭maj7', 'E♭maj7', 'Am7♭5', 'D7', 'Gm7', 'Gm7',
-            'Cm7', 'F7', 'B♭maj7', 'E♭maj7', 'Am7♭5', 'D7', 'Gm7', 'Gm7',
-            'Am7♭5', 'D7', 'Gm7', 'Gm7', 'Cm7', 'F7', 'B♭maj7', 'B♭maj7',
-            'Am7♭5', 'D7', 'Gm7', 'C7', 'Am7♭5', 'D7', 'Gm7', 'G7',
-          ],
+          label: '1. メジャー II-V-I（4小節）',
+          desc: 'ジャズ最重要のメジャー II-V-I（| Dm7 | G7 | Cmaj7 | Cmaj7 |・開放弦回避ウォーキング）',
+          chords: ['Dm7', 'G7', 'Cmaj7', 'Cmaj7'],
+          basePc: 0,
+          baseMode: 'major',
+          fretRange: [1, 12],
+          defaultBpm: 92,
+          keySig: 0,
+          preferFlat: false,
+        },
+        {
+          id: 'jazz_min_251',
+          kind: 'progression',
+          label: '2. マイナー II-V-I（4小節）',
+          desc: 'マイナー II-V-I（| Dm7♭5 | G7 | Cm7 | Cm7 |・m7♭5の短3/減5/短7を開放弦回避で習得）',
+          chords: ['Dm7♭5', 'G7', 'Cm7', 'Cm7'],
+          basePc: 0,
+          baseMode: 'minor',
+          fretRange: [1, 12],
+          defaultBpm: 92,
+          keySig: -3,
+          preferFlat: true,
+        },
+        {
+          id: 'jazz_turnaround',
+          kind: 'progression',
+          label: '3. 循環・逆循環（4小節）',
+          desc: '1小節2コードの循環・逆循環（| Cmaj7 A7 | Dm7 G7 | Em7 A7 | Dm7 G7 |・2拍チェンジ実践）',
+          chords: ['Cmaj7 A7', 'Dm7 G7', 'Em7 A7', 'Dm7 G7'],
+          basePc: 0,
+          baseMode: 'major',
+          fretRange: [1, 12],
+          defaultBpm: 94,
+          keySig: 0,
+          preferFlat: false,
+        },
+        {
+          id: 'jazz_autumn_a',
+          kind: 'progression',
+          label: '4. 枯葉進行（前半8小節・Aパート）',
+          desc: '枯葉の1〜8小節（Aパート）を切り出してメジャー＆マイナー II-V-I 連結を集中練習',
+          chords: ['Cm7', 'F7', 'B♭maj7', 'E♭maj7', 'Am7♭5', 'D7', 'Gm7', 'Gm7'],
           basePc: 7,
           baseMode: 'minor',
-          fretRange: [0, 6],
-          defaultLevel: 7,
+          fretRange: [1, 12],
           defaultBpm: 96,
           keySig: -2,
           preferFlat: true,
         },
         {
-          id: 'ii_v_i_16',
+          id: 'jazz_autumn_b',
           kind: 'progression',
-          label: 'II-V-I 循環スタンダード（16小節）',
-          desc: 'ジャズの基礎 II-V-I とダイアトニック循環（選んだキーで生成・8小節対称構造×Lv.1〜8）',
+          label: '5. 枯葉進行（後半8小節・Bパート）',
+          desc: '枯葉のサビ（Bパート・8小節）を切り出してマイナー→メジャー II-V-I 展開を習得',
+          chords: ['Am7♭5', 'D7', 'Gm7', 'Gm7', 'Cm7', 'F7', 'B♭maj7', 'B♭maj7'],
+          basePc: 7,
+          baseMode: 'minor',
+          fretRange: [1, 12],
+          defaultBpm: 96,
+          keySig: -2,
+          preferFlat: true,
+        },
+        {
+          id: 'jazz_blues_12',
+          kind: 'progression',
+          label: '6. ジャズブルース（12小節・II-V入り）',
+          desc: '4+4+4小節構成の定番ジャズブルース（選んだキーに移調・II-Vターンアラウンド入り）',
+          chords: ['F7', 'B♭7', 'F7', 'F7', 'B♭7', 'B♭7', 'F7', 'D7', 'Gm7', 'C7', 'F7', 'C7'],
+          basePc: 5,
+          baseMode: 'major',
+          fretRange: [1, 12],
+          defaultBpm: 96,
+          keySig: -1,
+          preferFlat: true,
+        },
+        {
+          id: 'jazz_ii_v_i_16',
+          kind: 'progression',
+          label: '7. II-V-I 循環スタンダード（16小節）',
+          desc: 'II-V-I とダイアトニック循環を16小節通しで弾くスタンダード実践ウォーキング',
           chords: [
             'Dm7', 'G7', 'Cmaj7', 'Cmaj7',
             'Dm7', 'G7', 'Cmaj7', 'Am7',
@@ -2421,37 +2655,26 @@ window.BASS_COURSES = (function () {
           ],
           basePc: 0,
           baseMode: 'major',
-          fretRange: [0, 5],
-          defaultLevel: 4,
-          defaultBpm: 96,
+          fretRange: [1, 12],
+          defaultBpm: 98,
           keySig: 0,
           preferFlat: false,
         },
         {
-          id: 'blues_f',
+          id: 'jazz_autumn_32',
           kind: 'progression',
-          label: 'ジャズブルース（12小節・II-V入り）',
-          desc: 'ジャズ定番ブルース進行（選んだキーに移調・II-Vターンアラウンド入り×Lv.1〜8）',
-          chords: ['F7', 'B♭7', 'F7', 'F7', 'B♭7', 'B♭7', 'F7', 'D7', 'Gm7', 'C7', 'F7', 'C7'],
-          basePc: 5,
-          baseMode: 'major',
-          fretRange: [0, 5],
-          defaultLevel: 4,
-          defaultBpm: 92,
-          keySig: -1,
-          preferFlat: true,
-        },
-        {
-          id: 'high_jazz_8',
-          kind: 'progression',
-          label: '枯葉進行（前半8小節・集中）',
-          desc: '枯葉前半8小節でコードトーン＆モチーフソロを集中的に練習',
-          chords: ['Cm7', 'F7', 'B♭maj7', 'E♭maj7', 'Am7♭5', 'D7', 'Gm7', 'Gm7'],
+          label: '8. 枯葉進行（32小節・1コーラス通し）',
+          desc: 'ジャズスタンダードの総仕上げ・枯葉32小節1コーラス通し（選んだキーに移調・開放弦回避）',
+          chords: [
+            'Cm7', 'F7', 'B♭maj7', 'E♭maj7', 'Am7♭5', 'D7', 'Gm7', 'Gm7',
+            'Cm7', 'F7', 'B♭maj7', 'E♭maj7', 'Am7♭5', 'D7', 'Gm7', 'Gm7',
+            'Am7♭5', 'D7', 'Gm7', 'Gm7', 'Cm7', 'F7', 'B♭maj7', 'B♭maj7',
+            'Am7♭5', 'D7', 'Gm7', 'C7', 'Am7♭5', 'D7', 'Gm7', 'G7',
+          ],
           basePc: 7,
           baseMode: 'minor',
-          fretRange: [0, 9],
-          defaultLevel: 7,
-          defaultBpm: 88,
+          fretRange: [1, 12],
+          defaultBpm: 102,
           keySig: -2,
           preferFlat: true,
         },
@@ -2526,6 +2749,8 @@ window.BASS_COURSES = (function () {
     getKeyScaleById,
     getKeyScaleBySig,
     CLASSIC_BASS_PATTERNS,
+    JAZZ_WALKING_PATTERNS,
+    splitMeasureChords,
     lowestRootMidi,
     getChordFormPositions,
     THEORY_LEVELS,
@@ -2534,6 +2759,7 @@ window.BASS_COURSES = (function () {
     parseChord,
     computeOptimalFingering,
     generateProgressionEvents,
+    generateJazzWalkingEvents,
     generateRootStudy,
     generateOpenStringDrill,
     generateScalePositionDrill,
