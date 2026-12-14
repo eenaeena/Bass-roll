@@ -1928,14 +1928,14 @@ function renderFretboard(now) {
 
         fretCtx.save();
         fretCtx.beginPath();
-        fretCtx.arc(pt.x, pt.y, 8.6, 0, Math.PI * 2);
-        fretCtx.fillStyle = theme.isLight ? 'rgba(100, 116, 139, 0.11)' : 'rgba(148, 163, 184, 0.11)';
+        fretCtx.arc(pt.x, pt.y, 9.4, 0, Math.PI * 2);
+        fretCtx.fillStyle = theme.isLight ? 'rgba(71, 85, 105, 0.16)' : 'rgba(148, 163, 184, 0.22)';
         fretCtx.fill();
-        fretCtx.strokeStyle = theme.isLight ? 'rgba(100, 116, 139, 0.28)' : 'rgba(148, 163, 184, 0.24)';
-        fretCtx.lineWidth = 1.0;
+        fretCtx.strokeStyle = theme.isLight ? 'rgba(71, 85, 105, 0.48)' : 'rgba(148, 163, 184, 0.52)';
+        fretCtx.lineWidth = 1.1;
         fretCtx.stroke();
-        fretCtx.fillStyle = theme.isLight ? 'rgba(71, 85, 105, 0.52)' : 'rgba(203, 213, 225, 0.42)';
-        drawFretNoteText(fretCtx, deg.label, pt.x, pt.y, 8.8, '600');
+        fretCtx.fillStyle = theme.isLight ? 'rgba(30, 41, 59, 0.78)' : 'rgba(226, 232, 240, 0.80)';
+        drawFretNoteText(fretCtx, deg.label, pt.x, pt.y, 10.0, '400');
         fretCtx.restore();
       }
     }
