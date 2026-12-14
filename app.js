@@ -1978,16 +1978,16 @@ function renderFretboard(now) {
   if (state.showAllNotes && activeChordForm) {
     // Mirror (+5F thicker string) polygon first
     drawChordPolygon(activeChordForm.mirrorPoly, {
-      fillStyle: theme.isLight ? 'rgba(2, 132, 199, 0.09)' : 'rgba(56, 189, 248, 0.09)',
-      strokeStyle: theme.isLight ? 'rgba(2, 132, 199, 0.48)' : 'rgba(56, 189, 248, 0.46)',
-      lineWidth: 1.25,
+      fillStyle: theme.isLight ? 'rgba(2, 132, 199, 0.13)' : 'rgba(56, 189, 248, 0.14)',
+      strokeStyle: theme.isLight ? 'rgba(2, 132, 199, 0.72)' : 'rgba(56, 189, 248, 0.72)',
+      lineWidth: 1.6,
       dashed: true,
     });
     // Primary chord polygon (Triad triangle or 7th quadrilateral) on top
     drawChordPolygon(activeChordForm.primaryPoly, {
-      fillStyle: theme.isLight ? 'rgba(217, 119, 6, 0.12)' : 'rgba(251, 191, 36, 0.13)',
-      strokeStyle: theme.isLight ? 'rgba(217, 119, 6, 0.62)' : 'rgba(251, 191, 36, 0.62)',
-      lineWidth: 1.5,
+      fillStyle: theme.isLight ? 'rgba(217, 119, 6, 0.18)' : 'rgba(251, 191, 36, 0.20)',
+      strokeStyle: theme.isLight ? 'rgba(217, 119, 6, 0.88)' : 'rgba(251, 191, 36, 0.88)',
+      lineWidth: 2.0,
       dashed: false,
     });
   }
@@ -2004,16 +2004,16 @@ function renderFretboard(now) {
 
       fretCtx.save();
       fretCtx.beginPath();
-      fretCtx.arc(pt.x, pt.y, isRoot ? 12.2 : 11.4, 0, Math.PI * 2);
-      fretCtx.fillStyle = hexAlpha(col, isRoot ? (theme.isLight ? 0.22 : 0.19) : (theme.isLight ? 0.14 : 0.12));
+      fretCtx.arc(pt.x, pt.y, isRoot ? 12.8 : 11.8, 0, Math.PI * 2);
+      fretCtx.fillStyle = hexAlpha(col, isRoot ? (theme.isLight ? 0.32 : 0.30) : (theme.isLight ? 0.24 : 0.22));
       fretCtx.fill();
-      fretCtx.strokeStyle = hexAlpha(col, isRoot ? 0.78 : (theme.isLight ? 0.52 : 0.44));
-      fretCtx.lineWidth = isRoot ? 1.8 : 1.3;
-      fretCtx.setLineDash([3.5, 2.5]);
+      fretCtx.strokeStyle = hexAlpha(col, isRoot ? 0.92 : (theme.isLight ? 0.76 : 0.72));
+      fretCtx.lineWidth = isRoot ? 2.1 : 1.6;
+      fretCtx.setLineDash([4, 2.5]);
       fretCtx.stroke();
       fretCtx.setLineDash([]);
-      fretCtx.fillStyle = hexAlpha(theme.fg, isRoot ? 0.86 : 0.70);
-      drawFretNoteText(fretCtx, deg.label, pt.x, pt.y, 10.8, isRoot ? '800' : '700');
+      fretCtx.fillStyle = theme.isLight ? hexAlpha('#0f172a', isRoot ? 0.95 : 0.86) : hexAlpha('#ffffff', isRoot ? 0.96 : 0.86);
+      drawFretNoteText(fretCtx, deg.label, pt.x, pt.y, 11.2, isRoot ? '800' : '700');
       fretCtx.restore();
     }
 
@@ -2027,14 +2027,14 @@ function renderFretboard(now) {
 
       fretCtx.save();
       fretCtx.beginPath();
-      fretCtx.arc(pt.x, pt.y, isRoot ? 13.4 : 12.2, 0, Math.PI * 2);
-      fretCtx.fillStyle = hexAlpha(col, isRoot ? (theme.isLight ? 0.36 : 0.32) : (theme.isLight ? 0.25 : 0.22));
+      fretCtx.arc(pt.x, pt.y, isRoot ? 14.0 : 12.8, 0, Math.PI * 2);
+      fretCtx.fillStyle = hexAlpha(col, isRoot ? (theme.isLight ? 0.52 : 0.50) : (theme.isLight ? 0.40 : 0.38));
       fretCtx.fill();
-      fretCtx.strokeStyle = hexAlpha(col, isRoot ? 0.94 : (theme.isLight ? 0.70 : 0.60));
-      fretCtx.lineWidth = isRoot ? 2.2 : 1.5;
+      fretCtx.strokeStyle = hexAlpha(col, isRoot ? 1.0 : (theme.isLight ? 0.92 : 0.90));
+      fretCtx.lineWidth = isRoot ? 2.6 : 2.0;
       fretCtx.stroke();
-      fretCtx.fillStyle = hexAlpha(theme.fg, isRoot ? 0.98 : 0.88);
-      drawFretNoteText(fretCtx, deg.label, pt.x, pt.y, 11.6, isRoot ? '800' : '700');
+      fretCtx.fillStyle = theme.isLight ? '#0f172a' : '#ffffff';
+      drawFretNoteText(fretCtx, deg.label, pt.x, pt.y, isRoot ? 12.6 : 12.0, '800');
       fretCtx.restore();
     }
   }
