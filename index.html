@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Bass-roll — 4弦ベース 楽譜×指板 動的ビジュアライザー</title>
-  <link rel="stylesheet" href="style.css?v=20" />
+  <link rel="stylesheet" href="style.css?v=21" />
 </head>
 <body>
   <div class="container">
@@ -97,7 +97,7 @@
               <input id="chkAllNotes" type="checkbox" checked />
               <span>コードトーン</span>
             </label>
-            <label class="checkbox-label" title="選択中キーのスケール構成音を指板全体（0〜12F）にコードトーンより控えめな薄さで表示します">
+            <label class="checkbox-label" title="選択中キーのスケール構成音を指板全体（基本・ジャズは0〜12F／クラシックは0〜21F・24F）にコードトーンより控えめな薄さで表示します">
               <input id="chkScaleTones" type="checkbox" checked />
               <span>スケールトーン</span>
             </label>
@@ -140,10 +140,11 @@
           </div>
         </div>
 
-        <!-- Key & Scale Selector (24 Keys: 12 Major + 12 Natural Minor) -->
+        <!-- Key & Scale Selector (24 Keys in Basic/Jazz; Fixed Key Badge in Classical) -->
         <div id="keyScaleGroup" class="mini-group" title="覚えたいキー・スケールを選択（新譜ループ中もキーを変えずに通します）">
           <label for="keySelect" class="param-label">キー</label>
           <select id="keySelect" class="select-input"></select>
+          <span id="fixedKeyBadge" class="fixed-key-badge hidden" aria-live="polite" title="クラシックコースは音域破綻を防ぐため各曲の最適キーで固定されています"></span>
         </div>
 
         <!-- Root-study-only motif selector (for Blues 12-bar: 1-note Root / 2-note / Blues Classic) -->
@@ -158,7 +159,7 @@
 
         <!-- Fixed score info badge -->
         <div id="fixedScoreGroup" class="mini-group hidden">
-          <span class="param-label">原曲スコア（最適運指を自動算出）</span>
+          <span id="fixedScoreText" class="param-label">原曲スコア（21F対応・最適運指を自動算出）</span>
         </div>
 
         <div class="mini-group">
@@ -197,6 +198,7 @@
         <li><strong>基本コース＆ジャズコース（初級／中級／上級）</strong>：基本コースは定番36パターン、ジャズコースは難易度順8メニューで4分音符主体のウォーキングベースを<strong>開放弦回避（1F以上優先）</strong>で練習できます。パターンはシャッフル袋方式＋進捗記憶で、全パターンが偏りなく均等に出現します。</li>
         <li><strong>▶ 再生 / ⏸ 一時停止（Spaceキー）</strong>：先頭からの再生時は <strong>4拍カウント（1・2・3・4）</strong> のあとスタートします（一時停止からの再開はカウント無しで即再開）。</li>
         <li><strong>ループ無し ／ ループ ／ 新譜ループ</strong>：「<strong>新譜ループ</strong>」では次の新譜をあらかじめ後ろへ連結して<strong>前へ順繰りに送り出す先読み方式</strong>を採用しており、頭を見失わず連続演奏できます（ループ系は安全機能として<strong>10回で自動停止</strong>）。</li>
+        <li><strong>クラシックコース（固定キー・21F／24F連動）</strong>：「何か弾いて」に応えるデモ演奏向けソロ名曲レパートリー集（全5曲）。自動移調による音域破綻を防ぐため各曲の最適キーで固定し、指板を通常曲は<strong>21フレット</strong>、おまけのバッハ全42小節版のみ<strong>24フレット（最高音G4＝1弦24F）</strong>まで自動拡張します。</li>
         <li><strong>スマホ対応</strong>：スマホ画面では再生操作・現在設定サマリー・五線譜・指板を1画面に収め、設定パネルを下方に集約しています。</li>
       </ul>
       <div class="modal-footer">
@@ -206,7 +208,7 @@
     </div>
   </div>
 
-  <script src="courses.js?v=42"></script>
-  <script src="app.js?v=42"></script>
+  <script src="courses.js?v=43"></script>
+  <script src="app.js?v=43"></script>
 </body>
 </html>

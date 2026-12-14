@@ -288,6 +288,14 @@ body {
   transition: background 0.12s ease, transform 0.12s ease;
 }
 
+.measure-progress.is-dense {
+  gap: 1.5px;
+}
+
+.measure-progress.is-dense .mp-cell {
+  width: 4.5px;
+}
+
 .mp-cell:hover {
   transform: scaleY(1.25);
 }
@@ -602,6 +610,20 @@ body {
 .select-input option {
   background: var(--card);
   color: var(--fg);
+}
+
+.fixed-key-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--secondary) 75%, transparent);
+  border: 1px dashed var(--border);
+  white-space: nowrap;
+  user-select: none;
 }
 
 .legend-items {

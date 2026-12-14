@@ -70,8 +70,8 @@ function getKeyScalePcs(keySig = 0) {
   return pcs;
 }
 
-function midiToInfo(soundingMidi, keySig = 0, preferFlat = false) {
-  const writtenMidi = soundingMidi + 12;
+function midiToInfo(soundingMidi, keySig = 0, preferFlat = false, staffOctaveShift = 0) {
+  const writtenMidi = soundingMidi + 12 + (staffOctaveShift || 0);
   const pc = ((writtenMidi % 12) + 12) % 12;
   const keyAlts = getKeyAltMap(keySig);
 
@@ -80,6 +80,7 @@ function midiToInfo(soundingMidi, keySig = 0, preferFlat = false) {
     const alt = keyAlts[d];
     if (((NAT_PC[d] + alt) % 12 + 12) % 12 === pc) {
       const oct = Math.round((writtenMidi - NAT_PC[d] - alt) / 12) - 1;
+      const soundingOct = Math.round((soundingMidi - NAT_PC[d] - alt) / 12) - 1;
       const letter = DIATONIC_LETTERS[d];
       const acc = alt === 1 ? '♯' : (alt === -1 ? '♭' : '');
       const absDiatonic = oct * 7 + d;
@@ -91,7 +92,7 @@ function midiToInfo(soundingMidi, keySig = 0, preferFlat = false) {
         alt,
         acc,
         name: letter + acc,
-        fullName: letter + acc + (oct - 1),
+        fullName: letter + acc + soundingOct,
         diatonic: d,
         absDiatonic,
         staffStep,
@@ -102,6 +103,7 @@ function midiToInfo(soundingMidi, keySig = 0, preferFlat = false) {
   // 2) Chromatic / non-diatonic tone:
   //    If pitch class is a natural white key (e.g. F natural in G major), spell as natural (triggers ♮)
   const octave = Math.floor(writtenMidi / 12) - 1;
+  const soundingOct = Math.floor(soundingMidi / 12) - 1;
   const natIdx = NAT_PC.indexOf(pc);
   let sp;
   if (natIdx !== -1) {
@@ -123,7 +125,7 @@ function midiToInfo(soundingMidi, keySig = 0, preferFlat = false) {
     alt: sp.alt,
     acc: sp.acc,
     name: sp.letter + sp.acc,
-    fullName: sp.letter + sp.acc + (octave - 1),
+    fullName: sp.letter + sp.acc + soundingOct,
     diatonic: sp.diatonic,
     absDiatonic,
     staffStep,
@@ -156,11 +158,11 @@ function assignDisplayAccidentals(events, keySig = 0) {
   }
 }
 
-function getAllPositionsForMidi(midi) {
+function getAllPositionsForMidi(midi, maxFret = MAX_FRET) {
   const res = [];
   for (let s = 0; s < STRINGS.length; s++) {
     const fret = midi - STRINGS[s].openMidi;
-    if (fret >= 0 && fret <= MAX_FRET) {
+    if (fret >= 0 && fret <= maxFret) {
       res.push({ stringIdx: s, stringNum: STRINGS[s].num, fret });
     }
   }
@@ -217,6 +219,8 @@ const state = {
   activePreferFlat: false,
   activeKeyScale: null,
   activeFretRange: [0, 12],
+  activeMaxFret: 12,
+  activeStaffOctaveShift: 0,
   activeScalePcs: new Set([0, 2, 4, 5, 7, 9, 11]),
   dynamicSubtitle: '',
   unitMeasures: 4,
@@ -275,6 +279,11 @@ function getCurrentItem() {
   return course.items.find(it => it.id === state.itemId) || course.items[0];
 }
 
+function getActiveMaxFret() {
+  const item = getCurrentItem();
+  return (item && item.maxFret) ? item.maxFret : MAX_FRET;
+}
+
 function isRegenLoopActive() {
   return Boolean(state.loopMode === 'regen' && getCurrentItem().kind !== 'fixed');
 }
@@ -285,13 +294,15 @@ function getVisibleBarCount(canvasW) {
     w = staffCanvas.getBoundingClientRect().width;
   }
   const hasSixteenths = Array.isArray(state.events) && state.events.some(ev => ev.duration <= 0.26);
-  let maxBars = 4;
+  const item = getCurrentItem();
+  const isDenseSolo = Boolean(item && item.kind === 'fixed' && hasSixteenths);
+  let maxBars = isDenseSolo ? 2 : 4;
   if (w && w < 540) {
     maxBars = 2;
   } else if (w && w < 900 && hasSixteenths) {
     maxBars = 2;
   } else if (w && w < 760) {
-    maxBars = 3;
+    maxBars = Math.min(maxBars, 3);
   }
   return Math.min(maxBars, Math.max(1, state.totalMeasures));
 }
@@ -325,6 +336,10 @@ function updateMobileStatusBar(activeRoundIdx = 0) {
   if (elKey) {
     if (item.id === 'open_basic' || item.id === 'open_move') {
       elKey.textContent = '開放弦';
+    } else if (item.kind === 'fixed') {
+      const ks = state.activeKeyScale || (item.fixedKeyId ? getKeyScaleById(item.fixedKeyId) : getKeyScaleBySig(item.keySig || 0, false));
+      const mf = item.maxFret || 21;
+      elKey.textContent = `${ks ? ks.label : ''}（固定・${mf}F）`;
     } else {
       const ks = state.activeKeyScale || getKeyScaleById(state.keyScaleId);
       elKey.textContent = ks ? ks.label : '';
@@ -343,12 +358,13 @@ function updateMobileStatusBar(activeRoundIdx = 0) {
 // =========================================================================
 // 3. Score Generation, Seamless Lookahead Append & Reset
 // =========================================================================
-function enrichEvents(rawEvents, fretRange, keySig = 0, preferFlat = false, fingeringOptions = {}) {
-  computeOptimalFingering(rawEvents, fretRange, fingeringOptions);
+function enrichEvents(rawEvents, fretRange, keySig = 0, preferFlat = false, fingeringOptions = {}, staffOctaveShift = 0) {
+  const maxFret = (fingeringOptions && fingeringOptions.maxFret) ? fingeringOptions.maxFret : getActiveMaxFret();
+  computeOptimalFingering(rawEvents, fretRange, { ...fingeringOptions, maxFret });
   for (const ev of rawEvents) {
     if (ev.isRest) continue;
-    ev.info = midiToInfo(ev.midi, keySig, preferFlat);
-    ev.alts = getAllPositionsForMidi(ev.midi);
+    ev.info = midiToInfo(ev.midi, keySig, preferFlat, staffOctaveShift);
+    ev.alts = getAllPositionsForMidi(ev.midi, maxFret);
   }
   assignDisplayAccidentals(rawEvents, keySig);
   return rawEvents;
@@ -399,7 +415,10 @@ function updateKeyScaleBadge(item, activeKeyScale) {
     return;
   }
   const ks = activeKeyScale || getKeyScaleById(state.keyScaleId);
-  if (item.studyType === 'blues12') {
+  if (item.kind === 'fixed') {
+    const mf = item.maxFret || 21;
+    badge.textContent = `${ks.label}（固定・${mf}F） : ${ks.scaleNotes.join(' ')}`;
+  } else if (item.studyType === 'blues12') {
     const rootName = ks.scaleNotes[0];
     badge.textContent = `${rootName}7 ブルース : ${ks.scaleNotes.join(' ')}`;
   } else {
@@ -414,8 +433,10 @@ function buildSingleScoreChunk(item) {
   let totalMeasures = 4;
   let keySig = item.keySig || 0;
   let preferFlat = Boolean(item.preferFlat);
-  let fretRange = item.fretRange || [0, MAX_FRET];
-  let fingeringOptions = {};
+  let maxFret = item.maxFret || MAX_FRET;
+  let staffOctaveShift = item.staffOctaveShift || 0;
+  let fretRange = item.fretRange || [0, maxFret];
+  let fingeringOptions = { maxFret };
   let activeKeyScale = getKeyScaleById(state.keyScaleId);
   let dynamicSubtitle = '';
 
@@ -437,7 +458,7 @@ function buildSingleScoreChunk(item) {
     preferFlat = res.preferFlat;
     activeKeyScale = res.keyScale;
     fretRange = res.fretRange;
-    fingeringOptions = res.fingeringOptions || {};
+    fingeringOptions = { ...(res.fingeringOptions || {}), maxFret };
     rawEvents = res.events;
   } else if (item.kind === 'root_study') {
     const res = generateRootStudy(item, state.rootMotifCount, state.keyScaleId, state.difficulty);
@@ -448,7 +469,7 @@ function buildSingleScoreChunk(item) {
     preferFlat = res.preferFlat;
     activeKeyScale = res.keyScale;
     fretRange = res.fretRange;
-    fingeringOptions = res.fingeringOptions || {};
+    fingeringOptions = { ...(res.fingeringOptions || {}), maxFret };
     rawEvents = res.events;
   } else if (item.kind === 'progression') {
     const resolved = resolveProgressionKey(item, state.keyScaleId);
@@ -460,31 +481,29 @@ function buildSingleScoreChunk(item) {
     activeKeyScale = resolved.keyScale;
     const res = generateJazzWalkingEvents(activeChords, state.difficulty, item.id);
     rawEvents = res.events;
-    fingeringOptions = res.fingeringOptions || { allowedStrings: [0, 1, 2, 3], avoidOpenStrings: true };
+    fingeringOptions = { ...(res.fingeringOptions || { allowedStrings: [0, 1, 2, 3], avoidOpenStrings: true }), maxFret };
     const parts = [item.label];
     if (res.motifLabel) parts.push(res.motifLabel);
     dynamicSubtitle = parts.join(' ・ ');
   } else {
+    // Classical Course: Always use each piece's optimal Fixed Key & extended 21F/24F fretboard (ignore keySelect!)
     totalMeasures = item.bars.length;
-    const isCMajorSelected = state.keyScaleId === 'C_maj';
-    const shift = (isCMajorSelected && item.cMajorShift) ? item.cMajorShift : 0;
+    const shift = item.fixedShift || 0;
     const tempoTag = isBeginner
       ? '初級（ゆったり練習テンポ）'
       : (state.difficulty === 'advanced' ? '上級（ハイテンポ）' : '中級（標準テンポ）');
-    if (shift) {
-      keySig = 0;
-      preferFlat = false;
-      activeKeyScale = getKeyScaleById('C_maj');
-      fretRange = item.cMajorFretRange || item.fretRange;
-      chords = item.chords ? item.chords.map(c => transposeChordSymbol(c, shift, false)) : null;
-      dynamicSubtitle = `${tempoTag} ・ ${item.desc}（Cメジャー移調）`;
-      rawEvents = buildFixedEvents(transposeBars(item.bars, shift));
-    } else {
-      activeKeyScale = getKeyScaleBySig(keySig, false);
-      chords = item.chords ? item.chords.slice() : null;
-      dynamicSubtitle = `${tempoTag} ・ ${item.desc}`;
-      rawEvents = buildFixedEvents(item.bars);
-    }
+    keySig = item.keySig || 0;
+    preferFlat = Boolean(item.preferFlat);
+    activeKeyScale = item.fixedKeyId
+      ? getKeyScaleById(item.fixedKeyId)
+      : getKeyScaleBySig(keySig, false);
+    fretRange = item.fretRange || [0, maxFret];
+    fingeringOptions = { maxFret };
+    chords = item.chords
+      ? (shift ? item.chords.map(c => transposeChordSymbol(c, shift, preferFlat)) : item.chords.slice())
+      : null;
+    dynamicSubtitle = `${tempoTag} ・ ${item.desc}`;
+    rawEvents = buildFixedEvents(shift ? transposeBars(item.bars, shift) : item.bars);
   }
 
   return {
@@ -495,6 +514,8 @@ function buildSingleScoreChunk(item) {
     preferFlat,
     activeKeyScale,
     fretRange,
+    maxFret,
+    staffOctaveShift,
     fingeringOptions,
     dynamicSubtitle,
   };
@@ -508,7 +529,7 @@ function appendNextScoreChunk() {
 
   const item = getCurrentItem();
   const chunk = buildSingleScoreChunk(item);
-  const enriched = enrichEvents(chunk.rawEvents, chunk.fretRange, chunk.keySig, chunk.preferFlat, chunk.fingeringOptions);
+  const enriched = enrichEvents(chunk.rawEvents, chunk.fretRange, chunk.keySig, chunk.preferFlat, chunk.fingeringOptions, chunk.staffOctaveShift);
   const beatOffset = state.totalMeasures * 4;
   for (const ev of enriched) {
     ev.startBeat += beatOffset;
@@ -570,9 +591,11 @@ function generateScore() {
   state.activePreferFlat = chunk.preferFlat;
   state.activeKeyScale = chunk.activeKeyScale;
   state.activeFretRange = chunk.fretRange;
+  state.activeMaxFret = chunk.maxFret || MAX_FRET;
+  state.activeStaffOctaveShift = chunk.staffOctaveShift || 0;
   state.dynamicSubtitle = chunk.dynamicSubtitle;
   state.roundSubtitles = [chunk.dynamicSubtitle || item.desc];
-  state.events = enrichEvents(chunk.rawEvents, chunk.fretRange, chunk.keySig, chunk.preferFlat, chunk.fingeringOptions);
+  state.events = enrichEvents(chunk.rawEvents, chunk.fretRange, chunk.keySig, chunk.preferFlat, chunk.fingeringOptions, chunk.staffOctaveShift);
   state.totalBeats = state.totalMeasures * 4;
 
   // Update prominent fixed-height Key & 7-Note Scale badge above staff
@@ -839,8 +862,13 @@ function getStaffLayout(w, h) {
   const visibleBars = getVisibleBarCount(w);
   const isCompactH = h < 150;
   const isNarrow = w < 540;
-  const lineGap = isCompactH ? 10.2 : 12.5;
-  const topLineY = Math.round(h * (isCompactH ? 0.30 : 0.32));
+  const hasHighLedger = Array.isArray(state.events) && state.events.some(ev => !ev.isRest && ev.info && ev.info.staffStep >= 11);
+  const lineGap = hasHighLedger
+    ? (isCompactH ? 8.6 : 10.8)
+    : (isCompactH ? 10.2 : 12.5);
+  const topLineY = hasHighLedger
+    ? Math.round(h * (isCompactH ? 0.41 : 0.42))
+    : Math.round(h * (isCompactH ? 0.30 : 0.32));
   const bottomLineY = topLineY + lineGap * 4;
   // Standard music engraving order: Bass Clef (x=24..55) -> Key Signature -> Time Signature (4/4)
   const keySigCount = Math.abs(state.keySig || 0);
@@ -1084,6 +1112,15 @@ function renderStaff() {
 
   // Static Bass Clef, Key Signature & 4/4 Time Signature on Left
   drawBassClef(staffCtx, 24, layout, theme.fg);
+  if (state.activeStaffOctaveShift === -12) {
+    staffCtx.save();
+    staffCtx.fillStyle = theme.primary;
+    staffCtx.font = 'italic 800 11px Georgia, serif';
+    staffCtx.textAlign = 'center';
+    staffCtx.textBaseline = 'bottom';
+    staffCtx.fillText('8va', 34, layout.topLineY - 7);
+    staffCtx.restore();
+  }
   drawKeySignature(staffCtx, state.keySig, layout, theme.fg);
   drawTimeSignature(staffCtx, layout.timeSigX, layout, theme.fg);
 
@@ -1574,12 +1611,14 @@ function renderStaff() {
 const fretCanvas = document.getElementById('fretCanvas');
 const fretCtx = fretCanvas.getContext('2d');
 
-function getFretLayout(w, h) {
+function getFretLayout(w, h, maxFretArg) {
+  const maxFret = maxFretArg || getActiveMaxFret();
+  const isExtended = maxFret > 12;
   const isNarrow = w < 540;
   const isCompactH = h < 160;
-  const leftLabelW = isNarrow ? 34 : 54;
-  const openColW = isNarrow ? 28 : 54;
-  const rightPad = isNarrow ? 8 : 16;
+  const leftLabelW = isNarrow ? (isExtended ? 28 : 34) : (isExtended ? 46 : 54);
+  const openColW = isNarrow ? (isExtended ? 20 : 28) : (isExtended ? 36 : 54);
+  const rightPad = isNarrow ? 6 : (isExtended ? 12 : 16);
   const topPad = isCompactH ? 20 : 26;
   const bottomPad = isCompactH ? 10 : 14;
   const neckLeft = leftLabelW + openColW;
@@ -1587,15 +1626,16 @@ function getFretLayout(w, h) {
   const neckH = h - topPad - bottomPad;
 
   const fretXs = [neckLeft];
+  const taper = isExtended ? 0.976 : 0.955;
   let totalWeight = 0;
   const weights = [];
-  for (let f = 1; f <= MAX_FRET; f++) {
-    const wt = Math.pow(0.955, f - 1);
+  for (let f = 1; f <= maxFret; f++) {
+    const wt = Math.pow(taper, f - 1);
     weights.push(wt);
     totalWeight += wt;
   }
   let acc = neckLeft;
-  for (let f = 0; f < MAX_FRET; f++) {
+  for (let f = 0; f < maxFret; f++) {
     acc += (weights[f] / totalWeight) * neckW;
     fretXs.push(acc);
   }
@@ -1605,16 +1645,18 @@ function getFretLayout(w, h) {
     return topPad + t * neckH;
   });
 
-  return { leftLabelW, openColW, neckLeft, neckW, neckH, topPad, bottomPad, fretXs, stringYs };
+  const avgFretW = neckW / maxFret;
+  return { maxFret, isExtended, avgFretW, leftLabelW, openColW, neckLeft, neckW, neckH, topPad, bottomPad, fretXs, stringYs };
 }
 
 function getFretXY(stringIdx, fret) {
   const rect = fretCanvas.getBoundingClientRect();
   const layout = getFretLayout(rect.width || 800, rect.height || 186);
+  const clampedFret = Math.max(0, Math.min(layout.maxFret, fret));
   const y = layout.stringYs[stringIdx];
-  const x = fret === 0
+  const x = clampedFret === 0
     ? layout.leftLabelW + layout.openColW * 0.5
-    : (layout.fretXs[fret - 1] + layout.fretXs[fret]) * 0.5;
+    : (layout.fretXs[clampedFret - 1] + layout.fretXs[clampedFret]) * 0.5;
   return { x, y };
 }
 
@@ -1707,7 +1749,8 @@ function renderFretboard(now) {
 
   const theme = getThemeColors();
   const layout = getFretLayout(w, h);
-  const { leftLabelW, openColW, neckLeft, neckW, neckH, topPad, fretXs, stringYs } = layout;
+  const { maxFret, isExtended, avgFretW, leftLabelW, openColW, neckLeft, neckW, neckH, topPad, fretXs, stringYs } = layout;
+  const fretScale = isExtended ? Math.max(0.56, Math.min(0.88, avgFretW / 32)) : 1.0;
 
   fretCtx.fillStyle = theme.woodBgAlt;
   fretCtx.fillRect(leftLabelW, topPad, openColW, neckH);
@@ -1715,11 +1758,11 @@ function renderFretboard(now) {
   fretCtx.fillStyle = theme.woodBg;
   fretCtx.fillRect(neckLeft, topPad, neckW, neckH);
 
-  // Position Window Highlight (only for narrow fixed ranges like 0F open strings or classical pieces)
-  const [zMin, zMax] = state.activeFretRange || [0, MAX_FRET];
-  if (zMin > 0 || zMax < MAX_FRET) {
+  // Position Window Highlight (only for narrow fixed ranges like 0F open strings or low-position solo pieces)
+  const [zMin, zMax] = state.activeFretRange || [0, maxFret];
+  if (zMin > 0 || zMax < maxFret) {
     const zoneLeft = zMin === 0 ? leftLabelW : fretXs[zMin - 1];
-    const zoneRight = zMax === 0 ? neckLeft : fretXs[Math.min(MAX_FRET, zMax)];
+    const zoneRight = zMax === 0 ? neckLeft : fretXs[Math.min(maxFret, zMax)];
     fretCtx.save();
     fretCtx.fillStyle = theme.zoneFill;
     fretCtx.fillRect(zoneLeft, topPad, zoneRight - zoneLeft, neckH);
@@ -1730,26 +1773,32 @@ function renderFretboard(now) {
     fretCtx.restore();
   }
 
-  // Inlays
+  // Inlays (Single dots at 3,5,7,9,15,17,19,21; Double dots at 12 & 24)
   fretCtx.fillStyle = theme.inlay;
-  for (const f of [3, 5, 7, 9]) {
+  const singleInlayR = isExtended ? Math.max(3.4, 5.2 * fretScale) : 6;
+  const doubleInlayR = isExtended ? Math.max(3.2, 4.8 * fretScale) : 5.5;
+  for (const f of [3, 5, 7, 9, 15, 17, 19, 21]) {
+    if (f > maxFret) continue;
     const cx = (fretXs[f - 1] + fretXs[f]) * 0.5;
     const cy = topPad + neckH * 0.5;
     fretCtx.beginPath();
-    fretCtx.arc(cx, cy, 6, 0, Math.PI * 2);
+    fretCtx.arc(cx, cy, singleInlayR, 0, Math.PI * 2);
     fretCtx.fill();
   }
-  const cx12 = (fretXs[11] + fretXs[12]) * 0.5;
-  fretCtx.beginPath();
-  fretCtx.arc(cx12, topPad + neckH * 0.28, 5.5, 0, Math.PI * 2);
-  fretCtx.arc(cx12, topPad + neckH * 0.72, 5.5, 0, Math.PI * 2);
-  fretCtx.fill();
+  for (const df of [12, 24]) {
+    if (df > maxFret) continue;
+    const cxd = (fretXs[df - 1] + fretXs[df]) * 0.5;
+    fretCtx.beginPath();
+    fretCtx.arc(cxd, topPad + neckH * 0.28, doubleInlayR, 0, Math.PI * 2);
+    fretCtx.arc(cxd, topPad + neckH * 0.72, doubleInlayR, 0, Math.PI * 2);
+    fretCtx.fill();
+  }
 
-  // Fret wires (1F..12F)
-  for (let f = 1; f <= MAX_FRET; f++) {
+  // Fret wires (1F..maxFret)
+  for (let f = 1; f <= maxFret; f++) {
     const fx = fretXs[f];
     fretCtx.strokeStyle = theme.fretWire;
-    fretCtx.lineWidth = 1.6;
+    fretCtx.lineWidth = isExtended ? 1.25 : 1.6;
     fretCtx.beginPath();
     fretCtx.moveTo(fx, topPad);
     fretCtx.lineTo(fx, topPad + neckH);
@@ -1770,16 +1819,21 @@ function renderFretboard(now) {
   }
 
   // Fret numbers
+  const markerFrets = [3, 5, 7, 9, 12, 15, 17, 19, 21, 24];
+  const hideNonMarkers = isExtended && avgFretW < 18;
   fretCtx.fillStyle = theme.muted;
-  fretCtx.font = '600 12px system-ui, sans-serif';
+  fretCtx.font = isExtended
+    ? `600 ${avgFretW < 18 ? 9.5 : 10.5}px system-ui, sans-serif`
+    : '600 12px system-ui, sans-serif';
   fretCtx.textAlign = 'center';
   fretCtx.textBaseline = 'middle';
-  fretCtx.fillText('開放', leftLabelW + openColW * 0.5, topPad - 14);
-  for (let f = 1; f <= MAX_FRET; f++) {
+  fretCtx.fillText(isExtended && avgFretW < 18 ? '0' : '開放', leftLabelW + openColW * 0.5, topPad - 12);
+  for (let f = 1; f <= maxFret; f++) {
+    const isMarker = markerFrets.includes(f);
+    if (hideNonMarkers && !isMarker && f !== 1) continue;
     const cx = (fretXs[f - 1] + fretXs[f]) * 0.5;
-    const isMarker = [3, 5, 7, 9, 12].includes(f);
     fretCtx.fillStyle = isMarker ? theme.fg : theme.muted;
-    fretCtx.fillText(String(f), cx, topPad - 14);
+    fretCtx.fillText(String(f), cx, topPad - 12);
   }
 
   // Strings & vibration (string colors permanently ON)
@@ -1791,10 +1845,11 @@ function renderFretboard(now) {
     else state.stringVib[s] = 0;
 
     fretCtx.fillStyle = theme.isLight ? str.lightText : str.color;
-    fretCtx.font = 'bold 13px system-ui, sans-serif';
+    fretCtx.font = (isExtended && w < 540) ? 'bold 10.5px system-ui, sans-serif' : 'bold 13px system-ui, sans-serif';
     fretCtx.textAlign = 'right';
     fretCtx.textBaseline = 'middle';
-    fretCtx.fillText(`${str.num}弦 ${str.name}`, leftLabelW - 8, sy);
+    const strLbl = (isExtended && w < 540) ? `${str.num}${str.name}` : `${str.num}弦 ${str.name}`;
+    fretCtx.fillText(strLbl, leftLabelW - 6, sy);
 
     fretCtx.save();
     fretCtx.strokeStyle = state.stringVib[s] > 0.08 ? str.color : theme.stringMetal;
@@ -1803,7 +1858,7 @@ function renderFretboard(now) {
     const vib = state.stringVib[s];
     if (vib > 0.01) {
       const startX = leftLabelW;
-      const endX = fretXs[MAX_FRET];
+      const endX = fretXs[maxFret];
       const phase = now * 0.095;
       const amp = vib * 3.8;
       const steps = 36;
@@ -1817,7 +1872,7 @@ function renderFretboard(now) {
       }
     } else {
       fretCtx.moveTo(leftLabelW, sy);
-      fretCtx.lineTo(fretXs[MAX_FRET], sy);
+      fretCtx.lineTo(fretXs[maxFret], sy);
     }
     fretCtx.stroke();
     fretCtx.restore();
@@ -1842,7 +1897,7 @@ function renderFretboard(now) {
 
   if (state.showAllNotes && state.events.length > 0) {
     const addPrimaryAndMirror = (s, f, midi, isRoot, isOctaveRoot = false, includeMirror = true) => {
-      if (s < 0 || s > 3 || f < 0 || f > MAX_FRET) return;
+      if (s < 0 || s > 3 || f < 0 || f > maxFret) return;
       const pk = `${s}:${f}`;
       const existing = primaryMap.get(pk);
       primaryMap.set(pk, {
@@ -1853,7 +1908,7 @@ function renderFretboard(now) {
       if (includeMirror) {
         const ms = s + 1;
         const mf = f + 5;
-        if (ms <= 3 && mf <= MAX_FRET) {
+        if (ms <= 3 && mf <= maxFret) {
           const mk = `${ms}:${mf}`;
           const exM = mirrorMap.get(mk);
           mirrorMap.set(mk, {
@@ -1867,7 +1922,7 @@ function renderFretboard(now) {
 
     if (hasChords) {
       // 1) Compact lowest-root chord tones (Triad R-3-5 or 7th R-3-5-7, plus 8) & +5F mirror
-      activeChordForm = getChordFormPositions(activeChordObj, { avoidOpenStrings: avoidOpen });
+      activeChordForm = getChordFormPositions(activeChordObj, { avoidOpenStrings: avoidOpen, maxFret });
       for (const p of activeChordForm.primary) {
         addPrimaryAndMirror(p.stringIdx, p.fret, p.midi, p.isRoot, p.isOctaveRoot, true);
       }
@@ -1911,8 +1966,10 @@ function renderFretboard(now) {
     const scalePcs = isOpenOnly
       ? new Set([4, 9, 2, 7])
       : getKeyScalePcs(state.keySig || 0);
-    const maxF = isOpenOnly ? 0 : MAX_FRET;
+    const maxF = isOpenOnly ? 0 : maxFret;
     const minF = (avoidOpen && !isOpenOnly) ? 1 : 0;
+    const scaleDotR = Math.max(5.8, 9.4 * fretScale);
+    const scaleFontPx = Math.max(7.2, 10.0 * fretScale);
 
     for (let s = 0; s < STRINGS.length; s++) {
       for (let f = minF; f <= maxF; f++) {
@@ -1923,19 +1980,21 @@ function renderFretboard(now) {
         if (!scalePcs.has(pc)) continue;
 
         const pt = getFretXY(s, f);
-        const info = midiToInfo(midi, state.keySig, state.activePreferFlat);
+        const info = midiToInfo(midi, state.keySig, state.activePreferFlat, state.activeStaffOctaveShift);
         const deg = formatFretLabel(midi, info.name);
 
         fretCtx.save();
         fretCtx.beginPath();
-        fretCtx.arc(pt.x, pt.y, 9.4, 0, Math.PI * 2);
+        fretCtx.arc(pt.x, pt.y, scaleDotR, 0, Math.PI * 2);
         fretCtx.fillStyle = theme.isLight ? 'rgba(71, 85, 105, 0.16)' : 'rgba(148, 163, 184, 0.22)';
         fretCtx.fill();
         fretCtx.strokeStyle = theme.isLight ? 'rgba(71, 85, 105, 0.48)' : 'rgba(148, 163, 184, 0.52)';
-        fretCtx.lineWidth = 1.1;
+        fretCtx.lineWidth = isExtended ? 0.9 : 1.1;
         fretCtx.stroke();
         fretCtx.fillStyle = theme.isLight ? 'rgba(30, 41, 59, 0.78)' : 'rgba(226, 232, 240, 0.80)';
-        drawFretNoteText(fretCtx, deg.label, pt.x, pt.y, 10.0, '400');
+        if (scaleDotR >= 6.4) {
+          drawFretNoteText(fretCtx, deg.label, pt.x, pt.y, scaleFontPx, '400');
+        }
         fretCtx.restore();
       }
     }
@@ -1998,13 +2057,15 @@ function renderFretboard(now) {
     for (const mPos of mirrorMap.values()) {
       const col = STRINGS[mPos.s].color;
       const pt = getFretXY(mPos.s, mPos.f);
-      const info = midiToInfo(mPos.midi, state.keySig, state.activePreferFlat);
+      const info = midiToInfo(mPos.midi, state.keySig, state.activePreferFlat, state.activeStaffOctaveShift);
       const deg = formatFretLabel(mPos.midi, info.name);
       const isRoot = mPos.isRoot || deg.isRoot;
+      const mr = Math.max(7.2, (isRoot ? 12.8 : 11.8) * fretScale);
+      const mFont = Math.max(7.8, 11.2 * fretScale);
 
       fretCtx.save();
       fretCtx.beginPath();
-      fretCtx.arc(pt.x, pt.y, isRoot ? 12.8 : 11.8, 0, Math.PI * 2);
+      fretCtx.arc(pt.x, pt.y, mr, 0, Math.PI * 2);
       fretCtx.fillStyle = hexAlpha(col, isRoot ? (theme.isLight ? 0.32 : 0.30) : (theme.isLight ? 0.24 : 0.22));
       fretCtx.fill();
       fretCtx.strokeStyle = hexAlpha(col, isRoot ? 0.92 : (theme.isLight ? 0.76 : 0.72));
@@ -2013,7 +2074,7 @@ function renderFretboard(now) {
       fretCtx.stroke();
       fretCtx.setLineDash([]);
       fretCtx.fillStyle = theme.isLight ? hexAlpha('#0f172a', isRoot ? 0.95 : 0.86) : hexAlpha('#ffffff', isRoot ? 0.96 : 0.86);
-      drawFretNoteText(fretCtx, deg.label, pt.x, pt.y, 11.2, isRoot ? '800' : '700');
+      drawFretNoteText(fretCtx, deg.label, pt.x, pt.y, mFont, isRoot ? '800' : '700');
       fretCtx.restore();
     }
 
@@ -2021,20 +2082,22 @@ function renderFretboard(now) {
     for (const pPos of primaryMap.values()) {
       const col = STRINGS[pPos.s].color;
       const pt = getFretXY(pPos.s, pPos.f);
-      const info = midiToInfo(pPos.midi, state.keySig, state.activePreferFlat);
+      const info = midiToInfo(pPos.midi, state.keySig, state.activePreferFlat, state.activeStaffOctaveShift);
       const deg = formatFretLabel(pPos.midi, info.name);
       const isRoot = pPos.isRoot || deg.isRoot;
+      const pr = Math.max(8.0, (isRoot ? 14.0 : 12.8) * fretScale);
+      const pFont = Math.max(8.2, (isRoot ? 12.6 : 12.0) * fretScale);
 
       fretCtx.save();
       fretCtx.beginPath();
-      fretCtx.arc(pt.x, pt.y, isRoot ? 14.0 : 12.8, 0, Math.PI * 2);
+      fretCtx.arc(pt.x, pt.y, pr, 0, Math.PI * 2);
       fretCtx.fillStyle = hexAlpha(col, isRoot ? (theme.isLight ? 0.52 : 0.50) : (theme.isLight ? 0.40 : 0.38));
       fretCtx.fill();
       fretCtx.strokeStyle = hexAlpha(col, isRoot ? 1.0 : (theme.isLight ? 0.92 : 0.90));
       fretCtx.lineWidth = isRoot ? 2.6 : 2.0;
       fretCtx.stroke();
       fretCtx.fillStyle = theme.isLight ? '#0f172a' : '#ffffff';
-      drawFretNoteText(fretCtx, deg.label, pt.x, pt.y, isRoot ? 12.6 : 12.0, '800');
+      drawFretNoteText(fretCtx, deg.label, pt.x, pt.y, pFont, '800');
       fretCtx.restore();
     }
   }
@@ -2177,13 +2240,15 @@ function renderFretboard(now) {
   if (state.dot.visible) {
     const attackElapsed = now - state.dot.attackTime;
     const bounce = attackElapsed < 140 ? 1 + 0.22 * Math.sin((attackElapsed / 140) * Math.PI) : 1;
-    const r = 14.5 * bounce;
+    const dotBaseR = Math.max(9.5, 14.5 * Math.max(0.74, fretScale));
+    const dotFontPx = Math.max(9.2, 13.2 * Math.max(0.74, fretScale));
+    const r = dotBaseR * bounce;
     const dotColor = STRINGS[state.dot.stringIdx].color;
 
     fretCtx.save();
     if (state.dot.isRest) {
       fretCtx.beginPath();
-      fretCtx.arc(state.dot.x, state.dot.y, 12, 0, Math.PI * 2);
+      fretCtx.arc(state.dot.x, state.dot.y, Math.max(8, 12 * fretScale), 0, Math.PI * 2);
       fretCtx.strokeStyle = theme.muted;
       fretCtx.lineWidth = 2;
       fretCtx.setLineDash([3, 3]);
@@ -2200,10 +2265,10 @@ function renderFretboard(now) {
       fretCtx.setLineDash([]);
 
       fretCtx.fillStyle = theme.isLight ? '#111827' : '#f9fafb';
-      drawFretNoteText(fretCtx, '×', state.dot.x, state.dot.y, 15, '800');
+      drawFretNoteText(fretCtx, '×', state.dot.x, state.dot.y, dotFontPx + 1.5, '800');
     } else {
       fretCtx.beginPath();
-      fretCtx.arc(state.dot.x, state.dot.y, r + 6, 0, Math.PI * 2);
+      fretCtx.arc(state.dot.x, state.dot.y, r + 5, 0, Math.PI * 2);
       fretCtx.fillStyle = hexAlpha(dotColor, 0.28);
       fretCtx.fill();
 
@@ -2211,12 +2276,12 @@ function renderFretboard(now) {
       fretCtx.arc(state.dot.x, state.dot.y, r, 0, Math.PI * 2);
       fretCtx.fillStyle = dotColor;
       fretCtx.fill();
-      fretCtx.lineWidth = 2.4;
+      fretCtx.lineWidth = 2.2;
       fretCtx.strokeStyle = theme.isLight ? '#ffffff' : '#0b0f19';
       fretCtx.stroke();
 
       fretCtx.fillStyle = '#0b0f19';
-      drawFretNoteText(fretCtx, activeDotText, state.dot.x, state.dot.y, 13.2, '800');
+      drawFretNoteText(fretCtx, activeDotText, state.dot.x, state.dot.y, dotFontPx, '800');
     }
     fretCtx.restore();
   }
@@ -2494,6 +2559,7 @@ function buildMeasureProgressUI() {
     return;
   }
   wrap.classList.remove('hidden');
+  wrap.classList.toggle('is-dense', state.totalMeasures >= 24);
   for (let m = 0; m < state.totalMeasures; m++) {
     const cell = document.createElement('button');
     cell.className = 'mp-cell';
@@ -2675,10 +2741,25 @@ function updateContextControlsUI() {
   // Hide motif selector on "3. ルート音のみ" (rootOnly), show on Blues 12-bar
   document.getElementById('rootMotifGroup').classList.toggle('hidden', !isRootStudy || Boolean(item.rootOnly));
   document.getElementById('fixedScoreGroup').classList.toggle('hidden', !isFixed);
+  const fixedScoreText = document.getElementById('fixedScoreText');
+  if (fixedScoreText && isFixed) {
+    const mf = item.maxFret || 21;
+    fixedScoreText.textContent = mf >= 24
+      ? 'おまけ全曲版（24F拡張・最高音G4対応）'
+      : `原曲ソロ版（${mf}F拡張・最適運指）`;
+  }
 
   const keySel = document.getElementById('keySelect');
+  const fixedKeyBadge = document.getElementById('fixedKeyBadge');
   if (keySel) {
-    keySel.disabled = isOpenDrill;
+    keySel.disabled = isOpenDrill || isFixed;
+    keySel.classList.toggle('hidden', isFixed);
+  }
+  if (fixedKeyBadge) {
+    fixedKeyBadge.classList.toggle('hidden', !isFixed);
+    if (isFixed) {
+      fixedKeyBadge.textContent = item.fixedKeyLabel || '固定キー';
+    }
   }
 
   // Contextually label the 3rd motif button on Blues 12-bar vs 4-bar chord progressions
@@ -2904,7 +2985,7 @@ fretCanvas.addEventListener('click', (e) => {
   if (x >= layout.leftLabelW && x <= layout.neckLeft) {
     fret = 0;
   } else {
-    for (let f = 1; f <= MAX_FRET; f++) {
+    for (let f = 1; f <= layout.maxFret; f++) {
       if (x >= layout.fretXs[f - 1] && x <= layout.fretXs[f]) {
         fret = f;
         break;
@@ -2914,8 +2995,8 @@ fretCanvas.addEventListener('click', (e) => {
   if (fret < 0) return;
 
   const midi = STRINGS[bestS].openMidi + fret;
-  const info = midiToInfo(midi, state.keySig, state.activePreferFlat);
-  const alts = getAllPositionsForMidi(midi);
+  const info = midiToInfo(midi, state.keySig, state.activePreferFlat, state.activeStaffOctaveShift);
+  const alts = getAllPositionsForMidi(midi, layout.maxFret);
   playBassNote(midi, 0.75);
   triggerDotMove(bestS, fret, midi, alts, false, info.name);
   state.previewNote = { stringIdx: bestS, stringNum: STRINGS[bestS].num, fret, midi, info, alts, isRest: false };

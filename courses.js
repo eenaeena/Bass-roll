@@ -122,9 +122,10 @@ window.BASS_COURSES = (function () {
   }
 
   // Compute compact guitar-like chord form positions around the lowest root
-  // PLUS the equivalent shifted form (+5 frets on the next lower string, where <= 12F)
+  // PLUS the equivalent shifted form (+5 frets on the next lower string, where <= maxFret)
   function getChordFormPositions(ch, options = {}) {
     const avoidOpen = Boolean(options && options.avoidOpenStrings);
+    const maxFret = (options && options.maxFret) ? options.maxFret : MAX_FRET;
     const home = getChordHomeRootPos(ch, { avoidOpenStrings: avoidOpen });
     const rMidi = home.rootMidi;
     const isSeventh = ch.quality === 'maj7' || ch.quality === 'm7' || ch.quality === '7' || ch.quality === 'm7b5';
@@ -145,7 +146,7 @@ window.BASS_COURSES = (function () {
         ];
 
     const boxMin = Math.max(avoidOpen ? 1 : 0, home.fret - 1);
-    const boxMax = Math.min(MAX_FRET, home.fret + 3);
+    const boxMax = Math.min(maxFret, home.fret + 3);
     const primary = [];
     const seenPrimary = new Set();
 
@@ -154,7 +155,7 @@ window.BASS_COURSES = (function () {
       const allCands = [];
       for (let s = 0; s < OPEN_MIDIS.length; s++) {
         const f = midi - OPEN_MIDIS[s];
-        if (f >= 0 && f <= MAX_FRET) allCands.push({ s, f });
+        if (f >= 0 && f <= maxFret) allCands.push({ s, f });
       }
       const frettedCands = avoidOpen ? allCands.filter(c => c.f >= 1) : allCands;
       const evalCands = frettedCands.length > 0 ? frettedCands : allCands;
@@ -199,7 +200,7 @@ window.BASS_COURSES = (function () {
     for (const p of primary) {
       const ms = p.stringIdx + 1;
       const mf = p.fret + 5;
-      if (ms <= 3 && mf <= MAX_FRET) {
+      if (ms <= 3 && mf <= maxFret) {
         const k = `${ms}:${mf}`;
         if (!seenPrimary.has(k) && !seenMirror.has(k)) {
           seenMirror.add(k);
@@ -223,7 +224,7 @@ window.BASS_COURSES = (function () {
     for (const p of primaryPoly) {
       const ms = p.stringIdx + 1;
       const mf = p.fret + 5;
-      if (ms <= 3 && mf <= MAX_FRET) {
+      if (ms <= 3 && mf <= maxFret) {
         const k = `${ms}:${mf}`;
         if (!seenMP.has(k)) {
           seenMP.add(k);
@@ -579,11 +580,11 @@ window.BASS_COURSES = (function () {
   // =========================================================================
   // Optimal Ergonomic Fingering Solver (Dynamic Programming)
   // =========================================================================
-  function getPositions(midi) {
+  function getPositions(midi, maxFret = MAX_FRET) {
     const res = [];
     for (let s = 0; s < OPEN_MIDIS.length; s++) {
       const fret = midi - OPEN_MIDIS[s];
-      if (fret >= 0 && fret <= MAX_FRET) {
+      if (fret >= 0 && fret <= maxFret) {
         res.push({ stringIdx: s, stringNum: s + 1, fret });
       }
     }
@@ -592,6 +593,7 @@ window.BASS_COURSES = (function () {
 
   function computeOptimalFingering(events, fretRange, options = {}) {
     const [zMin, zMax] = fretRange || [0, 5];
+    const maxFret = Math.max(options.maxFret || MAX_FRET, zMax || MAX_FRET);
     const allowedStrings = options.allowedStrings || null;
     const preferStrings = options.preferStrings || null;
     const strictFretRange = Boolean(options.strictFretRange);
@@ -604,7 +606,7 @@ window.BASS_COURSES = (function () {
     for (let i = 0; i < events.length; i++) {
       const ev = events[i];
       if (ev.isRest) continue;
-      let all = getPositions(ev.midi);
+      let all = getPositions(ev.midi, maxFret);
       if (allowedStrings) {
         const filtered = all.filter(p => allowedStrings.includes(p.stringIdx));
         if (filtered.length > 0) all = filtered;
@@ -627,7 +629,7 @@ window.BASS_COURSES = (function () {
       let cost = 0;
       if (ev && ev.homeFret !== undefined) {
         const boxMin = Math.max(avoidOpenStrings ? 1 : 0, ev.homeFret - 1);
-        const boxMax = Math.min(MAX_FRET, ev.homeFret + 3);
+        const boxMax = Math.min(maxFret, ev.homeFret + 3);
         if (ev.isHomeRoot && p.stringIdx === ev.homeStringIdx && p.fret === ev.homeFret) {
           cost -= 6.0;
         } else {
@@ -1231,18 +1233,80 @@ window.BASS_COURSES = (function () {
     return events;
   }
 
-  // J.S. Bach — Cello Suite No.1 Prelude (BWV 1007), iconic opening 8 bars verbatim (G Major, 0-5F)
-  const BACH_PRELUDE_BARS = [
-    [[31, 0.5], [38, 0.5], [47, 0.5], [45, 0.5], [47, 0.5], [38, 0.5], [47, 0.5], [38, 0.5]], // G
-    [[31, 0.5], [38, 0.5], [47, 0.5], [45, 0.5], [47, 0.5], [38, 0.5], [47, 0.5], [38, 0.5]], // G
-    [[31, 0.5], [40, 0.5], [48, 0.5], [47, 0.5], [48, 0.5], [40, 0.5], [48, 0.5], [40, 0.5]], // C/G
-    [[31, 0.5], [40, 0.5], [48, 0.5], [47, 0.5], [48, 0.5], [40, 0.5], [48, 0.5], [40, 0.5]], // C/G
-    [[31, 0.5], [42, 0.5], [48, 0.5], [47, 0.5], [48, 0.5], [42, 0.5], [48, 0.5], [42, 0.5]], // D7/G
-    [[31, 0.5], [42, 0.5], [48, 0.5], [47, 0.5], [48, 0.5], [42, 0.5], [48, 0.5], [42, 0.5]], // D7/G
-    [[31, 0.5], [43, 0.5], [47, 0.5], [45, 0.5], [47, 0.5], [43, 0.5], [47, 0.5], [43, 0.5]], // G
-    [[31, 0.5], [43, 0.5], [47, 0.5], [45, 0.5], [47, 0.5], [43, 0.5], [47, 0.5], [42, 0.5]], // G -> lead back
+  // Helper: convert array of 16 MIDI pitches into 16th-note bar tuples
+  function bar16(midis) {
+    return midis.map(m => [m, 0.25]);
+  }
+
+  // J.S. Bach — Cello Suite No.1 Prelude (BWV 1007) in Original G Major (True Cello Sounding Pitch)
+  // Part 1 (Bars 1-21 common): Range D2(38)..E4(64) -> playable cleanly within 0-21F!
+  const BACH_PRELUDE_PART1_BARS = [
+    bar16([43, 50, 59, 57, 59, 50, 59, 50, 43, 50, 59, 57, 59, 50, 59, 50]), // Bar 1  (G)
+    bar16([43, 52, 60, 59, 60, 52, 60, 52, 43, 52, 60, 59, 60, 52, 60, 52]), // Bar 2  (C/G)
+    bar16([43, 54, 60, 59, 60, 54, 60, 54, 43, 54, 60, 59, 60, 54, 60, 54]), // Bar 3  (D7/G)
+    bar16([43, 55, 59, 57, 59, 55, 59, 55, 43, 55, 59, 57, 59, 55, 59, 54]), // Bar 4  (G)
+    bar16([43, 52, 59, 57, 59, 55, 54, 55, 52, 55, 54, 55, 47, 50, 49, 47]), // Bar 5  (Em)
+    bar16([49, 55, 57, 55, 57, 55, 57, 55, 49, 55, 57, 55, 57, 55, 57, 55]), // Bar 6  (A7/C#)
+    bar16([54, 57, 62, 61, 62, 57, 55, 57, 54, 57, 55, 57, 50, 54, 52, 50]), // Bar 7  (D)
+    bar16([40, 47, 55, 54, 55, 47, 55, 47, 40, 47, 55, 54, 55, 47, 55, 47]), // Bar 8  (Em)
+    bar16([40, 49, 50, 52, 50, 49, 47, 45, 55, 54, 52, 50, 49, 47, 45, 43]), // Bar 9  (A7)
+    bar16([42, 50, 57, 55, 57, 50, 57, 50, 42, 50, 57, 55, 57, 50, 57, 50]), // Bar 10 (D/F#)
+    bar16([44, 50, 53, 52, 53, 50, 44, 50, 47, 50, 53, 52, 53, 50, 44, 50]), // Bar 11 (E7/G#)
+    bar16([45, 48, 52, 57, 60, 59, 57, 55, 54, 52, 51, 54, 57, 55, 54, 52]), // Bar 12 (Am)
+    bar16([39, 47, 54, 52, 54, 47, 54, 47, 39, 47, 54, 52, 54, 47, 54, 47]), // Bar 13 (B7/D#)
+    bar16([40, 47, 55, 54, 55, 52, 47, 43, 40, 43, 47, 52, 55, 54, 52, 50]), // Bar 14 (Em)
+    bar16([49, 52, 57, 55, 54, 52, 50, 49, 47, 45, 43, 42, 40, 43, 47, 49]), // Bar 15 (A7)
+    bar16([38, 45, 54, 52, 54, 45, 54, 45, 38, 45, 54, 52, 54, 45, 54, 45]), // Bar 16 (D)
+    bar16([38, 47, 55, 54, 55, 47, 55, 47, 38, 47, 55, 54, 55, 47, 55, 47]), // Bar 17 (G/D)
+    bar16([38, 49, 55, 54, 55, 49, 55, 49, 38, 49, 55, 54, 55, 49, 55, 49]), // Bar 18 (A7/D)
+    bar16([38, 50, 54, 52, 54, 50, 57, 54, 50, 54, 57, 61, 62, 57, 54, 50]), // Bar 19 (D)
+    bar16([38, 47, 52, 55, 59, 57, 55, 54, 52, 55, 59, 62, 61, 59, 57, 55]), // Bar 20 (Em7 → A7)
+    bar16([45, 52, 55, 54, 55, 52, 57, 55, 54, 57, 61, 59, 61, 57, 64, 61]), // Bar 21 (A7, peak E4=21F)
   ];
-  const BACH_PRELUDE_CHORDS = ['G', 'G', 'C/G', 'C/G', 'D7/G', 'D7/G', 'G', 'G'];
+
+  // ①-A: 22-Bar Edition — resolves cleanly on Dominant D Major at Bar 22 (max 21F!)
+  const BACH_PRELUDE_22_BARS = [
+    ...BACH_PRELUDE_PART1_BARS,
+    [[50, 0.25], [54, 0.25], [57, 0.25], [62, 0.25], [57, 0.25], [54, 0.25], [50, 0.25], [45, 0.25], [38, 2]], // Bar 22 (D cadence)
+  ];
+  const BACH_PRELUDE_22_CHORDS = [
+    'G', 'C/G', 'D7/G', 'G', 'Em', 'A7/C♯', 'D', 'Em',
+    'A7', 'D/F♯', 'E7/G♯', 'Am', 'B7/D♯', 'Em', 'A7', 'D',
+    'G/D', 'A7/D', 'D', 'Em7 → A7', 'A7', 'D',
+  ];
+
+  // ①-B: Full 42-Bar Prelude Edition (24F Bonus) — Bariolage + Chromatic Climax to G4 (67 = 1G 24F) + Final G!
+  const BACH_PRELUDE_42_BARS = [
+    ...BACH_PRELUDE_PART1_BARS,
+    // Bar 22: Dominant D4 fermata arrival + descending scale lead-in to Part 2
+    [[50, 0.25], [54, 0.25], [57, 0.25], [62, 0.25], [62, 1], [61, 0.25], [59, 0.25], [57, 0.25], [55, 0.25], [54, 0.25], [52, 0.25], [50, 0.25], [48, 0.25]],
+    bar16([47, 50, 53, 55, 53, 52, 50, 48, 47, 43, 48, 52, 55, 53, 52, 50]), // Bar 23 (G7/B → C)
+    bar16([36, 43, 52, 50, 52, 43, 52, 43, 36, 43, 52, 50, 52, 43, 52, 43]), // Bar 24 (C, low C2=3A 3F)
+    bar16([36, 45, 52, 50, 52, 45, 48, 45, 36, 45, 54, 52, 54, 45, 48, 45]), // Bar 25 (Am/C → D7/C)
+    bar16([47, 55, 62, 60, 62, 59, 55, 50, 47, 50, 55, 59, 62, 60, 59, 57]), // Bar 26 (G/B)
+    bar16([55, 59, 64, 62, 64, 59, 55, 52, 47, 52, 55, 59, 64, 62, 60, 59]), // Bar 27 (Em)
+    bar16([45, 52, 60, 59, 60, 57, 52, 48, 45, 48, 52, 57, 60, 59, 57, 55]), // Bar 28 (Am)
+    bar16([54, 57, 62, 60, 59, 57, 55, 54, 52, 50, 48, 47, 45, 43, 42, 40]), // Bar 29 (D7)
+    bar16([38, 42, 45, 48, 50, 54, 57, 60, 59, 57, 55, 54, 52, 50, 48, 45]), // Bar 30 (D7)
+    bar16([38, 57, 54, 57, 55, 57, 52, 57, 54, 57, 50, 57, 52, 57, 48, 57]), // Bar 31 (D7 Bariolage)
+    bar16([50, 57, 54, 57, 55, 57, 59, 57, 60, 57, 59, 57, 55, 57, 54, 57]), // Bar 32 (D7 Bariolage)
+    bar16([52, 57, 55, 57, 54, 57, 55, 57, 57, 59, 60, 57, 59, 60, 62, 59]), // Bar 33 (D7 Bariolage)
+    bar16([60, 57, 62, 57, 64, 57, 62, 57, 60, 57, 59, 57, 60, 57, 62, 57]), // Bar 34 (D7 Bariolage)
+    bar16([64, 57, 62, 57, 60, 57, 59, 57, 55, 57, 54, 57, 52, 57, 50, 57]), // Bar 35 (D7 Bariolage)
+    bar16([38, 54, 57, 60, 59, 57, 55, 54, 38, 55, 59, 62, 60, 59, 57, 55]), // Bar 36 (D7 → G/D)
+    bar16([38, 57, 60, 59, 60, 57, 54, 57, 38, 58, 61, 59, 61, 58, 55, 58]), // Bar 37 (D7 Chromatic Ascent)
+    bar16([38, 59, 62, 60, 62, 59, 55, 59, 38, 60, 63, 61, 63, 60, 57, 60]), // Bar 38 (G/D → D7)
+    bar16([38, 59, 64, 62, 64, 59, 55, 59, 38, 60, 65, 64, 65, 60, 57, 60]), // Bar 39 (Em/D → F4=22F)
+    bar16([38, 60, 66, 64, 66, 62, 60, 57, 38, 62, 66, 64, 66, 62, 60, 57]), // Bar 40 (D7 → F#4=23F)
+    bar16([43, 50, 59, 67, 66, 64, 62, 60, 59, 57, 55, 54, 55, 59, 62, 67]), // Bar 41 (G Climax: G4=1G 24F!)
+    [[43, 4]],                                                                // Bar 42 (G Final Resolution!)
+  ];
+  const BACH_PRELUDE_42_CHORDS = [
+    ...BACH_PRELUDE_22_CHORDS,
+    'G7/B → C', 'C', 'Am/C → D7/C', 'G/B', 'Em', 'Am', 'D7', 'D7',
+    'D7', 'D7', 'D7', 'D7', 'D7', 'D7 → G/D', 'D7', 'G/D → D7',
+    'Em/D → D7', 'D7', 'G', 'G',
+  ];
 
   // J.S. Bach — Air on the G String (BWV 1068, Authentic 12-Bar Part 1 = 6 Original Bars × 2!)
   // Transposed to G Major (D2=38 .. E3=52 -> 0F-9F), with barline ties, full 2-bar phrasing & Bar 11 triplet cadence
@@ -2797,58 +2861,88 @@ window.BASS_COURSES = (function () {
       label: 'クラシックコース',
       items: [
         {
-          id: 'bach_prelude',
+          id: 'bach_prelude_22',
           kind: 'fixed',
-          label: 'バッハ：無伴奏チェロ組曲 第1番（8小節）',
-          desc: 'BWV 1007 プレリュード冒頭4小節原曲（4弦ベース 0〜5F ソロ）',
-          fretRange: [0, 5],
-          cMajorFretRange: [0, 10],
-          bars: BACH_PRELUDE_BARS,
-          chords: BACH_PRELUDE_CHORDS,
-          defaultBpm: 72,
+          label: '1-A. バッハ：無伴奏チェロ組曲 第1番（22小節）',
+          desc: 'BWV 1007 原曲キーGメジャー固定・属調Dへ解決する第1部22小節デモ版（0〜21F対応）',
+          fixedKeyId: 'G_maj',
+          fixedKeyLabel: 'Gメジャー（原曲キー・固定）',
+          maxFret: 21,
+          fretRange: [0, 21],
+          bars: BACH_PRELUDE_22_BARS,
+          chords: BACH_PRELUDE_22_CHORDS,
+          defaultBpm: 66,
           keySig: 1,
-          cMajorShift: 5,
+          fixedShift: 0,
+          staffOctaveShift: -12,
+          preferFlat: false,
+        },
+        {
+          id: 'bach_prelude_42',
+          kind: 'fixed',
+          label: '1-B. バッハ：無伴奏チェロ組曲 第1番 全曲（42小節・24F）',
+          desc: 'BWV 1007 プレリュード全42小節おまけ版・41小節目最高音G4（1弦24F）まで原曲通り完奏（0〜24F対応）',
+          fixedKeyId: 'G_maj',
+          fixedKeyLabel: 'Gメジャー（原曲キー・固定）',
+          maxFret: 24,
+          fretRange: [0, 24],
+          bars: BACH_PRELUDE_42_BARS,
+          chords: BACH_PRELUDE_42_CHORDS,
+          defaultBpm: 66,
+          keySig: 1,
+          fixedShift: 0,
+          staffOctaveShift: -12,
           preferFlat: false,
         },
         {
           id: 'pachelbel_canon',
           kind: 'fixed',
-          label: 'パッヘルベル：カノン ベースソロ（25小節）',
-          desc: '原調Dメジャー（0〜5F）・主題〜有名な16分音符カスケード〜終止までの完全ソロ版',
-          fretRange: [0, 5],
-          cMajorFretRange: [0, 12],
+          label: '2. パッヘルベル：カノン ベースソロ（25小節）',
+          desc: '原曲キーDメジャー固定（原曲1オクターブ下・開放D/A/G共鳴）・主題〜16分カスケード〜終止の25小節完全版（21F対応）',
+          fixedKeyId: 'D_maj',
+          fixedKeyLabel: 'Dメジャー（原曲キー・固定）',
+          maxFret: 21,
+          fretRange: [0, 21],
           bars: CANON_BARS,
           chords: CANON_CHORDS,
           defaultBpm: 112,
           keySig: 2,
-          cMajorShift: 10,
+          fixedShift: 12,
+          staffOctaveShift: -12,
           preferFlat: false,
         },
         {
           id: 'bach_air',
           kind: 'fixed',
-          label: 'バッハ：G線上のアリア 主旋律ソロ（12小節）',
-          desc: 'BWV 1068 バイオリン1原曲主旋律・小節またぎタイ＆ロングトーン完全版（Gメジャー・0〜9F）',
-          fretRange: [0, 9],
-          cMajorFretRange: [0, 5],
+          label: '3. バッハ：G線上のアリア 主旋律ソロ（12小節）',
+          desc: 'ウィルヘルミ独奏版Cメジャー固定・1弦（G線）開放弦とハイポジションが歌う12小節Aパート完結版（21F対応）',
+          fixedKeyId: 'C_maj',
+          fixedKeyLabel: 'Cメジャー（固定）',
+          maxFret: 21,
+          fretRange: [0, 21],
           bars: BACH_AIR_BARS,
           chords: BACH_AIR_CHORDS,
           defaultBpm: 72,
-          keySig: 1,
-          cMajorShift: -7,
+          keySig: 0,
+          fixedShift: 5,
+          staffOctaveShift: -12,
           preferFlat: false,
         },
         {
           id: 'ode_to_joy',
           kind: 'fixed',
-          label: 'ベートーヴェン：歓喜の歌 ベースソロ（16小節）',
-          desc: '交響曲第9番の主旋律16小節完全版（Cメジャー・0〜3Fで弾ける！）',
-          fretRange: [0, 3],
+          label: '4. ベートーヴェン：歓喜の歌 ベースソロ（16小節）',
+          desc: '交響曲第9番 原曲キーDメジャー固定（開放D/A/G共鳴・A-A\'-B-A\' 16小節1コーラス完結版・21F対応）',
+          fixedKeyId: 'D_maj',
+          fixedKeyLabel: 'Dメジャー（原曲キー・固定）',
+          maxFret: 21,
+          fretRange: [0, 5],
           bars: ODE_TO_JOY_BARS,
           chords: ODE_TO_JOY_CHORDS,
           defaultBpm: 92,
-          keySig: 0,
-          cMajorShift: 0,
+          keySig: 2,
+          fixedShift: 2,
+          staffOctaveShift: 0,
           preferFlat: false,
         },
       ],
