@@ -129,14 +129,27 @@ window.BASS_COURSES = (function () {
     const rMidi = home.rootMidi;
     const isSeventh = ch.quality === 'maj7' || ch.quality === 'm7' || ch.quality === '7' || ch.quality === 'm7b5';
     const [i1, i3, i5, i7] = ch.def.seventh;
-    const offsets = isSeventh ? [i1, i3, i5, i7, 12] : [i1, i3, i5, 12];
+    const toneSpecs = isSeventh
+      ? [
+          { off: i1, key: 'R' },
+          { off: i3, key: '3' },
+          { off: i5, key: '5' },
+          { off: i7, key: '7' },
+          { off: 12, key: '8' },
+        ]
+      : [
+          { off: i1, key: 'R' },
+          { off: i3, key: '3' },
+          { off: i5, key: '5' },
+          { off: 12, key: '8' },
+        ];
 
     const boxMin = Math.max(avoidOpen ? 1 : 0, home.fret - 1);
     const boxMax = Math.min(MAX_FRET, home.fret + 3);
     const primary = [];
     const seenPrimary = new Set();
 
-    for (const off of offsets) {
+    for (const { off, key } of toneSpecs) {
       const midi = rMidi + off;
       const allCands = [];
       for (let s = 0; s < OPEN_MIDIS.length; s++) {
@@ -161,7 +174,14 @@ window.BASS_COURSES = (function () {
         }
         if (score < bestScore) {
           bestScore = score;
-          best = { stringIdx: s, fret: f, midi, isRoot: off === 0 || off === 12 };
+          best = {
+            stringIdx: s,
+            fret: f,
+            midi,
+            degreeKey: key,
+            isRoot: key === 'R',
+            isOctaveRoot: key === '8',
+          };
         }
       }
       if (best) {
@@ -173,7 +193,7 @@ window.BASS_COURSES = (function () {
       }
     }
 
-    // Mirror each position to +5 frets on the next lower string (stringIdx + 1, fret + 5)
+    // Mirror each position to +5 frets on the next lower (thicker) string (stringIdx + 1, fret + 5)
     const mirror = [];
     const seenMirror = new Set();
     for (const p of primary) {
@@ -183,12 +203,36 @@ window.BASS_COURSES = (function () {
         const k = `${ms}:${mf}`;
         if (!seenPrimary.has(k) && !seenMirror.has(k)) {
           seenMirror.add(k);
-          mirror.push({ stringIdx: ms, fret: mf, midi: p.midi, isRoot: p.isRoot });
+          mirror.push({
+            stringIdx: ms,
+            fret: mf,
+            midi: p.midi,
+            degreeKey: p.degreeKey,
+            isRoot: p.isRoot,
+            isOctaveRoot: p.isOctaveRoot,
+          });
         }
       }
     }
 
-    return { home, primary, mirror };
+    // Polygon vertices for geometric chord shape overlay:
+    // Triad -> Triangle (R, 3, 5); 7th chord -> Quadrilateral (R, 3, 5, 7)
+    const primaryPoly = primary.filter(p => p.degreeKey !== '8');
+    const mirrorPoly = [];
+    const seenMP = new Set();
+    for (const p of primaryPoly) {
+      const ms = p.stringIdx + 1;
+      const mf = p.fret + 5;
+      if (ms <= 3 && mf <= MAX_FRET) {
+        const k = `${ms}:${mf}`;
+        if (!seenMP.has(k)) {
+          seenMP.add(k);
+          mirrorPoly.push({ stringIdx: ms, fret: mf, midi: p.midi, degreeKey: p.degreeKey });
+        }
+      }
+    }
+
+    return { home, isSeventh, primary, mirror, primaryPoly, mirrorPoly };
   }
 
   // Legacy zone helper kept internally for jazz progression bounds

@@ -207,9 +207,9 @@ const state = {
   loopCompleted: false,
   metronome: true,
   showLookahead: true,
-  showAllNotes: true, // Chord Form (+5F lower-string mirror) thin guide on fretboard
+  showAllNotes: true, // Chord Tones (Triangle/Quad polygon + +5F thicker-string mirror)
+  showScaleTones: true, // Subtle background Scale Tones (7 notes of active key)
   showTrail: false,
-  showGhost: false,
 
   events: [],
   chords: null,
@@ -1830,34 +1830,46 @@ function renderFretboard(now) {
     return midiToChordDegreeInfo(midi, activeChordObj);
   };
 
-  // 0) Guitar-Style Chord Form + "+5F Lower-String Mirror" Dimmed Guide
-  if (state.showAllNotes && state.events.length > 0) {
-    const primaryMap = new Map(); // key "s:f" -> { s, f, midi, isRoot }
-    const mirrorMap = new Map();
+  // 0) Fretboard Harmonic Map:
+  //    Layer A: Scale Tones (subtle background dots for all 7 notes of active key)
+  //    Layer B: Chord Tone Polygons (Triad = Triangle, 7th = Quad) + "+5F thicker-string mirror"
+  //    Layer C: Chord Tone Circles (Mirror first, then Primary crisp on top)
+  const primaryMap = new Map(); // key "s:f" -> { s, f, midi, isRoot, isOctaveRoot }
+  const mirrorMap = new Map();
+  let activeChordForm = null;
+  const hasChords = Boolean(state.chords && state.chords.length > 0);
+  const avoidOpen = state.courseId === 'jazz';
 
-    const addPrimaryAndMirror = (s, f, midi, isRoot, includeMirror = true) => {
+  if (state.showAllNotes && state.events.length > 0) {
+    const addPrimaryAndMirror = (s, f, midi, isRoot, isOctaveRoot = false, includeMirror = true) => {
       if (s < 0 || s > 3 || f < 0 || f > MAX_FRET) return;
       const pk = `${s}:${f}`;
       const existing = primaryMap.get(pk);
-      primaryMap.set(pk, { s, f, midi, isRoot: Boolean(isRoot || (existing && existing.isRoot)) });
+      primaryMap.set(pk, {
+        s, f, midi,
+        isRoot: Boolean(isRoot || (existing && existing.isRoot)),
+        isOctaveRoot: Boolean(isOctaveRoot || (existing && existing.isOctaveRoot)),
+      });
       if (includeMirror) {
         const ms = s + 1;
         const mf = f + 5;
         if (ms <= 3 && mf <= MAX_FRET) {
           const mk = `${ms}:${mf}`;
           const exM = mirrorMap.get(mk);
-          mirrorMap.set(mk, { s: ms, f: mf, midi, isRoot: Boolean(isRoot || (exM && exM.isRoot)) });
+          mirrorMap.set(mk, {
+            s: ms, f: mf, midi,
+            isRoot: Boolean(isRoot || (exM && exM.isRoot)),
+            isOctaveRoot: Boolean(isOctaveRoot || (exM && exM.isOctaveRoot)),
+          });
         }
       }
     };
 
-    const hasChords = Boolean(state.chords && state.chords.length > 0);
     if (hasChords) {
-      // 1) Compact lowest-root chord tones for active chord + its +5F lower-string mirror
-      const avoidOpen = state.courseId === 'jazz';
-      const form = getChordFormPositions(activeChordObj, { avoidOpenStrings: avoidOpen });
-      for (const p of form.primary) {
-        addPrimaryAndMirror(p.stringIdx, p.fret, p.midi, p.isRoot, true);
+      // 1) Compact lowest-root chord tones (Triad R-3-5 or 7th R-3-5-7, plus 8) & +5F mirror
+      activeChordForm = getChordFormPositions(activeChordObj, { avoidOpenStrings: avoidOpen });
+      for (const p of activeChordForm.primary) {
+        addPrimaryAndMirror(p.stringIdx, p.fret, p.midi, p.isRoot, p.isOctaveRoot, true);
       }
       // 2) Also include scheduled notes played in the active chord segment (whole bar or half-bar for 2 chords/bar)
       const beat = Math.max(0, state.currentBeat || 0);
@@ -1868,11 +1880,14 @@ function renderFretboard(now) {
         ? (activeM * 4 + ((beat % 4) >= 2 ? 2 : 0))
         : (activeM * 4);
       const segEnd = segStart + (isTwoChordBar ? 2 : 4);
+      const lowRoot = lowestRootMidi(activeChordObj.pc);
       for (const ev of state.events) {
         if (ev.isRest || ev.isMute || !ev.info) continue;
         if (ev.startBeat < segStart - 0.001 || ev.startBeat >= segEnd - 0.001) continue;
-        const isR = (((ev.midi - activeChordObj.pc) % 12) + 12) % 12 === 0;
-        addPrimaryAndMirror(ev.stringIdx, ev.fret, ev.midi, isR, true);
+        const semi = (((ev.midi - activeChordObj.pc) % 12) + 12) % 12;
+        const isLowR = semi === 0 && ev.midi < lowRoot + 12;
+        const isOctR = semi === 0 && ev.midi >= lowRoot + 12;
+        addPrimaryAndMirror(ev.stringIdx, ev.fret, ev.midi, isLowR, isOctR, true);
       }
     } else {
       // Open strings (no chord progression): highlight scheduled open strings cleanly
@@ -1881,13 +1896,104 @@ function renderFretboard(now) {
       for (const ev of state.events) {
         if (ev.isRest || ev.isMute || !ev.info) continue;
         if (ev.startBeat < winStartBeat || ev.startBeat >= winEndBeat) continue;
-        addPrimaryAndMirror(ev.stringIdx, ev.fret, ev.midi, false, zMax > 0);
+        addPrimaryAndMirror(ev.stringIdx, ev.fret, ev.midi, false, false, zMax > 0);
       }
     }
 
     // Remove any mirror entries that overlap a primary entry
     for (const pk of primaryMap.keys()) mirrorMap.delete(pk);
+  }
 
+  // Layer A: Subtle Scale Tones (much quieter neutral tone than Chord Tones)
+  if (state.showScaleTones) {
+    const curItem = getCurrentItem();
+    const isOpenOnly = curItem && (curItem.id === 'open_basic' || curItem.id === 'open_move');
+    const scalePcs = isOpenOnly
+      ? new Set([4, 9, 2, 7])
+      : getKeyScalePcs(state.keySig || 0);
+    const maxF = isOpenOnly ? 0 : MAX_FRET;
+    const minF = (avoidOpen && !isOpenOnly) ? 1 : 0;
+
+    for (let s = 0; s < STRINGS.length; s++) {
+      for (let f = minF; f <= maxF; f++) {
+        const key = `${s}:${f}`;
+        if (primaryMap.has(key) || mirrorMap.has(key)) continue;
+        const midi = STRINGS[s].openMidi + f;
+        const pc = ((midi % 12) + 12) % 12;
+        if (!scalePcs.has(pc)) continue;
+
+        const pt = getFretXY(s, f);
+        const info = midiToInfo(midi, state.keySig, state.activePreferFlat);
+        const deg = formatFretLabel(midi, info.name);
+
+        fretCtx.save();
+        fretCtx.beginPath();
+        fretCtx.arc(pt.x, pt.y, 8.6, 0, Math.PI * 2);
+        fretCtx.fillStyle = theme.isLight ? 'rgba(100, 116, 139, 0.11)' : 'rgba(148, 163, 184, 0.11)';
+        fretCtx.fill();
+        fretCtx.strokeStyle = theme.isLight ? 'rgba(100, 116, 139, 0.28)' : 'rgba(148, 163, 184, 0.24)';
+        fretCtx.lineWidth = 1.0;
+        fretCtx.stroke();
+        fretCtx.fillStyle = theme.isLight ? 'rgba(71, 85, 105, 0.52)' : 'rgba(203, 213, 225, 0.42)';
+        drawFretNoteText(fretCtx, deg.label, pt.x, pt.y, 8.8, '600');
+        fretCtx.restore();
+      }
+    }
+  }
+
+  // Layer B: Geometric Chord Polygons (Triad = Triangle, 7th = Quadrilateral) + "+5F Mirror"
+  const drawChordPolygon = (vertices, { fillStyle, strokeStyle, lineWidth, dashed }) => {
+    if (!vertices || vertices.length < 2) return;
+    const pts = vertices.map(v => getFretXY(v.stringIdx, v.fret));
+    if (pts.length >= 3) {
+      // Order vertices radially around centroid so triangles & quadrilaterals never self-intersect
+      let cx = 0;
+      let cy = 0;
+      for (const p of pts) { cx += p.x; cy += p.y; }
+      cx /= pts.length;
+      cy /= pts.length;
+      pts.sort((a, b) => Math.atan2(a.y - cy, a.x - cx) - Math.atan2(b.y - cy, b.x - cx));
+    }
+
+    fretCtx.save();
+    fretCtx.beginPath();
+    fretCtx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i++) {
+      fretCtx.lineTo(pts[i].x, pts[i].y);
+    }
+    if (pts.length >= 3) {
+      fretCtx.closePath();
+      fretCtx.fillStyle = fillStyle;
+      fretCtx.fill();
+    }
+    fretCtx.strokeStyle = strokeStyle;
+    fretCtx.lineWidth = lineWidth;
+    fretCtx.lineJoin = 'round';
+    if (dashed) fretCtx.setLineDash([4.5, 3]);
+    fretCtx.stroke();
+    fretCtx.setLineDash([]);
+    fretCtx.restore();
+  };
+
+  if (state.showAllNotes && activeChordForm) {
+    // Mirror (+5F thicker string) polygon first
+    drawChordPolygon(activeChordForm.mirrorPoly, {
+      fillStyle: theme.isLight ? 'rgba(2, 132, 199, 0.09)' : 'rgba(56, 189, 248, 0.09)',
+      strokeStyle: theme.isLight ? 'rgba(2, 132, 199, 0.48)' : 'rgba(56, 189, 248, 0.46)',
+      lineWidth: 1.25,
+      dashed: true,
+    });
+    // Primary chord polygon (Triad triangle or 7th quadrilateral) on top
+    drawChordPolygon(activeChordForm.primaryPoly, {
+      fillStyle: theme.isLight ? 'rgba(217, 119, 6, 0.12)' : 'rgba(251, 191, 36, 0.13)',
+      strokeStyle: theme.isLight ? 'rgba(217, 119, 6, 0.62)' : 'rgba(251, 191, 36, 0.62)',
+      lineWidth: 1.5,
+      dashed: false,
+    });
+  }
+
+  // Layer C: Chord Tone Circles (Mirror first, then Primary crisp on top)
+  if (state.showAllNotes && state.events.length > 0) {
     // Draw Mirror (+5F lower-string equivalent form) first so Primary stays crisp on top
     for (const mPos of mirrorMap.values()) {
       const col = STRINGS[mPos.s].color;
@@ -1899,14 +2005,14 @@ function renderFretboard(now) {
       fretCtx.save();
       fretCtx.beginPath();
       fretCtx.arc(pt.x, pt.y, isRoot ? 12.2 : 11.4, 0, Math.PI * 2);
-      fretCtx.fillStyle = hexAlpha(col, isRoot ? (theme.isLight ? 0.20 : 0.17) : (theme.isLight ? 0.13 : 0.11));
+      fretCtx.fillStyle = hexAlpha(col, isRoot ? (theme.isLight ? 0.22 : 0.19) : (theme.isLight ? 0.14 : 0.12));
       fretCtx.fill();
-      fretCtx.strokeStyle = hexAlpha(col, isRoot ? 0.72 : (theme.isLight ? 0.48 : 0.40));
+      fretCtx.strokeStyle = hexAlpha(col, isRoot ? 0.78 : (theme.isLight ? 0.52 : 0.44));
       fretCtx.lineWidth = isRoot ? 1.8 : 1.3;
       fretCtx.setLineDash([3.5, 2.5]);
       fretCtx.stroke();
       fretCtx.setLineDash([]);
-      fretCtx.fillStyle = hexAlpha(theme.fg, isRoot ? 0.80 : 0.65);
+      fretCtx.fillStyle = hexAlpha(theme.fg, isRoot ? 0.86 : 0.70);
       drawFretNoteText(fretCtx, deg.label, pt.x, pt.y, 10.8, isRoot ? '800' : '700');
       fretCtx.restore();
     }
@@ -1921,14 +2027,14 @@ function renderFretboard(now) {
 
       fretCtx.save();
       fretCtx.beginPath();
-      fretCtx.arc(pt.x, pt.y, isRoot ? 13.4 : 12.4, 0, Math.PI * 2);
+      fretCtx.arc(pt.x, pt.y, isRoot ? 13.4 : 12.2, 0, Math.PI * 2);
       fretCtx.fillStyle = hexAlpha(col, isRoot ? (theme.isLight ? 0.36 : 0.32) : (theme.isLight ? 0.25 : 0.22));
       fretCtx.fill();
-      fretCtx.strokeStyle = hexAlpha(col, isRoot ? 0.94 : (theme.isLight ? 0.68 : 0.58));
+      fretCtx.strokeStyle = hexAlpha(col, isRoot ? 0.94 : (theme.isLight ? 0.70 : 0.60));
       fretCtx.lineWidth = isRoot ? 2.2 : 1.5;
       fretCtx.stroke();
       fretCtx.fillStyle = hexAlpha(theme.fg, isRoot ? 0.98 : 0.88);
-      drawFretNoteText(fretCtx, deg.label, pt.x, pt.y, 11.8, isRoot ? '800' : '700');
+      drawFretNoteText(fretCtx, deg.label, pt.x, pt.y, 11.6, isRoot ? '800' : '700');
       fretCtx.restore();
     }
   }
@@ -1999,30 +2105,8 @@ function renderFretboard(now) {
     }
   }
 
-  // 3) Same-pitch ghost positions (同音異弦 ○ — displays Note Name or Chord Degree)
+  // 3) Lookahead Next-Note Cue (初心者向け・ちょい前先読み — skips tied continuations & mutes)
   const activeDotText = state.dot.isMute ? '×' : formatFretLabel(state.dot.midi, state.dot.name).label;
-  if (state.showGhost && state.dot.visible && !state.dot.isRest && !state.dot.isMute && state.dot.alts.length > 1) {
-    for (const alt of state.dot.alts) {
-      if (alt.stringIdx === state.dot.stringIdx && alt.fret === state.dot.fret) continue;
-      const pt = getFretXY(alt.stringIdx, alt.fret);
-      const col = STRINGS[alt.stringIdx].color;
-      fretCtx.save();
-      fretCtx.beginPath();
-      fretCtx.arc(pt.x, pt.y, 12.6, 0, Math.PI * 2);
-      fretCtx.fillStyle = hexAlpha(col, 0.22);
-      fretCtx.fill();
-      fretCtx.strokeStyle = hexAlpha(col, 0.88);
-      fretCtx.lineWidth = 2.1;
-      fretCtx.setLineDash([4, 3]);
-      fretCtx.stroke();
-      fretCtx.setLineDash([]);
-      fretCtx.fillStyle = theme.fg;
-      drawFretNoteText(fretCtx, activeDotText, pt.x, pt.y, 12, '700');
-      fretCtx.restore();
-    }
-  }
-
-  // 3.5) Lookahead Next-Note Cue (初心者向け・ちょい前先読み — skips tied continuations & mutes)
   if (state.showLookahead && state.isPlaying && !state.isCountingIn && state.events.length > 0) {
     const lookaheadBeats = 0.85;
     let upcoming = null;
@@ -2035,7 +2119,7 @@ function renderFretboard(now) {
         upcoming = ev;
       }
     }
-    if ((!upcoming || beatsUntil > lookaheadBeats) && state.loop) {
+    if ((!upcoming || beatsUntil > lookaheadBeats) && state.loopMode === 'same') {
       const firstNote = state.events.find(e => !e.isRest && !e.tieFromPrev && !e.isMute);
       if (firstNote) {
         const wrapDiff = (state.totalBeats - state.currentBeat) + firstNote.startBeat;
@@ -2151,11 +2235,15 @@ function getActiveMeasureChord() {
 }
 
 function midiToChordDegreeInfo(midi, chordObj) {
-  const semi = ((midi - chordObj.pc) % 12 + 12) % 12;
+  const lowRoot = lowestRootMidi(chordObj.pc);
+  const semi = (((midi - chordObj.pc) % 12) + 12) % 12;
   const chordTones = chordObj && chordObj.def && chordObj.def.seventh ? chordObj.def.seventh : [0, 4, 7];
+  const isOctaveRoot = semi === 0 && midi >= lowRoot + 12;
+  const isLowRoot = semi === 0 && !isOctaveRoot;
   return {
-    label: DEGREE_LABELS[semi],
-    isRoot: semi === 0,
+    label: semi === 0 ? (isOctaveRoot ? '8' : 'R') : DEGREE_LABELS[semi],
+    isRoot: isLowRoot,
+    isOctaveRoot,
     isChordTone: chordTones.includes(semi),
   };
 }
@@ -2978,11 +3066,11 @@ if (btnBackToStage) btnBackToStage.addEventListener('click', scrollToStageTop);
 document.getElementById('chkMetro').addEventListener('change', e => state.metronome = e.target.checked);
 document.getElementById('chkLookahead').addEventListener('change', e => state.showLookahead = e.target.checked);
 document.getElementById('chkAllNotes').addEventListener('change', e => state.showAllNotes = e.target.checked);
+document.getElementById('chkScaleTones').addEventListener('change', e => state.showScaleTones = e.target.checked);
 document.getElementById('chkTrail').addEventListener('change', e => {
   state.showTrail = e.target.checked;
   if (!state.showTrail) { state.trailBlobs = []; state.visitedHistory = []; }
 });
-document.getElementById('chkGhost').addEventListener('change', e => state.showGhost = e.target.checked);
 
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Escape' && !helpModal.classList.contains('hidden')) {

@@ -93,17 +93,17 @@
               <input id="chkLookahead" type="checkbox" checked />
               <span>先読み</span>
             </label>
-            <label class="checkbox-label" title="現在コードの最低音ルート基準コードトーンと＋5F先の1本低い弦の同音ポジションを指板上に薄く表示します">
+            <label class="checkbox-label" title="現在コードのコードトーン（トライアド＝三角形／7th＝四角形）と＋5F太い弦ミラーを指板上に線結び＆薄塗りで表示します">
               <input id="chkAllNotes" type="checkbox" checked />
               <span>コードトーン</span>
+            </label>
+            <label class="checkbox-label" title="選択中キーのスケール構成音を指板全体（0〜12F）にコードトーンより控えめな薄さで表示します">
+              <input id="chkScaleTones" type="checkbox" checked />
+              <span>スケールトーン</span>
             </label>
             <label class="checkbox-label">
               <input id="chkTrail" type="checkbox" />
               <span>残像</span>
-            </label>
-            <label class="checkbox-label" title="現在発音中の音と同じ高さの異弦ポジションを破線丸で表示">
-              <input id="chkGhost" type="checkbox" />
-              <span>同音 (○)</span>
             </label>
           </div>
           <div class="legend-items">
@@ -193,7 +193,7 @@
         <button id="btnCloseHelp" class="modal-close" aria-label="閉じる">✕</button>
       </div>
       <ul class="help-list">
-        <li><strong>キー選択＆コードトーン表示</strong>：覚えたい「<strong>キー（全24調）</strong>」を選ぶと、スコア左上にそのキーで使う7音が常時表示されます。すべての難易度で<strong>最低音ルート</strong>を基準にし、指板上には現在コードの<strong>コードトーン</strong>と<strong>＋5F先の1本低い弦の同音ポジション</strong>を薄く表示します。</li>
+        <li><strong>コードトーン（三角形／四角形）＆スケールトーン表示</strong>：「<strong>コードトーン</strong>」をONにすると、最低音ルート（<strong>R</strong>・オクターブ上は<strong>8</strong>）基準のコードトーンが細い線で結ばれ（トライアド＝<strong>三角形</strong>、7th＝<strong>四角形</strong>）、内側が薄く塗られます（1本太い弦の＋5Fミラー側も同様）。「<strong>スケールトーン</strong>」をONにすると、キーの7音が背景にさらに薄く点灯します。</li>
         <li><strong>基本コース＆ジャズコース（初級／中級／上級）</strong>：基本コースは定番36パターン、ジャズコースは難易度順8メニューで4分音符主体のウォーキングベースを<strong>開放弦回避（1F以上優先）</strong>で練習できます。パターンはシャッフル袋方式＋進捗記憶で、全パターンが偏りなく均等に出現します。</li>
         <li><strong>▶ 再生 / ⏸ 一時停止（Spaceキー）</strong>：先頭からの再生時は <strong>4拍カウント（1・2・3・4）</strong> のあとスタートします（一時停止からの再開はカウント無しで即再開）。</li>
         <li><strong>ループ無し ／ ループ ／ 新譜ループ</strong>：「<strong>新譜ループ</strong>」では次の新譜をあらかじめ後ろへ連結して<strong>前へ順繰りに送り出す先読み方式</strong>を採用しており、頭を見失わず連続演奏できます（ループ系は安全機能として<strong>10回で自動停止</strong>）。</li>
@@ -206,7 +206,7 @@
     </div>
   </div>
 
-  <script src="courses.js?v=38"></script>
-  <script src="app.js?v=38"></script>
+  <script src="courses.js?v=39"></script>
+  <script src="app.js?v=39"></script>
 </body>
 </html>
