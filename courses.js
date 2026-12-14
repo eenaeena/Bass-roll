@@ -1207,9 +1207,11 @@ window.BASS_COURSES = (function () {
         if (midi === null) {
           events.push({ startBeat: beat, duration: dur, isRest: true, midi: null, tieFromPrev: false, isTriplet: false });
         } else {
+          let safeMidi = midi;
+          while (safeMidi < 28) safeMidi += 12;
           const tieFromPrev = Boolean(opts && opts.tie);
           const isTriplet = Boolean(opts && opts.triplet);
-          events.push({ startBeat: beat, duration: dur, isRest: false, midi, tieFromPrev, isTriplet });
+          events.push({ startBeat: beat, duration: dur, isRest: false, midi: safeMidi, tieFromPrev, isTriplet });
         }
         beat += dur;
       }
@@ -1286,7 +1288,7 @@ window.BASS_COURSES = (function () {
     [[42, 1], [38, 0.5], [40, 0.5], [42, 1], [30, 0.5], [31, 0.5]],                           // Bar 11 (Bm):  F#2 - D2 E2 - F#2 - F#1 G1
     [[33, 0.5], [35, 0.5], [33, 0.5], [31, 0.5], [33, 0.5], [30, 0.5], [31, 0.5], [33, 0.5]], // Bar 12 (F#m): A1 B1 A1 G1 A1 F#1 G1 A1
     [[31, 1], [35, 0.5], [33, 0.5], [31, 1], [30, 0.5], [28, 0.5]],                           // Bar 13 (G):   G1 - B1 A1 - G1 - F#1 E1 (down 1 oct)
-    [[30, 0.5], [28, 0.5], [28, 0.5], [28, 0.5], [30, 0.5], [31, 0.5], [33, 0.5], [35, 0.5]], // Bar 14 (D):   F#1 E1 E1 E1 F#1 G1 A1 B1 (D->E1 playable!)
+    [[30, 0.5], [28, 0.5], [26, 0.5], [28, 0.5], [30, 0.5], [31, 0.5], [33, 0.5], [35, 0.5]], // Bar 14 (D):   F#1 E1 D1(->C2 in Cmaj) E1 F#1 G1 A1 B1
     [[31, 1], [35, 0.5], [33, 0.5], [35, 1], [37, 0.5], [38, 0.5]],                           // Bar 15 (G):   G1 - B1 A1 - B1 - C#2 D2
     [[33, 0.5], [35, 0.5], [37, 0.5], [38, 0.5], [40, 0.5], [38, 0.5], [37, 0.5], [40, 0.5]], // Bar 16 (A):   A1 B1 C#2 D2 E2 D2 C#2 E2
 
