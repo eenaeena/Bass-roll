@@ -2034,7 +2034,12 @@ window.BASS_COURSES = (function () {
     if (sym === '5') return rMidi + ch.def.triad[2];
     if (sym === '6') return rMidi + 9;
     if (sym === '7') return rMidi + ch.def.seventh[3];
-    if (sym === '9') return Math.min(55, rMidi + 14);
+    if (sym === '9') {
+      // Respect chord scale's diatonic 2nd/9th: e.g. m7b5 (IIm7b5 in minor) uses diatonic b9 (+13, e.g. Eb on Dm7b5 in Cm)
+      // instead of clashing natural 9 (+14, E natural), while maj7/m7/7 keep natural 9 (+14).
+      const secondSemi = (ch.def && ch.def.scale && ch.def.scale[1] !== undefined) ? ch.def.scale[1] : 2;
+      return Math.min(55, rMidi + 12 + secondSemi);
+    }
     if (sym === 'p') {
       const nextR = nextCh ? lowestRootMidi(nextCh.pc) : rMidi;
       const ref = prevMidi !== null ? prevMidi : rMidi;

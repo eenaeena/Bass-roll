@@ -331,6 +331,7 @@ function updateMobileStatusBar(activeRoundIdx = 0) {
   const shortCourse = course.id === 'method' ? '基本' : (course.id === 'jazz' ? 'ジャズ' : 'クラシック');
   elCourseItem.textContent = `${shortCourse}・${item.label}`;
   if (elDiff) {
+    elDiff.classList.toggle('hidden', item.kind === 'fixed');
     elDiff.textContent = state.difficulty === 'beginner' ? '初級' : (state.difficulty === 'advanced' ? '上級' : '中級');
   }
   if (elKey) {
@@ -486,12 +487,9 @@ function buildSingleScoreChunk(item) {
     if (res.motifLabel) parts.push(res.motifLabel);
     dynamicSubtitle = parts.join(' ・ ');
   } else {
-    // Classical Course: Always use each piece's optimal Fixed Key & extended 21F/24F fretboard (ignore keySelect!)
+    // Classical Course: Always use each piece's optimal Fixed Key & extended 21F/24F fretboard (ignore keySelect & difficulty!)
     totalMeasures = item.bars.length;
     const shift = item.fixedShift || 0;
-    const tempoTag = isBeginner
-      ? '初級（ゆったり練習テンポ）'
-      : (state.difficulty === 'advanced' ? '上級（ハイテンポ）' : '中級（標準テンポ）');
     keySig = item.keySig || 0;
     preferFlat = Boolean(item.preferFlat);
     activeKeyScale = item.fixedKeyId
@@ -502,7 +500,7 @@ function buildSingleScoreChunk(item) {
     chords = item.chords
       ? (shift ? item.chords.map(c => transposeChordSymbol(c, shift, preferFlat)) : item.chords.slice())
       : null;
-    dynamicSubtitle = `${tempoTag} ・ ${item.desc}`;
+    dynamicSubtitle = item.desc;
     rawEvents = buildFixedEvents(shift ? transposeBars(item.bars, shift) : item.bars);
   }
 
@@ -2738,6 +2736,12 @@ function updateContextControlsUI() {
   const isRootStudy = item.kind === 'root_study';
   const isFixed = item.kind === 'fixed';
 
+  // Hide difficulty selector in Classical course (fixed solo scores; tempo is adjusted directly via BPM slider)
+  const diffGroup = document.getElementById('difficultyGroup');
+  if (diffGroup) {
+    diffGroup.classList.toggle('hidden', isFixed);
+  }
+
   // Hide motif selector on "3. ルート音のみ" (rootOnly), show on Blues 12-bar
   document.getElementById('rootMotifGroup').classList.toggle('hidden', !isRootStudy || Boolean(item.rootOnly));
   document.getElementById('fixedScoreGroup').classList.toggle('hidden', !isFixed);
@@ -2809,14 +2813,7 @@ function selectItem(itemId) {
         state.rootMotifCount = found.rootOnly ? 1 : (found.defaultMotifCount || 1);
       }
       if (found.defaultBpm) {
-        const targetBpm = found.kind === 'fixed'
-          ? (state.difficulty === 'beginner'
-              ? Math.round(found.defaultBpm * 0.85)
-              : state.difficulty === 'advanced'
-                ? Math.round(found.defaultBpm * 1.10)
-                : found.defaultBpm)
-          : found.defaultBpm;
-        syncBpmUI(targetBpm);
+        syncBpmUI(found.defaultBpm);
       }
       break;
     }
@@ -3025,19 +3022,12 @@ function updateDifficultyButtons() {
 
 document.querySelectorAll('.difficulty-btn').forEach(btn => {
   btn.addEventListener('click', () => {
+    const item = getCurrentItem();
+    if (item && item.kind === 'fixed') return;
     const nextDiff = btn.dataset.difficulty;
     if (nextDiff === state.difficulty) return;
     state.difficulty = nextDiff;
     updateDifficultyButtons();
-    const item = getCurrentItem();
-    if (item && item.kind === 'fixed' && item.defaultBpm) {
-      const targetBpm = nextDiff === 'beginner'
-        ? Math.round(item.defaultBpm * 0.85)
-        : nextDiff === 'advanced'
-          ? Math.round(item.defaultBpm * 1.10)
-          : item.defaultBpm;
-      syncBpmUI(targetBpm);
-    }
     resetLoopProgress();
     updateContextControlsUI();
     stopActiveBassVoice();
