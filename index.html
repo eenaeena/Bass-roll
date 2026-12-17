@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Bass-roll — 4弦ベース 楽譜×指板 動的ビジュアライザー</title>
-  <link rel="stylesheet" href="style.css?v=21" />
+  <link rel="stylesheet" href="style.css?v=22" />
 </head>
 <body>
   <div class="container">
@@ -130,14 +130,20 @@
 
       <!-- Row 2: Context-Aware Controls -->
       <div class="dock-row dock-params">
-        <!-- Difficulty Selector (Beginner / Intermediate / Advanced for Basic & Jazz; hidden in Classical) -->
-        <div id="difficultyGroup" class="mini-group" title="基本コース：定番36パターン（初級No.1〜14 / 中級No.15〜28 / 上級No.29〜36）／ジャズコース：要素分離ウォーキング（初級：基本＋4分半音上下 / 中級：7th単体・4分ダブル＆ロング・8分半音 / 上級：9th単体・8分ダブル＆エンクロージャー＆ロング）">
+        <!-- Difficulty Selector (Beginner / Intermediate / Advanced in Basic & Jazz) -->
+        <div id="difficultyGroup" class="mini-group" title="基本コース：段階別基礎＆定番36パターン／ジャズコース：初級・中級・上級カリキュラム">
           <span class="param-label">難易度</span>
           <div class="btn-group" id="difficultyButtons">
             <button data-difficulty="beginner" class="difficulty-btn active">初級</button>
             <button data-difficulty="intermediate" class="difficulty-btn">中級</button>
             <button data-difficulty="advanced" class="difficulty-btn">上級</button>
           </div>
+        </div>
+
+        <!-- Jazz Single-Focus Practice Theme Selector (strictly 1 concept at a time!) -->
+        <div id="jazzFocusGroup" class="mini-group hidden" title="ジャズコース：クロマチックと9th等を混ぜず1テーマずつ集中練習できます">
+          <label for="jazzFocusSelect" class="param-label">テーマ</label>
+          <select id="jazzFocusSelect" class="select-input"></select>
         </div>
 
         <!-- Key & Scale Selector (24 Keys in Basic/Jazz; Fixed Key Badge in Classical) -->
@@ -181,6 +187,10 @@
             <input id="chkMetro" type="checkbox" checked />
             <span>クリック</span>
           </label>
+          <div class="btn-group" id="metroModeButtons" title="全拍（1・2・3・4）またはジャズ基礎の2・4拍（裏クリック）を切替">
+            <button data-metromode="all" class="metromode-btn active">全拍</button>
+            <button data-metromode="24" class="metromode-btn">2・4拍</button>
+          </div>
         </div>
       </div>
     </section>
@@ -195,7 +205,7 @@
       </div>
       <ul class="help-list">
         <li><strong>コードトーン（三角形／四角形）＆スケールトーン表示</strong>：「<strong>コードトーン</strong>」をONにすると、最低音ルート（<strong>R</strong>・オクターブ上は<strong>8</strong>）基準のコードトーンが細い線で結ばれ（トライアド＝<strong>三角形</strong>、7th＝<strong>四角形</strong>）、内側が薄く塗られます（1本太い弦の＋5Fミラー側も同様）。「<strong>スケールトーン</strong>」をONにすると、キーの7音が背景にさらに薄く点灯します。</li>
-        <li><strong>基本コース＆ジャズコース（初級／中級／上級）</strong>：基本コースは定番36パターン、ジャズコースは難易度順8メニューで4分音符主体のウォーキングベースを<strong>開放弦回避（1F以上優先）</strong>で練習できます。パターンはシャッフル袋方式＋進捗記憶で、全パターンが偏りなく均等に出現します。</li>
+        <li><strong>基本コース＆ジャズコース（カリキュラム連動）</strong>：基本コースは開放弦・ルート弾き・ルート＋5度/8度・定番伴奏・ブルース・メジャー/マイナースケールまで自立的に習得。ジャズコースは Blue Bossa を含む全9進行×<strong>単一フォーカス「テーマ」選択</strong>（クロマチック4分/8分＆囲い込み・アルペジオ・ガイドトーン・9th・ロクリアン♮2・オルタード・裏コード等を混ぜずに個別練習）＋<strong>2・4拍クリック練習</strong>に対応しています。</li>
         <li><strong>▶ 再生 / ⏸ 一時停止（Spaceキー）</strong>：先頭からの再生時は <strong>4拍カウント（1・2・3・4）</strong> のあとスタートします（一時停止からの再開はカウント無しで即再開）。</li>
         <li><strong>ループ無し ／ ループ ／ 新譜ループ</strong>：「<strong>新譜ループ</strong>」では次の新譜をあらかじめ後ろへ連結して<strong>前へ順繰りに送り出す先読み方式</strong>を採用しており、頭を見失わず連続演奏できます（ループ系は安全機能として<strong>10回で自動停止</strong>）。</li>
         <li><strong>クラシックコース（固定キー・21F／24F連動）</strong>：「何か弾いて」に応えるデモ演奏向けソロ名曲レパートリー集（全5曲）。自動移調による音域破綻を防ぐため各曲の最適キーで固定し、指板を通常曲は<strong>21フレット</strong>、おまけのバッハ全42小節版のみ<strong>24フレット（最高音G4＝1弦24F）</strong>まで自動拡張します。</li>

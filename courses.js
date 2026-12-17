@@ -2232,79 +2232,158 @@ window.BASS_COURSES = (function () {
   }
 
   // =========================================================================
-  // Jazz Walking Bass Engine (Separated Focus Patterns: Chord Tones / 7th / 9th vs Chromatic Approaches)
-  //   - Strictly separates 9th(2nd) patterns from Chromatic Approach / Enclosure patterns (no mixing!)
-  //   - Distributes chromatic approaches across Beginner / Intermediate / Advanced by rhythmic & melodic complexity:
-  //       Beginner:     Basic walking (R/3/5) + Quarter-note single chromatic below (-1: B->C) & above (+1: Db->C)
-  //       Intermediate: Pure 7th walking / Quarter-note double (-2,-1 / +2,+1) & long (-3,-2,-1 / +3,+2,+1) / 8th single (-1 / +1)
-  //       Advanced:     Pure 9th walking (diatonic b9 on m7b5) / 8th double / Enclosures (+1,-1 / -1,+1 / +2,+1,-1) / 8th long chromatic
-  //   - Supports both 1-chord/bar (8 slots) and 2-chords/bar (4+4 slots, e.g. Turnaround)
-  //   - Enforces avoidOpenStrings: true (1F+ fretted positions preferred, e.g. G7 5th D -> 3rd str 5F)
+  // Jazz Walking Bass Engine (Curriculum-Aligned Single-Focus Architecture!)
+  //   - Strict separation of concepts: NEVER mixes chromatic approaches with 9th/tensions
+  //   - Supports 3 difficulty tiers x independent single-focus themes:
+  //       Beginner:     beg_root / beg_r5 / beg_r58 / beg_ct
+  //       Intermediate: int_arp / int_guide / int_chrom4 (4/4) / int_chrom8 (8/8 & Enclosures) / int_scale
+  //       Advanced:     adv_tension9 / adv_locrian2 / adv_altered / adv_tritone / adv_dim / adv_motif
+  //   - Weighted chromatic approach pools matching real-world jazz frequencies (★5..★3)
+  //   - Enforces avoidOpenStrings: true (1F+ fretted positions preferred)
   // =========================================================================
-  const JAZZ_WALKING_PATTERNS = {
+  const JAZZ_FOCUS_THEMES = {
     beginner: [
-      // Basic walking foundation (no chromatic)
-      { id: 'j_beg_1',  name: 'No.1 全音符ルート',              code: 'R',          bar4: ['R','_','_','_','_','_','_','_'],   bar2: ['R','_','_','_'] },
-      { id: 'j_beg_2',  name: 'No.2 2ビート (R-5)',             code: 'R-5',        bar4: ['R','_','_','_','5','_','_','_'],   bar2: ['R','_','5','_'] },
-      { id: 'j_beg_3',  name: 'No.2 2ビート (R-3)',             code: 'R-3',        bar4: ['R','_','_','_','3','_','_','_'],   bar2: ['R','_','3','_'] },
-      { id: 'j_beg_4',  name: 'No.3 4つ打ち (R-3-5-3)',         code: 'R-3-5-3',    bar4: ['R','_','3','_','5','_','3','_'],   bar2: ['R','_','3','_'] },
-      { id: 'j_beg_5',  name: 'No.3 4つ打ち (R-5-3-5)',         code: 'R-5-3-5',    bar4: ['R','_','5','_','3','_','5','_'],   bar2: ['R','_','5','_'] },
-      // Quarter-note basic chromatic approaches (★★★★★: half-step below B->C, half-step above Db->C)
-      { id: 'j_beg_6',  name: '4分クロマチック下 (B→C型)',       code: 'R-3-5-↓半音', bar4: ['R','_','3','_','5','_','-1','_'],  bar2: ['R','_','-1','_'] },
-      { id: 'j_beg_7',  name: '4分クロマチック上 (D♭→C型)',      code: 'R-3-5-↑半音', bar4: ['R','_','3','_','5','_','+1','_'],  bar2: ['R','_','+1','_'] },
-      { id: 'j_beg_8',  name: '4分クロマチック下 (R-5-3-↓半音)', code: 'R-5-3-↓半音', bar4: ['R','_','5','_','3','_','-1','_'],  bar2: ['R','_','-1','_'] },
-      { id: 'j_beg_9',  name: '4分クロマチック上 (R-5-3-↑半音)', code: 'R-5-3-↑半音', bar4: ['R','_','5','_','3','_','+1','_'],  bar2: ['R','_','+1','_'] },
+      { id: 'beg_root', label: 'ルート弾き（4ビート／2フィール）' },
+      { id: 'beg_r5',   label: 'ルート＋5度' },
+      { id: 'beg_r58',  label: 'ルート＋5度＋オクターブ' },
+      { id: 'beg_ct',   label: 'コードトーン基礎（1・3・5・7）' },
     ],
     intermediate: [
-      // Pure 7th chord-tone walking (no chromatic, no 9th)
-      { id: 'j_int_1',  name: '7thウォーキング (R-3-5-7)',       code: 'R-3-5-7',        bar4: ['R','_','3','_','5','_','7','_'],   bar2: ['R','_','3','_'] },
-      { id: 'j_int_2',  name: '7thウォーキング (R-5-8-7)',       code: 'R-5-8-7',        bar4: ['R','_','5','_','8','_','7','_'],   bar2: ['R','_','5','_'] },
-      { id: 'j_int_3',  name: '7thウォーキング (R-7-5-3)',       code: 'R-7-5-3',        bar4: ['R','_','7','_','5','_','3','_'],   bar2: ['R','_','7','_'] },
-      { id: 'j_int_4',  name: '7thウォーキング (R-8-7-5)',       code: 'R-8-7-5',        bar4: ['R','_','8','_','7','_','5','_'],   bar2: ['R','_','7','_'] },
-      // Quarter-note double chromatic (★★★★☆: Bb->B->C, D->Db->C)
-      { id: 'j_int_5',  name: '4分ダブル・クロマチック下 (B♭→B→C型)', code: 'R-3-↓2-↓1',    bar4: ['R','_','3','_','-2','_','-1','_'], bar2: ['R','_','-1','_'] },
-      { id: 'j_int_6',  name: '4分ダブル・クロマチック上 (D→D♭→C型)', code: 'R-5-↑2-↑1',    bar4: ['R','_','5','_','+2','_','+1','_'], bar2: ['R','_','+1','_'] },
-      // Quarter-note ascending / descending chromatic lines (★★★☆☆: A->Bb->B->C, Eb->D->Db->C)
-      { id: 'j_int_7',  name: '4分上昇クロマチック (A→B♭→B→C型)',     code: 'R-↓3-↓2-↓1',   bar4: ['R','_','-3','_','-2','_','-1','_'], bar2: ['R','_','-1','_'] },
-      { id: 'j_int_8',  name: '4分下降クロマチック (E♭→D→D♭→C型)',    code: 'R-↑3-↑2-↑1',   bar4: ['R','_','+3','_','+2','_','+1','_'], bar2: ['R','_','+1','_'] },
-      // 8th-note basic chromatic pickup (★★★★★: half-step below / above on 4-&)
-      { id: 'j_int_9',  name: '8分クロマチック下 (B→C型)',       code: 'R-3-5-7↓半音',   bar4: ['R','_','3','_','5','_','7','-1'],  bar2: ['R','_','3','-1'] },
-      { id: 'j_int_10', name: '8分クロマチック上 (D♭→C型)',      code: 'R-3-5-7↑半音',   bar4: ['R','_','3','_','5','_','7','+1'],  bar2: ['R','_','5','+1'] },
+      { id: 'int_arp',    label: 'アルペジオ（1・3・5・7）' },
+      { id: 'int_guide',  label: 'ガイドトーン（3rd・7th連結）' },
+      { id: 'int_chrom4', label: 'クロマチック（4分音符 4/4）' },
+      { id: 'int_chrom8', label: 'クロマチック＆囲い込み（8分音符 8/8）' },
+      { id: 'int_scale',  label: 'コードスケール（Dorian/Mixolydian/Locrian）' },
     ],
     advanced: [
-      // Pure 9th(2nd) walking ONLY (zero chromatic approaches mixed in; diatonic b9 on m7b5!)
-      { id: 'j_adv_1',  name: '9thウォーキング (R-9-3-5)',             code: 'R-9-3-5',        bar4: ['R','_','9','_','3','_','5','_'],     bar2: ['R','_','9','_'] },
-      { id: 'j_adv_2',  name: '9thウォーキング (R-9-8-5)',             code: 'R-9-8-5',        bar4: ['R','_','9','_','8','_','5','_'],     bar2: ['R','_','9','_'] },
-      { id: 'j_adv_3',  name: '9thウォーキング (R-3-7-9)',             code: 'R-3-7-9',        bar4: ['R','_','3','_','7','_','9','_'],     bar2: ['R','_','9','_'] },
-      { id: 'j_adv_4',  name: '9thウォーキング (R-5-9-8)',             code: 'R-5-9-8',        bar4: ['R','_','5','_','9','_','8','_'],     bar2: ['R','_','9','_'] },
-      // 8th-note double chromatic (★★★★☆, no 9th)
-      { id: 'j_adv_5',  name: '8分ダブル・クロマチック下 (B♭→B→C型)', code: 'R-3-5-↓2↓1',     bar4: ['R','_','3','_','5','_','-2','-1'],   bar2: ['R','_','-2','-1'] },
-      { id: 'j_adv_6',  name: '8分ダブル・クロマチック上 (D→D♭→C型)', code: 'R-3-5-↑2↑1',     bar4: ['R','_','3','_','5','_','+2','+1'],   bar2: ['R','_','+2','+1'] },
-      // 8th-note enclosures (★★★★☆ / ★★★☆☆ / Bebop 4-note, no 9th)
-      { id: 'j_adv_7',  name: 'エンクロージャー① 上→下 (D♭→B→C型)',   code: 'R-3-5-↑1↓1',     bar4: ['R','_','3','_','5','_','+1','-1'],   bar2: ['R','_','+1','-1'] },
-      { id: 'j_adv_8',  name: 'エンクロージャー② 下→上 (B→D♭→C型)',   code: 'R-3-5-↓1↑1',     bar4: ['R','_','3','_','5','_','-1','+1'],   bar2: ['R','_','-1','+1'] },
-      { id: 'j_adv_9',  name: '4音エンクロージャー (D→D♭→B→C型)',      code: 'R-3-5↑2↑1↓1',    bar4: ['R','_','3','_','5','+2','+1','-1'],  bar2: ['R','+2','+1','-1'] },
-      // 8th-note long chromatic runs (★★★☆☆, no 9th)
-      { id: 'j_adv_10', name: '8分長いクロマチック上昇 (A→B♭→B→C型)',  code: 'R-3-5↓3↓2↓1',    bar4: ['R','_','3','_','5','-3','-2','-1'],  bar2: ['R','-3','-2','-1'] },
-      { id: 'j_adv_11', name: '8分長いクロマチック下降 (E♭→D→D♭→C型)', code: 'R-3-5↑3↑2↑1',    bar4: ['R','_','3','_','5','+3','+2','+1'],  bar2: ['R','+3','+2','+1'] },
+      { id: 'adv_tension9', label: 'テンション（ダイアトニック 9th）' },
+      { id: 'adv_locrian2', label: 'ロクリアン♮2（m7♭5上で♮9th）' },
+      { id: 'adv_altered',  label: 'オルタード（V7上で♭9・♯9・♭13）' },
+      { id: 'adv_tritone',  label: 'トライトーンサブ（裏コード代理）' },
+      { id: 'adv_dim',      label: 'ディミニッシュアプローチ' },
+      { id: 'adv_motif',    label: 'モチーフ展開（音程動機の反復）' },
     ],
   };
 
-  function parseChromaticOffset(tok) {
-    if (typeof tok === 'string' && /^[+-][1-4]$/.test(tok)) {
-      return parseInt(tok, 10);
-    }
-    return null;
+  function getDefaultJazzFocus(difficulty = 'beginner') {
+    const list = JAZZ_FOCUS_THEMES[difficulty] || JAZZ_FOCUS_THEMES.beginner;
+    return list[0].id;
   }
 
-  function resolveJazzDegreeToMidi(sym, ch, nextCh, prevMidi, approachTargetR = null) {
-    const chromOff = parseChromaticOffset(sym);
-    if (chromOff !== null) {
-      const baseTarget = approachTargetR !== null
-        ? approachTargetR
-        : lowestRootMidi((nextCh || ch).pc);
-      return Math.max(29, Math.min(55, baseTarget + chromOff));
+  function resolveJazzFocus(difficulty = 'beginner', focusId = null) {
+    const list = JAZZ_FOCUS_THEMES[difficulty] || JAZZ_FOCUS_THEMES.beginner;
+    if (focusId && list.some(t => t.id === focusId)) return focusId;
+    return list[0].id;
+  }
+
+  // Backward-compatible pattern tables (pure single-focus per theme!)
+  const JAZZ_WALKING_PATTERNS = {
+    beginner: [
+      { id: 'j_beg_1', name: 'No.1 全音符ルート',      bar4: 'R_______', bar2: 'R___' },
+      { id: 'j_beg_2', name: 'No.2 2ビート (R-5)',     bar4: 'R___5___', bar2: 'R_5_' },
+      { id: 'j_beg_3', name: 'No.2 2ビート (R-3)',     bar4: 'R___3___', bar2: 'R_3_' },
+      { id: 'j_beg_4', name: 'No.3 4つ打ち (R-3-5-3)', bar4: 'R_3_5_3_', bar2: 'R_3_' },
+      { id: 'j_beg_5', name: 'No.3 4つ打ち (R-5-3-5)', bar4: 'R_5_3_5_', bar2: 'R_5_' },
+    ],
+    intermediate: [
+      { id: 'j_int_1', name: 'アルペジオ (R-3-5-7)',   bar4: 'R_3_5_7_', bar2: 'R_3_' },
+      { id: 'j_int_2', name: 'アルペジオ (R-5-8-7)',   bar4: 'R_5_8_7_', bar2: 'R_5_' },
+      { id: 'j_int_3', name: 'アルペジオ (R-7-5-3)',   bar4: 'R_7_5_3_', bar2: 'R_7_' },
+      { id: 'j_int_4', name: 'アルペジオ (R-8-7-5)',   bar4: 'R_8_7_5_', bar2: 'R_7_' },
+      { id: 'j_int_5', name: 'アルペジオ (R-3-7-5)',   bar4: 'R_3_7_5_', bar2: 'R_3_' },
+    ],
+    advanced: [
+      { id: 'j_adv_1', name: '9thウォーキング (R-9-3-5)', bar4: 'R_9_3_5_', bar2: 'R_9_' },
+      { id: 'j_adv_2', name: '9thウォーキング (R-3-5-9)', bar4: 'R_3_5_9_', bar2: 'R_3_' },
+      { id: 'j_adv_3', name: '9thウォーキング (R-9-8-5)', bar4: 'R_9_8_5_', bar2: 'R_9_' },
+      { id: 'j_adv_4', name: '9thウォーキング (R-5-9-8)', bar4: 'R_5_9_8_', bar2: 'R_5_' },
+    ],
+  };
+
+  const JAZZ_THEME_PATTERNS = {
+    beg_root: [
+      { id: 'br_1', name: '全音符ルート (4拍)',      bar4: 'R_______', bar2: 'R___' },
+      { id: 'br_2', name: '2フィール・ルート (2+2)', bar4: 'R___R___', bar2: 'R___' },
+      { id: 'br_3', name: '4ビート・ルート連打',     bar4: 'R_R_R_R_', bar2: 'R_R_' },
+    ],
+    beg_r5: [
+      { id: 'br5_1', name: '2フィール (R-5)',       bar4: 'R___5___', bar2: 'R_5_' },
+      { id: 'br5_2', name: '4ビート (R-5-R-5)',     bar4: 'R_5_R_5_', bar2: 'R_5_' },
+      { id: 'br5_3', name: '4ビート (R-R-5-5)',     bar4: 'R_R_5_5_', bar2: 'R_5_' },
+      { id: 'br5_4', name: '4ビート (R-5-5-5)',     bar4: 'R___R_5_', bar2: 'R_5_' },
+    ],
+    beg_r58: [
+      { id: 'br58_1', name: 'R-5-8-5 上下',         bar4: 'R_5_8_5_', bar2: 'R_5_' },
+      { id: 'br58_2', name: 'R-R-5-8 上行',         bar4: 'R___5_8_', bar2: 'R_8_' },
+      { id: 'br58_3', name: 'R-8-5-8 オクターブ',   bar4: 'R_8_5_8_', bar2: 'R_8_' },
+      { id: 'br58_4', name: 'R-5-R-8 展開',         bar4: 'R_5_R_8_', bar2: 'R_5_' },
+    ],
+    beg_ct: [
+      { id: 'bct_1', name: '1-3-5-3 基本トライアド', bar4: 'R_3_5_3_', bar2: 'R_3_' },
+      { id: 'bct_2', name: '1-5-3-5 入れ替え',       bar4: 'R_5_3_5_', bar2: 'R_5_' },
+      { id: 'bct_3', name: '1-3-5-7 セブンス上行',   bar4: 'R_3_5_7_', bar2: 'R_3_' },
+      { id: 'bct_4', name: '1-3-5-8 オクターブ到達', bar4: 'R_3_5_8_', bar2: 'R_5_' },
+    ],
+    int_arp: JAZZ_WALKING_PATTERNS.intermediate,
+    int_guide: [
+      { id: 'ig_1', name: 'ガイドトーン (R-3-7-3)', bar4: 'R_3_7_3_', bar2: 'R_3_' },
+      { id: 'ig_2', name: 'ガイドトーン (R-7-3-7)', bar4: 'R_7_3_7_', bar2: 'R_7_' },
+      { id: 'ig_3', name: 'ガイドトーン (R-3-5-7)', bar4: 'R_3_5_7_', bar2: 'R_3_' },
+      { id: 'ig_4', name: 'ガイドトーン (R-7-5-3)', bar4: 'R_7_5_3_', bar2: 'R_7_' },
+    ],
+    adv_tension9: JAZZ_WALKING_PATTERNS.advanced,
+    adv_motif: [
+      { id: 'am_1', name: 'モチーフ (R-3-5-6 推進)',   bar4: 'R_3_5_6_', bar2: 'R_3_' },
+      { id: 'am_2', name: 'モチーフ (R-5-3-7 跳躍)',   bar4: 'R_5_3_7_', bar2: 'R_5_' },
+      { id: 'am_3', name: 'モチーフ (R-8-5-3 下降)',   bar4: 'R_8_5_3_', bar2: 'R_8_' },
+      { id: 'am_4', name: 'モチーフ (R-6-5-3 歌心)',   bar4: 'R_6_5_3_', bar2: 'R_6_' },
+    ],
+  };
+
+  // Weighted 4/4 Quarter-Note Chromatic Approaches (Exact user spec + star weights ★★★★★..★★★☆☆)
+  const CHROMATIC_4_PATTERNS = [
+    { id: 'c4_below',     weight: 5, stars: '★★★★★', name: '下から (B→C)',               kind: 'below' },
+    { id: 'c4_above',     weight: 5, stars: '★★★★★', name: '上から (D♭→C)',              kind: 'above' },
+    { id: 'c4_dbl_below', weight: 4, stars: '★★★★☆', name: 'ダブル・クロマチック下 (B♭→B→C)', kind: 'dbl_below' },
+    { id: 'c4_dbl_above', weight: 4, stars: '★★★★☆', name: 'ダブル・クロマチック上 (D→D♭→C)',  kind: 'dbl_above' },
+    { id: 'c4_asc',       weight: 3, stars: '★★★☆☆', name: '上昇クロマチック (A→B♭→B→C)',      kind: 'long_asc' },
+    { id: 'c4_desc',      weight: 3, stars: '★★★☆☆', name: '下降クロマチック (E→E♭→D→D♭→C)',   kind: 'long_desc' },
+  ];
+
+  // Weighted 8/8 Eighth-Note Chromatic & Enclosure Approaches (Exact user spec + star weights)
+  const CHROMATIC_8_PATTERNS = [
+    { id: 'c8_below',     weight: 5, stars: '★★★★★', name: '8分・下から (B→C)',                   kind: 'below' },
+    { id: 'c8_above',     weight: 5, stars: '★★★★★', name: '8分・上から (D♭→C)',                  kind: 'above' },
+    { id: 'c8_dbl_below', weight: 4, stars: '★★★★☆', name: '8分・ダブル下 (B♭→B→C)',             kind: 'dbl_below' },
+    { id: 'c8_dbl_above', weight: 4, stars: '★★★★☆', name: '8分・ダブル上 (D→D♭→C)',              kind: 'dbl_above' },
+    { id: 'c8_enc1',      weight: 4, stars: '★★★★☆', name: 'エンクロージャー① 上→下→目標 (D♭→B→C)', kind: 'enc_above_below' },
+    { id: 'c8_enc2',      weight: 3, stars: '★★★☆☆', name: 'エンクロージャー② 下→上→目標 (B→D♭→C)', kind: 'enc_below_above' },
+    { id: 'c8_enc4',      weight: 3, stars: '★★★☆☆', name: '4音エンクロージャー (D→D♭→B→C)',     kind: 'enc4_bebop' },
+    { id: 'c8_long_asc',  weight: 3, stars: '★★★☆☆', name: '長いクロマチック上昇 (A→B♭→B→C)',    kind: 'long_asc' },
+    { id: 'c8_long_desc', weight: 3, stars: '★★★☆☆', name: '長いクロマチック下降 (E→E♭→D→D♭→C)', kind: 'long_desc' },
+  ];
+
+  function expandWeightedPool(items) {
+    const out = [];
+    for (const it of items) {
+      const w = Math.max(1, it.weight || 1);
+      for (let k = 0; k < w; k++) out.push(it);
     }
+    return out;
+  }
+
+  const WEIGHTED_CHROMATIC_4_POOL = expandWeightedPool(CHROMATIC_4_PATTERNS);
+  const WEIGHTED_CHROMATIC_8_POOL = expandWeightedPool(CHROMATIC_8_PATTERNS);
+
+  // Pick a target octave for chromatic approach so EVERY approach note stays strictly within 29..55 (1F..12F)
+  function safeChromaticTarget(nextRootMidi, minOffset, maxOffset) {
+    let t = nextRootMidi;
+    if (t + minOffset < 29) t += 12;
+    if (t + maxOffset > 55 && t - 12 + minOffset >= 29) t -= 12;
+    return t;
+  }
+
+  function resolveJazzDegreeToMidi(sym, ch, nextCh, prevMidi) {
     const rMidi = lowestRootMidi(ch.pc);
     if (sym === 'p') {
       const nextR = nextCh ? lowestRootMidi(nextCh.pc) : rMidi;
@@ -2321,11 +2400,31 @@ window.BASS_COURSES = (function () {
     return resolveDegreeSymbolToMidi(sym, ch, nextCh, prevMidi);
   }
 
-  function generateJazzWalkingEvents(chords, difficulty = 'beginner', itemId = 'jazz') {
+  function pushJazzNote(events, startBeat, dur, midi, home, isHomeRoot = false) {
+    const safeMidi = Math.max(28, Math.min(55, midi));
+    const chunks = splitDurationToStandard(dur);
+    let off = 0;
+    for (let ci = 0; ci < chunks.length; ci++) {
+      events.push({
+        startBeat: startBeat + off,
+        duration: chunks[ci],
+        isRest: false,
+        isMute: false,
+        midi: safeMidi,
+        tieFromPrev: ci > 0,
+        isHomeRoot: Boolean(isHomeRoot && ci === 0),
+        homeFret: home.fret,
+        homeStringIdx: home.stringIdx,
+      });
+      off += chunks[ci];
+    }
+  }
+
+  function generateJazzWalkingEvents(chords, difficulty = 'beginner', itemId = 'jazz', focusId = null) {
     const diffLevel = (difficulty === 'advanced' || difficulty === 'intermediate') ? difficulty : 'beginner';
-    const pool = JAZZ_WALKING_PATTERNS[diffLevel] || JAZZ_WALKING_PATTERNS.beginner;
-    const cyc = nextCyclicItem(`jazz_walk_${itemId}_${diffLevel}`, pool);
-    const patEntry = cyc.item;
+    const focus = resolveJazzFocus(diffLevel, focusId);
+    const themeObj = (JAZZ_FOCUS_THEMES[diffLevel] || JAZZ_FOCUS_THEMES.beginner).find(t => t.id === focus)
+      || JAZZ_FOCUS_THEMES.beginner[0];
 
     // Expand measures into 4-beat or 2-beat chord segments (handles both "Dm7" and "Cmaj7 A7")
     const segments = [];
@@ -2340,66 +2439,362 @@ window.BASS_COURSES = (function () {
     }
 
     const events = [];
-    for (let si = 0; si < segments.length; si++) {
-      const seg = segments[si];
-      const nextSeg = segments[(si + 1) % segments.length];
-      const ch = seg.ch;
-      const nextCh = nextSeg.ch;
-      const home = getChordHomeRootPos(ch, { avoidOpenStrings: true });
-      const patTokens = seg.beats === 2 ? patEntry.bar2 : patEntry.bar4;
-      const slots = patTokens.length; // 4 (for 2 beats) or 8 (for 4 beats)
-      const stepDur = seg.beats / slots; // always 0.5 beats (8th-note grid)
+    let detailLabel = themeObj.label;
+    let chosenPatternEntry = null;
 
-      // Compute safe target root MIDI for chromatic approaches in this segment so every
-      // chromatic note stays within 1F-12F (MIDI 29..55) with exact semitone intervals!
-      let minChromOff = 0;
-      for (const t of patTokens) {
-        const co = parseChromaticOffset(t);
-        if (co !== null && co < minChromOff) minChromOff = co;
-      }
-      let approachTargetR = lowestRootMidi(nextCh.pc);
-      if (minChromOff < 0 && approachTargetR + minChromOff < 29) {
-        approachTargetR += 12;
-      }
+    if (focus === 'int_chrom4') {
+      // Strictly 4/4 Quarter-Note Chromatic Approaches ONLY (NO 9th / tensions!)
+      const cyc = nextCyclicItem(`jazz_chrom4_${itemId}`, WEIGHTED_CHROMATIC_4_POOL);
+      const cp = cyc.item;
+      chosenPatternEntry = cp;
+      detailLabel = `クロマチック(4分) ${cp.stars} ${cp.name}`;
 
-      let i = 0;
-      let prevMidi = home.rootMidi;
-      while (i < slots) {
-        const chSym = patTokens[i];
-        let j = i + 1;
-        while (j < slots && patTokens[j] === '_') j++;
-        const rawDur = (j - i) * stepDur;
-        const startOffset = i * stepDur;
+      for (let si = 0; si < segments.length; si++) {
+        const seg = segments[si];
+        const nextSeg = segments[(si + 1) % segments.length];
+        const ch = seg.ch;
+        const nextCh = nextSeg.ch;
+        const home = getChordHomeRootPos(ch, { avoidOpenStrings: true });
+        const r = home.rootMidi;
+        const n3 = r + ch.def.triad[1];
+        const n5 = r + ch.def.triad[2];
+        const nextR = lowestRootMidi(nextCh.pc);
 
-        if (chSym === '0' || chSym === '_') {
-          const chunks = splitDurationToStandard(rawDur);
-          let off = startOffset;
-          for (const d of chunks) {
-            events.push({ startBeat: seg.startBeat + off, duration: d, isRest: true, isMute: false, midi: null });
-            off += d;
-          }
+        if (seg.beats === 2) {
+          const isBelow = cp.kind === 'below' || cp.kind === 'dbl_below' || cp.kind === 'long_asc';
+          const t = safeChromaticTarget(nextR, isBelow ? -1 : 1, isBelow ? -1 : 1);
+          pushJazzNote(events, seg.startBeat, 1, r, home, true);
+          pushJazzNote(events, seg.startBeat + 1, 1, isBelow ? t - 1 : t + 1, home, false);
+        } else if (cp.kind === 'below') {
+          const t = safeChromaticTarget(nextR, -1, -1);
+          pushJazzNote(events, seg.startBeat, 1, r, home, true);
+          pushJazzNote(events, seg.startBeat + 1, 1, n3, home);
+          pushJazzNote(events, seg.startBeat + 2, 1, n5, home);
+          pushJazzNote(events, seg.startBeat + 3, 1, t - 1, home);
+        } else if (cp.kind === 'above') {
+          const t = safeChromaticTarget(nextR, 1, 1);
+          pushJazzNote(events, seg.startBeat, 1, r, home, true);
+          pushJazzNote(events, seg.startBeat + 1, 1, n5, home);
+          pushJazzNote(events, seg.startBeat + 2, 1, n3, home);
+          pushJazzNote(events, seg.startBeat + 3, 1, t + 1, home);
+        } else if (cp.kind === 'dbl_below') {
+          const t = safeChromaticTarget(nextR, -2, -1);
+          pushJazzNote(events, seg.startBeat, 1, r, home, true);
+          pushJazzNote(events, seg.startBeat + 1, 1, n3, home);
+          pushJazzNote(events, seg.startBeat + 2, 1, t - 2, home);
+          pushJazzNote(events, seg.startBeat + 3, 1, t - 1, home);
+        } else if (cp.kind === 'dbl_above') {
+          const t = safeChromaticTarget(nextR, 1, 2);
+          pushJazzNote(events, seg.startBeat, 1, r, home, true);
+          pushJazzNote(events, seg.startBeat + 1, 1, n5, home);
+          pushJazzNote(events, seg.startBeat + 2, 1, t + 2, home);
+          pushJazzNote(events, seg.startBeat + 3, 1, t + 1, home);
+        } else if (cp.kind === 'long_asc') {
+          const t = safeChromaticTarget(nextR, -3, -1);
+          pushJazzNote(events, seg.startBeat, 1, r, home, true);
+          pushJazzNote(events, seg.startBeat + 1, 1, t - 3, home);
+          pushJazzNote(events, seg.startBeat + 2, 1, t - 2, home);
+          pushJazzNote(events, seg.startBeat + 3, 1, t - 1, home);
         } else {
-          const midi = resolveJazzDegreeToMidi(chSym, ch, nextCh, prevMidi, approachTargetR);
-          prevMidi = midi;
-          const chunks = splitDurationToStandard(rawDur);
-          let off = startOffset;
-          for (let ci = 0; ci < chunks.length; ci++) {
-            const d = chunks[ci];
-            events.push({
-              startBeat: seg.startBeat + off,
-              duration: d,
-              isRest: false,
-              isMute: false,
-              midi,
-              tieFromPrev: ci > 0,
-              isHomeRoot: chSym === 'R',
-              homeFret: home.fret,
-              homeStringIdx: home.stringIdx,
-            });
-            off += d;
+          // long_desc: E -> Eb -> D -> Db -> C (4-step when repeating same chord, R + 3-step otherwise)
+          const sameAsPrev = si > 0 && segments[si - 1].ch.symbol === ch.symbol;
+          const t = safeChromaticTarget(nextR, 1, 4);
+          pushJazzNote(events, seg.startBeat, 1, sameAsPrev ? t + 4 : r, home, !sameAsPrev);
+          pushJazzNote(events, seg.startBeat + 1, 1, t + 3, home);
+          pushJazzNote(events, seg.startBeat + 2, 1, t + 2, home);
+          pushJazzNote(events, seg.startBeat + 3, 1, t + 1, home);
+        }
+      }
+    } else if (focus === 'int_chrom8') {
+      // Strictly 8/8 Eighth-Note Chromatic & Enclosure Approaches ONLY (NO 9th / tensions!)
+      const cyc = nextCyclicItem(`jazz_chrom8_${itemId}`, WEIGHTED_CHROMATIC_8_POOL);
+      const cp = cyc.item;
+      chosenPatternEntry = cp;
+      detailLabel = `クロマチック(8分) ${cp.stars} ${cp.name}`;
+
+      for (let si = 0; si < segments.length; si++) {
+        const seg = segments[si];
+        const nextSeg = segments[(si + 1) % segments.length];
+        const ch = seg.ch;
+        const nextCh = nextSeg.ch;
+        const home = getChordHomeRootPos(ch, { avoidOpenStrings: true });
+        const r = home.rootMidi;
+        const n3 = r + ch.def.triad[1];
+        const n5 = r + ch.def.triad[2];
+        const n7 = r + ch.def.seventh[3];
+        const nextR = lowestRootMidi(nextCh.pc);
+
+        if (seg.beats === 2) {
+          pushJazzNote(events, seg.startBeat, 1, r, home, true);
+          if (cp.kind === 'below') {
+            const t = safeChromaticTarget(nextR, -1, -1);
+            pushJazzNote(events, seg.startBeat + 1, 0.5, n3, home);
+            pushJazzNote(events, seg.startBeat + 1.5, 0.5, t - 1, home);
+          } else if (cp.kind === 'above') {
+            const t = safeChromaticTarget(nextR, 1, 1);
+            pushJazzNote(events, seg.startBeat + 1, 0.5, n5, home);
+            pushJazzNote(events, seg.startBeat + 1.5, 0.5, t + 1, home);
+          } else if (cp.kind === 'dbl_below' || cp.kind === 'long_asc') {
+            const t = safeChromaticTarget(nextR, -2, -1);
+            pushJazzNote(events, seg.startBeat + 1, 0.5, t - 2, home);
+            pushJazzNote(events, seg.startBeat + 1.5, 0.5, t - 1, home);
+          } else if (cp.kind === 'dbl_above' || cp.kind === 'long_desc') {
+            const t = safeChromaticTarget(nextR, 1, 2);
+            pushJazzNote(events, seg.startBeat + 1, 0.5, t + 2, home);
+            pushJazzNote(events, seg.startBeat + 1.5, 0.5, t + 1, home);
+          } else if (cp.kind === 'enc_below_above') {
+            const t = safeChromaticTarget(nextR, -1, 1);
+            pushJazzNote(events, seg.startBeat + 1, 0.5, t - 1, home);
+            pushJazzNote(events, seg.startBeat + 1.5, 0.5, t + 1, home);
+          } else {
+            // enc_above_below / enc4_bebop
+            const t = safeChromaticTarget(nextR, -1, 1);
+            pushJazzNote(events, seg.startBeat + 1, 0.5, t + 1, home);
+            pushJazzNote(events, seg.startBeat + 1.5, 0.5, t - 1, home);
+          }
+        } else if (cp.kind === 'below') {
+          const t = safeChromaticTarget(nextR, -1, -1);
+          pushJazzNote(events, seg.startBeat, 1, r, home, true);
+          pushJazzNote(events, seg.startBeat + 1, 1, n3, home);
+          pushJazzNote(events, seg.startBeat + 2, 1, n5, home);
+          pushJazzNote(events, seg.startBeat + 3, 0.5, n7, home);
+          pushJazzNote(events, seg.startBeat + 3.5, 0.5, t - 1, home);
+        } else if (cp.kind === 'above') {
+          const t = safeChromaticTarget(nextR, 1, 1);
+          pushJazzNote(events, seg.startBeat, 1, r, home, true);
+          pushJazzNote(events, seg.startBeat + 1, 1, n5, home);
+          pushJazzNote(events, seg.startBeat + 2, 1, n3, home);
+          pushJazzNote(events, seg.startBeat + 3, 0.5, n5, home);
+          pushJazzNote(events, seg.startBeat + 3.5, 0.5, t + 1, home);
+        } else if (cp.kind === 'dbl_below') {
+          const t = safeChromaticTarget(nextR, -2, -1);
+          pushJazzNote(events, seg.startBeat, 1, r, home, true);
+          pushJazzNote(events, seg.startBeat + 1, 1, n3, home);
+          pushJazzNote(events, seg.startBeat + 2, 1, n5, home);
+          pushJazzNote(events, seg.startBeat + 3, 0.5, t - 2, home);
+          pushJazzNote(events, seg.startBeat + 3.5, 0.5, t - 1, home);
+        } else if (cp.kind === 'dbl_above') {
+          const t = safeChromaticTarget(nextR, 1, 2);
+          pushJazzNote(events, seg.startBeat, 1, r, home, true);
+          pushJazzNote(events, seg.startBeat + 1, 1, n5, home);
+          pushJazzNote(events, seg.startBeat + 2, 1, n3, home);
+          pushJazzNote(events, seg.startBeat + 3, 0.5, t + 2, home);
+          pushJazzNote(events, seg.startBeat + 3.5, 0.5, t + 1, home);
+        } else if (cp.kind === 'enc_above_below') {
+          const t = safeChromaticTarget(nextR, -1, 1);
+          pushJazzNote(events, seg.startBeat, 1, r, home, true);
+          pushJazzNote(events, seg.startBeat + 1, 1, n3, home);
+          pushJazzNote(events, seg.startBeat + 2, 1, n5, home);
+          pushJazzNote(events, seg.startBeat + 3, 0.5, t + 1, home);
+          pushJazzNote(events, seg.startBeat + 3.5, 0.5, t - 1, home);
+        } else if (cp.kind === 'enc_below_above') {
+          const t = safeChromaticTarget(nextR, -1, 1);
+          pushJazzNote(events, seg.startBeat, 1, r, home, true);
+          pushJazzNote(events, seg.startBeat + 1, 1, n3, home);
+          pushJazzNote(events, seg.startBeat + 2, 1, n5, home);
+          pushJazzNote(events, seg.startBeat + 3, 0.5, t - 1, home);
+          pushJazzNote(events, seg.startBeat + 3.5, 0.5, t + 1, home);
+        } else if (cp.kind === 'enc4_bebop') {
+          // 4-note bebop enclosure: D -> Db -> B -> (C)
+          const t = safeChromaticTarget(nextR, -1, 2);
+          pushJazzNote(events, seg.startBeat, 1, r, home, true);
+          pushJazzNote(events, seg.startBeat + 1, 1, n3, home);
+          pushJazzNote(events, seg.startBeat + 2, 0.5, n5, home);
+          pushJazzNote(events, seg.startBeat + 2.5, 0.5, t + 2, home);
+          pushJazzNote(events, seg.startBeat + 3, 0.5, t + 1, home);
+          pushJazzNote(events, seg.startBeat + 3.5, 0.5, t - 1, home);
+        } else if (cp.kind === 'long_asc') {
+          // A -> Bb -> B -> (C)
+          const t = safeChromaticTarget(nextR, -3, -1);
+          pushJazzNote(events, seg.startBeat, 1, r, home, true);
+          pushJazzNote(events, seg.startBeat + 1, 1, n3, home);
+          pushJazzNote(events, seg.startBeat + 2, 0.5, n5, home);
+          pushJazzNote(events, seg.startBeat + 2.5, 0.5, t - 3, home);
+          pushJazzNote(events, seg.startBeat + 3, 0.5, t - 2, home);
+          pushJazzNote(events, seg.startBeat + 3.5, 0.5, t - 1, home);
+        } else {
+          // long_desc: E -> Eb -> D -> Db -> (C)
+          const t = safeChromaticTarget(nextR, 1, 4);
+          pushJazzNote(events, seg.startBeat, 1, r, home, true);
+          pushJazzNote(events, seg.startBeat + 1, 1, n5, home);
+          pushJazzNote(events, seg.startBeat + 2, 0.5, t + 4, home);
+          pushJazzNote(events, seg.startBeat + 2.5, 0.5, t + 3, home);
+          pushJazzNote(events, seg.startBeat + 3, 0.5, t + 2, home);
+          pushJazzNote(events, seg.startBeat + 3.5, 0.5, t + 1, home);
+        }
+      }
+    } else if (focus === 'int_scale') {
+      // Strictly Chord Scale walking (Dorian / Mixolydian / Locrian / Ionian — NO chromatic!)
+      const scaleShapes = [
+        { id: 'sc_asc',  name: '上行ステップ (1-2-3-4)', idx: [0, 1, 2, 3] },
+        { id: 'sc_skip', name: '跳躍＋順次 (1-3-4-5)',   idx: [0, 2, 3, 4] },
+        { id: 'sc_desc', name: 'オクターブ下降 (8-7-6-5)', idx: [7, 6, 5, 4] },
+        { id: 'sc_arch', name: 'アーチ進行 (1-2-3-5)',   idx: [0, 1, 2, 4] },
+      ];
+      const sp = nextCyclicItem(`jazz_scale_${itemId}`, scaleShapes).item;
+      detailLabel = `コードスケール・${sp.name}`;
+      for (const seg of segments) {
+        const ch = seg.ch;
+        const home = getChordHomeRootPos(ch, { avoidOpenStrings: true });
+        const r = home.rootMidi;
+        const sc = ch.def.scale || [0, 2, 4, 5, 7, 9, 11];
+        const degMidi = (d) => d === 7 ? r + 12 : r + sc[d % sc.length];
+        if (seg.beats === 2) {
+          pushJazzNote(events, seg.startBeat, 1, r, home, true);
+          pushJazzNote(events, seg.startBeat + 1, 1, degMidi(2), home);
+        } else {
+          for (let b = 0; b < 4; b++) {
+            const d = sp.idx[b];
+            pushJazzNote(events, seg.startBeat + b, 1, degMidi(d), home, b === 0 && d === 0);
           }
         }
-        i = j;
+      }
+    } else if (focus === 'adv_locrian2') {
+      // Strictly Locrian Natural 2 (intentional natural 9th = +14 on m7b5 ONLY; clean chord tones elsewhere!)
+      const locShapes = [
+        { id: 'l2_1', name: 'R-♮9-♭3-♭5', mode: 'asc' },
+        { id: 'l2_2', name: 'R-♭3-♭5-♮9', mode: 'high' },
+      ];
+      const lp = nextCyclicItem(`jazz_loc2_${itemId}`, locShapes).item;
+      detailLabel = `ロクリアン♮2（m7♭5で♮9th運用・${lp.name}）`;
+      for (const seg of segments) {
+        const ch = seg.ch;
+        const home = getChordHomeRootPos(ch, { avoidOpenStrings: true });
+        const r = home.rootMidi;
+        const n3 = r + ch.def.triad[1];
+        const n5 = r + ch.def.triad[2];
+        const n7 = r + ch.def.seventh[3];
+        const isHalfDim = ch.quality === 'm7b5';
+        if (seg.beats === 2) {
+          pushJazzNote(events, seg.startBeat, 1, r, home, true);
+          pushJazzNote(events, seg.startBeat + 1, 1, isHalfDim ? Math.min(55, r + 14) : n3, home);
+        } else if (isHalfDim) {
+          const nat9 = Math.min(55, r + 14); // Intentional Melodic Minor mode Locrian natural 2!
+          const seq = lp.mode === 'asc' ? [r, nat9, n3, n5] : [r, n3, n5, nat9];
+          for (let b = 0; b < 4; b++) pushJazzNote(events, seg.startBeat + b, 1, seq[b], home, b === 0);
+        } else {
+          const seq = [r, n3, n5, n7];
+          for (let b = 0; b < 4; b++) pushJazzNote(events, seg.startBeat + b, 1, seq[b], home, b === 0);
+        }
+      }
+    } else if (focus === 'adv_altered') {
+      // Strictly Altered Tensions on Dominant 7th (b9 / #9 / b13) ONLY; clean chord tones elsewhere!
+      const altVariants = [
+        { id: 'alt_b9',  name: 'V7上 ♭9運用 (R-3-♭9-♭7)',  semi: 13 },
+        { id: 'alt_s9',  name: 'V7上 ♯9運用 (R-3-♯9-♭7)',  semi: 15 },
+        { id: 'alt_b13', name: 'V7上 ♭13運用 (R-3-♭13-♭7)', semi: 8 },
+      ];
+      const av = nextCyclicItem(`jazz_alt_${itemId}`, altVariants).item;
+      detailLabel = `オルタード・${av.name}`;
+      for (const seg of segments) {
+        const ch = seg.ch;
+        const home = getChordHomeRootPos(ch, { avoidOpenStrings: true });
+        const r = home.rootMidi;
+        const n3 = r + ch.def.triad[1];
+        const n5 = r + ch.def.triad[2];
+        const n7 = r + ch.def.seventh[3];
+        const isDom7 = ch.quality === '7';
+        if (seg.beats === 2) {
+          pushJazzNote(events, seg.startBeat, 1, r, home, true);
+          pushJazzNote(events, seg.startBeat + 1, 1, isDom7 ? Math.min(55, r + av.semi) : n3, home);
+        } else if (isDom7) {
+          const altTone = Math.min(55, r + av.semi);
+          const seq = [r, n3, altTone, n7];
+          for (let b = 0; b < 4; b++) pushJazzNote(events, seg.startBeat + b, 1, seq[b], home, b === 0);
+        } else {
+          const seq = [r, n3, n5, n7];
+          for (let b = 0; b < 4; b++) pushJazzNote(events, seg.startBeat + b, 1, seq[b], home, b === 0);
+        }
+      }
+    } else if (focus === 'adv_tritone') {
+      // Strictly Tritone Substitution (substitute V7 with bII7 = root + 6 semitones!)
+      detailLabel = 'トライトーンサブ（V7を裏コード♭II7で代理進行）';
+      for (const seg of segments) {
+        const ch = seg.ch;
+        const isDom7 = ch.quality === '7';
+        const effCh = isDom7
+          ? { symbol: ch.symbol, pc: (ch.pc + 6) % 12, quality: '7', def: QUALITIES['7'] }
+          : ch;
+        const home = getChordHomeRootPos(effCh, { avoidOpenStrings: true });
+        const r = home.rootMidi;
+        const n3 = r + effCh.def.triad[1];
+        const n5 = r + effCh.def.triad[2];
+        const n7 = r + effCh.def.seventh[3];
+        if (seg.beats === 2) {
+          pushJazzNote(events, seg.startBeat, 1, r, home, true);
+          pushJazzNote(events, seg.startBeat + 1, 1, n3, home);
+        } else {
+          const seq = isDom7 ? [r, n3, n5, n7] : [r, n3, n5, n7];
+          for (let b = 0; b < 4; b++) pushJazzNote(events, seg.startBeat + b, 1, seq[b], home, b === 0);
+        }
+      }
+    } else if (focus === 'adv_dim') {
+      // Strictly Diminished Approach (passing dim7 tones leading into next chord root!)
+      detailLabel = 'ディミニッシュアプローチ（パッシングdim7連結）';
+      for (let si = 0; si < segments.length; si++) {
+        const seg = segments[si];
+        const nextSeg = segments[(si + 1) % segments.length];
+        const ch = seg.ch;
+        const nextCh = nextSeg.ch;
+        const home = getChordHomeRootPos(ch, { avoidOpenStrings: true });
+        const r = home.rootMidi;
+        const n3 = r + ch.def.triad[1];
+        const nextR = lowestRootMidi(nextCh.pc);
+        const t = safeChromaticTarget(nextR, -1, 5);
+        // Diminished chord built a half-step below target: (t-1), (t+2), (t+5)
+        const dimRoot = t - 1;
+        const dimThird = t + 2;
+        if (seg.beats === 2) {
+          pushJazzNote(events, seg.startBeat, 1, r, home, true);
+          pushJazzNote(events, seg.startBeat + 1, 1, dimRoot, home);
+        } else {
+          pushJazzNote(events, seg.startBeat, 1, r, home, true);
+          pushJazzNote(events, seg.startBeat + 1, 1, n3, home);
+          pushJazzNote(events, seg.startBeat + 2, 1, dimThird, home);
+          pushJazzNote(events, seg.startBeat + 3, 1, dimRoot, home);
+        }
+      }
+    } else {
+      // Pattern-based pure themes: beg_root, beg_r5, beg_r58, beg_ct, int_arp, int_guide, adv_tension9, adv_motif
+      const pool = JAZZ_THEME_PATTERNS[focus] || JAZZ_WALKING_PATTERNS[diffLevel] || JAZZ_WALKING_PATTERNS.beginner;
+      const cyc = nextCyclicItem(`jazz_walk_${itemId}_${focus}`, pool);
+      const patEntry = cyc.item;
+      chosenPatternEntry = patEntry;
+      detailLabel = `${patEntry.name} [${patEntry.bar4}]`;
+
+      for (let si = 0; si < segments.length; si++) {
+        const seg = segments[si];
+        const nextSeg = segments[(si + 1) % segments.length];
+        const ch = seg.ch;
+        const nextCh = nextSeg.ch;
+        const home = getChordHomeRootPos(ch, { avoidOpenStrings: true });
+        const patStr = seg.beats === 2 ? patEntry.bar2 : patEntry.bar4;
+        const slots = patStr.length;
+        const stepDur = seg.beats / slots;
+
+        let i = 0;
+        let prevMidi = home.rootMidi;
+        while (i < slots) {
+          const chSym = patStr[i];
+          let j = i + 1;
+          while (j < slots && patStr[j] === '_') j++;
+          const rawDur = (j - i) * stepDur;
+          const startOffset = i * stepDur;
+
+          if (chSym === '0' || chSym === '_') {
+            const chunks = splitDurationToStandard(rawDur);
+            let off = startOffset;
+            for (const d of chunks) {
+              events.push({ startBeat: seg.startBeat + off, duration: d, isRest: true, isMute: false, midi: null });
+              off += d;
+            }
+          } else {
+            const midi = resolveJazzDegreeToMidi(chSym, ch, nextCh, prevMidi);
+            prevMidi = midi;
+            pushJazzNote(events, seg.startBeat + startOffset, rawDur, midi, home, chSym === 'R');
+          }
+          i = j;
+        }
       }
     }
 
@@ -2419,8 +2814,9 @@ window.BASS_COURSES = (function () {
     const diffLabel = diffLevel === 'beginner' ? '初級' : (diffLevel === 'advanced' ? '上級' : '中級');
     return {
       events,
-      motifLabel: `${diffLabel}・${patEntry.name} [${patEntry.code}]（開放弦回避）`,
-      patternEntry: patEntry,
+      focusId: focus,
+      motifLabel: `${diffLabel}・${detailLabel}（開放弦回避）`,
+      patternEntry: chosenPatternEntry,
       fingeringOptions: {
         allowedStrings: [0, 1, 2, 3],
         avoidOpenStrings: true,
@@ -2660,7 +3056,53 @@ window.BASS_COURSES = (function () {
     }
 
     // =====================================================================
-    // 3. ルート音のみ（4小節） — Lowest Root R using Classic 36 Rhythms!
+    // 4. ルート＋5度・オクターブ＆コードトーン基礎（4小節）
+    // =====================================================================
+    if (item.studyType === 'r5oct') {
+      const isMinor = ks.mode === 'minor';
+      const scaleGroup = isMinor ? ROMAN_TEMPLATES.minor : ROMAN_TEMPLATES.major;
+      const prog = nextCyclicItem(`r5oct4_${ks.mode}`, scaleGroup.bar4).item;
+      const useSeventh = diffLevel === 'advanced';
+      const chords = prog.romans.map(rm => romanToChordSymbol(rm, ks.pc, ks.preferFlat, useSeventh));
+      const parsedChords = chords.map(parseChord);
+
+      const poolByDiff = {
+        beginner: [
+          { pat: 'R___5___', desc: 'ルート＋5度（2ビート）' },
+          { pat: 'R_5_R_5_', desc: 'ルート＋5度（4ビート）' },
+          { pat: 'R_R_5_5_', desc: 'ルート＋5度（反復）' },
+          { pat: 'R___R_5_', desc: 'ルート＋5度（ピックアップ）' },
+        ],
+        intermediate: [
+          { pat: 'R_5_8_5_', desc: 'ルート＋5度＋オクターブ（上下）' },
+          { pat: 'R___5_8_', desc: 'ルート＋5度＋オクターブ（上行）' },
+          { pat: 'R_8_5_8_', desc: 'ルート＋オクターブ往復' },
+          { pat: 'R_5_R_8_', desc: 'ルート＋5度＋8度展開' },
+        ],
+        advanced: [
+          { pat: 'R_3_5_7_', desc: 'コードトーン (1-3-5-7) 上行' },
+          { pat: 'R_3_5_8_', desc: 'コードトーン (1-3-5-8) オクターブ' },
+          { pat: 'R_5_7_8_', desc: 'コードトーン (1-5-7-8) 跳躍' },
+          { pat: 'R_7_5_3_', desc: 'コードトーン (1-7-5-3) 折返し' },
+        ],
+      };
+      const picked = nextCyclicItem(`r5oct_pat_${diffLevel}`, poolByDiff[diffLevel] || poolByDiff.beginner).item;
+      const events = realizeClassicPatternForChords(parsedChords, picked.pat);
+
+      return {
+        events,
+        chords,
+        keySig: ks.keySig,
+        preferFlat: ks.preferFlat,
+        keyScale: ks,
+        fretRange: [0, MAX_FRET],
+        fingeringOptions: { allowedStrings: [0, 1, 2, 3], strictFretRange: false },
+        subtitle: `${diffLabel} [${picked.pat}] ・ ${picked.desc} ・ ${prog.name}`,
+      };
+    }
+
+    // =====================================================================
+    // 3. ルート弾き（4小節） — Lowest Root R using Classic 36 Rhythms!
     // =====================================================================
     const isMinor = ks.mode === 'minor';
     const scaleGroup = isMinor ? ROMAN_TEMPLATES.minor : ROMAN_TEMPLATES.major;
@@ -2682,6 +3124,127 @@ window.BASS_COURSES = (function () {
       fretRange: [0, MAX_FRET],
       fingeringOptions: { allowedStrings: [2, 3], preferStrings: [2, 3], strictFretRange: false },
       subtitle: `${diffLabel} No.${cyc.item.no} [${rootPat}] ・ ${cyc.item.desc} ・ ${prog.name}`,
+    };
+  }
+
+  // =========================================================================
+  // Scale Practice Generator (Major & Natural Minor Scales across all 24 Keys)
+  // =========================================================================
+  function generateScalePractice(item, keyScaleId = 'C_maj', difficulty = 'beginner') {
+    const ks = getKeyScaleById(keyScaleId);
+    const diffLevel = (difficulty === 'advanced' || difficulty === 'intermediate') ? difficulty : 'beginner';
+    const diffLabel = diffLevel === 'beginner' ? '初級' : (diffLevel === 'advanced' ? '上級' : '中級');
+    const isMinor = ks.mode === 'minor';
+    const intervals = isMinor ? [0, 2, 3, 5, 7, 8, 10, 12] : [0, 2, 4, 5, 7, 9, 11, 12];
+    const rMidi = lowestRootMidi(ks.pc);
+    const scaleNotes = intervals.map(iv => rMidi + iv);
+    const tonicSym = romanToChordSymbol(isMinor ? 'Im' : 'I', ks.pc, ks.preferFlat, false);
+    const tonicChord = parseChord(tonicSym);
+    const home = getChordHomeRootPos(tonicChord);
+    const chords = [tonicSym, tonicSym, tonicSym, tonicSym];
+
+    const events = [];
+    let styleDesc = '';
+    if (diffLevel === 'beginner') {
+      const seq = [
+        [0, 1, 2, 3],
+        [4, 5, 6, 7],
+        [7, 6, 5, 4],
+        [3, 2, 1, 0],
+      ];
+      styleDesc = '1オクターブ上行→下行（4分音符）';
+      for (let m = 0; m < 4; m++) {
+        for (let b = 0; b < 4; b++) {
+          const deg = seq[m][b];
+          events.push({
+            startBeat: m * 4 + b,
+            duration: 1,
+            isRest: false,
+            isMute: false,
+            midi: scaleNotes[deg],
+            isHomeRoot: deg === 0,
+            homeFret: home.fret,
+            homeStringIdx: home.stringIdx,
+          });
+        }
+      }
+    } else if (diffLevel === 'intermediate') {
+      const patterns = [
+        {
+          desc: '3度跳躍シークエンス（上行→終止）',
+          bars: [[0, 2, 1, 3], [2, 4, 3, 5], [4, 6, 5, 7], [6, 4, 2, 0]],
+        },
+        {
+          desc: '3度跳躍シークエンス（下行折返し）',
+          bars: [[0, 2, 4, 3], [5, 4, 6, 7], [7, 5, 6, 4], [5, 3, 2, 0]],
+        },
+      ];
+      const p = nextCyclicItem(`scale_int_${ks.mode}`, patterns).item;
+      styleDesc = p.desc;
+      for (let m = 0; m < 4; m++) {
+        for (let b = 0; b < 4; b++) {
+          const deg = p.bars[m][b];
+          events.push({
+            startBeat: m * 4 + b,
+            duration: 1,
+            isRest: false,
+            isMute: false,
+            midi: scaleNotes[deg],
+            isHomeRoot: deg === 0,
+            homeFret: home.fret,
+            homeStringIdx: home.stringIdx,
+          });
+        }
+      }
+    } else {
+      const patterns = [
+        {
+          desc: '8分音符スケール・ラン（往復）',
+          bars: [
+            [0, 1, 2, 3, 4, 5, 6, 7],
+            [7, 6, 5, 4, 3, 2, 1, 0],
+            [0, 2, 1, 3, 2, 4, 3, 5],
+            [4, 6, 5, 7, 6, 4, 2, 0],
+          ],
+        },
+        {
+          desc: '8分音符ダイアトニック3連アルペジオ展開',
+          bars: [
+            [0, 2, 4, 2, 1, 3, 5, 3],
+            [2, 4, 6, 4, 3, 5, 7, 5],
+            [7, 5, 3, 5, 6, 4, 2, 4],
+            [5, 3, 1, 2, 4, 2, 1, 0],
+          ],
+        },
+      ];
+      const p = nextCyclicItem(`scale_adv_${ks.mode}`, patterns).item;
+      styleDesc = p.desc;
+      for (let m = 0; m < 4; m++) {
+        for (let k = 0; k < 8; k++) {
+          const deg = p.bars[m][k];
+          events.push({
+            startBeat: m * 4 + k * 0.5,
+            duration: 0.5,
+            isRest: false,
+            isMute: false,
+            midi: scaleNotes[deg],
+            isHomeRoot: deg === 0,
+            homeFret: home.fret,
+            homeStringIdx: home.stringIdx,
+          });
+        }
+      }
+    }
+
+    return {
+      events,
+      chords,
+      keySig: ks.keySig,
+      preferFlat: ks.preferFlat,
+      keyScale: ks,
+      fretRange: [0, MAX_FRET],
+      fingeringOptions: { allowedStrings: [0, 1, 2, 3], strictFretRange: false },
+      subtitle: `${diffLabel} ・ ${ks.label}スケール ・ ${styleDesc}`,
     };
   }
 
@@ -2722,9 +3285,22 @@ window.BASS_COURSES = (function () {
           kind: 'root_study',
           studyType: 'prog4',
           rootOnly: true,
-          label: '3. ルート音のみ（4小節）',
-          desc: '選んだキーの4小節コード進行を最低音ルート＋定番リズム（全36種）で習得',
+          label: '3. ルート弾き（4小節）',
+          desc: '選んだキーの4小節コード進行を最低音ルート＋定番リズム（全36種）で止まらずに弾く基礎練習',
           fretRange: [0, 7],
+          defaultMotifCount: 1,
+          defaultBpm: 80,
+          keySig: 0,
+          preferFlat: false,
+        },
+        {
+          id: 'root_5_oct_4',
+          kind: 'root_study',
+          studyType: 'r5oct',
+          rootOnly: true,
+          label: '4. ルート＋5度・オクターブ（4小節）',
+          desc: '初級：ルート＋5度 ／ 中級：ルート＋5度＋8度 ／ 上級：コードトーン基礎（1・3・5・7）を段階習得',
+          fretRange: [0, 12],
           defaultMotifCount: 1,
           defaultBpm: 80,
           keySig: 0,
@@ -2734,7 +3310,7 @@ window.BASS_COURSES = (function () {
           id: 'prog_4',
           kind: 'scale_drill',
           numMeasures: 4,
-          label: '4. 4小節進行',
+          label: '5. 4小節進行（定番伴奏）',
           desc: '最低音ルート基準の定番36パターン×コードフォーム表示（新譜ループに最適）',
           fretRange: [0, 12],
           defaultBpm: 78,
@@ -2745,7 +3321,7 @@ window.BASS_COURSES = (function () {
           id: 'prog_8',
           kind: 'scale_drill',
           numMeasures: 8,
-          label: '5. 8小節進行（定番／4+4）',
+          label: '6. 8小節進行（定番／4+4）',
           desc: 'カノン・王道ポップ・循環など筋の通った8小節進行×定番36パターン＆コードフォーム表示',
           fretRange: [0, 12],
           defaultBpm: 80,
@@ -2756,7 +3332,7 @@ window.BASS_COURSES = (function () {
           id: 'prog_12',
           kind: 'scale_drill',
           numMeasures: 12,
-          label: '6. 12小節進行（4+4+4）',
+          label: '7. 12小節進行（4+4+4）',
           desc: '4+4+4小節構成で、キーの7音とコードトーンを指板上に定着',
           fretRange: [0, 12],
           defaultBpm: 80,
@@ -2767,7 +3343,7 @@ window.BASS_COURSES = (function () {
           id: 'blues_12',
           kind: 'root_study',
           studyType: 'blues12',
-          label: '7. ブルース進行（12小節）',
+          label: '8. ブルース進行（12小節）',
           desc: '選んだキーの定番12小節ブルース（最低音ルート基準・1音 / 2音 / ブルース定番）',
           fretRange: [0, 12],
           defaultMotifCount: 3,
@@ -2779,10 +3355,20 @@ window.BASS_COURSES = (function () {
           id: 'prog_16',
           kind: 'scale_drill',
           numMeasures: 16,
-          label: "8. 16小節進行（8+8'）",
+          label: "9. 16小節進行（8+8'）",
           desc: "前半8小節＋展開・解決の後半8'小節の計16小節構成で、選んだキーのコードトーンを実践習得",
           fretRange: [0, 12],
           defaultBpm: 82,
+          keySig: 0,
+          preferFlat: false,
+        },
+        {
+          id: 'scale_practice',
+          kind: 'scale_practice',
+          label: '10. スケール練習（メジャー／マイナー）',
+          desc: '選んだ24キー（メジャー／ナチュラルマイナー）の1オクターブ上行下行・3度跳躍・8分ランで指板の音名を完全把握',
+          fretRange: [0, 12],
+          defaultBpm: 80,
           keySig: 0,
           preferFlat: false,
         },
@@ -2871,9 +3457,27 @@ window.BASS_COURSES = (function () {
           preferFlat: true,
         },
         {
+          id: 'jazz_blue_bossa',
+          kind: 'progression',
+          label: '7. Blue Bossa（16小節・転調スタンダード）',
+          desc: 'マイナーII-V-iと♭IIメジャー転調（Cm→D♭maj7）を含むジャズ中級必須の16小節スタンダード',
+          chords: [
+            'Cm7', 'Cm7', 'Fm7', 'Fm7',
+            'Dm7♭5', 'G7', 'Cm7', 'Cm7',
+            'E♭m7', 'A♭7', 'D♭maj7', 'D♭maj7',
+            'Dm7♭5', 'G7', 'Cm7', 'Dm7♭5 G7',
+          ],
+          basePc: 0,
+          baseMode: 'minor',
+          fretRange: [1, 12],
+          defaultBpm: 98,
+          keySig: -3,
+          preferFlat: true,
+        },
+        {
           id: 'jazz_ii_v_i_16',
           kind: 'progression',
-          label: '7. II-V-I 循環スタンダード（16小節）',
+          label: '8. II-V-I 循環スタンダード（16小節）',
           desc: 'II-V-I とダイアトニック循環を16小節通しで弾くスタンダード実践ウォーキング',
           chords: [
             'Dm7', 'G7', 'Cmaj7', 'Cmaj7',
@@ -2891,7 +3495,7 @@ window.BASS_COURSES = (function () {
         {
           id: 'jazz_autumn_32',
           kind: 'progression',
-          label: '8. 枯葉進行（32小節・1コーラス通し）',
+          label: '9. 枯葉進行（32小節・1コーラス通し）',
           desc: 'ジャズスタンダードの総仕上げ・枯葉32小節1コーラス通し（選んだキーに移調・開放弦回避）',
           chords: [
             'Cm7', 'F7', 'B♭maj7', 'E♭maj7', 'Am7♭5', 'D7', 'Gm7', 'Gm7',
@@ -3008,6 +3612,11 @@ window.BASS_COURSES = (function () {
     getKeyScaleBySig,
     CLASSIC_BASS_PATTERNS,
     JAZZ_WALKING_PATTERNS,
+    JAZZ_FOCUS_THEMES,
+    CHROMATIC_4_PATTERNS,
+    CHROMATIC_8_PATTERNS,
+    getDefaultJazzFocus,
+    resolveJazzFocus,
     splitMeasureChords,
     lowestRootMidi,
     getChordFormPositions,
@@ -3019,6 +3628,7 @@ window.BASS_COURSES = (function () {
     generateProgressionEvents,
     generateJazzWalkingEvents,
     generateRootStudy,
+    generateScalePractice,
     generateOpenStringDrill,
     generateScalePositionDrill,
     buildFixedEvents,

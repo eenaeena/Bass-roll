@@ -556,6 +556,7 @@ body {
 .motif-btn,
 .fretlabel-btn,
 .difficulty-btn,
+.metromode-btn,
 .autoregen-mode-btn {
   border: none;
   border-radius: 5px;
@@ -573,6 +574,7 @@ body {
 .motif-btn.active,
 .fretlabel-btn.active,
 .difficulty-btn.active,
+.metromode-btn.active,
 .autoregen-mode-btn.active {
   background: var(--primary);
   color: var(--primary-fg);

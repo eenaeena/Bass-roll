@@ -178,6 +178,9 @@ const {
   getKeyScaleById,
   getKeyScaleBySig,
   CLASSIC_BASS_PATTERNS,
+  JAZZ_FOCUS_THEMES,
+  getDefaultJazzFocus,
+  resolveJazzFocus,
   splitMeasureChords,
   lowestRootMidi,
   getChordFormPositions,
@@ -185,6 +188,7 @@ const {
   computeOptimalFingering,
   generateJazzWalkingEvents,
   generateRootStudy,
+  generateScalePractice,
   generateOpenStringDrill,
   generateScalePositionDrill,
   buildFixedEvents,
@@ -199,6 +203,7 @@ const state = {
   courseId: 'method',
   itemId: 'prog_4',
   difficulty: 'beginner', // 'beginner' (初級) | 'intermediate' (中級) | 'advanced' (上級)
+  jazzFocusId: 'beg_root', // Single-focus Jazz practice theme within active difficulty
   keyScaleId: 'C_maj', // User-selected Key & Scale from 24 KEY_SCALES (stays fixed during 新譜ループ!)
   rootMotifCount: 1, // 1 (Root) | 2 (2-note) | 3 (Blues Classic)
   fretLabelMode: 'note', // 'note' (音名) | 'degree' (コード度数)
@@ -208,6 +213,7 @@ const state = {
   loopCount: 1,
   loopCompleted: false,
   metronome: true,
+  metroMode: 'all', // 'all' (1・2・3・4) | '24' (2拍・4拍 ジャズ裏クリック)
   showLookahead: true,
   showAllNotes: true, // Chord Tones (Triangle/Quad polygon + +5F thicker-string mirror)
   showScaleTones: true, // Subtle background Scale Tones (7 notes of active key)
@@ -461,6 +467,17 @@ function buildSingleScoreChunk(item) {
     fretRange = res.fretRange;
     fingeringOptions = { ...(res.fingeringOptions || {}), maxFret };
     rawEvents = res.events;
+  } else if (item.kind === 'scale_practice') {
+    const res = generateScalePractice(item, state.keyScaleId, state.difficulty);
+    totalMeasures = res.chords.length;
+    chords = res.chords.slice();
+    dynamicSubtitle = res.subtitle;
+    keySig = res.keySig;
+    preferFlat = res.preferFlat;
+    activeKeyScale = res.keyScale;
+    fretRange = res.fretRange;
+    fingeringOptions = { ...(res.fingeringOptions || {}), maxFret };
+    rawEvents = res.events;
   } else if (item.kind === 'root_study') {
     const res = generateRootStudy(item, state.rootMotifCount, state.keyScaleId, state.difficulty);
     totalMeasures = res.chords.length;
@@ -480,7 +497,8 @@ function buildSingleScoreChunk(item) {
     keySig = resolved.keySig;
     preferFlat = resolved.preferFlat;
     activeKeyScale = resolved.keyScale;
-    const res = generateJazzWalkingEvents(activeChords, state.difficulty, item.id);
+    state.jazzFocusId = resolveJazzFocus(state.difficulty, state.jazzFocusId);
+    const res = generateJazzWalkingEvents(activeChords, state.difficulty, item.id, state.jazzFocusId);
     rawEvents = res.events;
     fingeringOptions = { ...(res.fingeringOptions || { allowedStrings: [0, 1, 2, 3], avoidOpenStrings: true }), maxFret };
     const parts = [item.label];
@@ -2691,7 +2709,12 @@ function tick(now) {
         const intBeat = Math.floor(beat);
         if (intBeat >= 0 && intBeat !== state.lastClickBeat && intBeat < state.totalBeats) {
           state.lastClickBeat = intBeat;
-          playClick(intBeat % 4 === 0);
+          const beatInBar = intBeat % 4;
+          if (state.metroMode === '24') {
+            if (beatInBar === 1 || beatInBar === 3) playClick(true);
+          } else {
+            playClick(beatInBar === 0);
+          }
         }
 
         const evIdx = findEventIndexAtBeat(beat);
@@ -2740,6 +2763,16 @@ function updateContextControlsUI() {
   const diffGroup = document.getElementById('difficultyGroup');
   if (diffGroup) {
     diffGroup.classList.toggle('hidden', isFixed);
+  }
+
+  // Show Jazz Single-Focus Practice Theme selector ONLY in Jazz course
+  const isJazzProg = item.kind === 'progression';
+  const jazzFocusGroup = document.getElementById('jazzFocusGroup');
+  if (jazzFocusGroup) {
+    jazzFocusGroup.classList.toggle('hidden', !isJazzProg);
+  }
+  if (isJazzProg) {
+    populateJazzFocusSelect();
   }
 
   // Hide motif selector on "3. ルート音のみ" (rootOnly), show on Blues 12-bar
@@ -2897,6 +2930,28 @@ function populateKeySelect() {
   sel.value = state.keyScaleId;
 }
 
+function populateJazzFocusSelect() {
+  const sel = document.getElementById('jazzFocusSelect');
+  if (!sel) return;
+  const themes = JAZZ_FOCUS_THEMES[state.difficulty] || JAZZ_FOCUS_THEMES.beginner;
+  state.jazzFocusId = resolveJazzFocus(state.difficulty, state.jazzFocusId);
+  sel.innerHTML = '';
+  for (const t of themes) {
+    const opt = document.createElement('option');
+    opt.value = t.id;
+    opt.textContent = t.label;
+    if (t.id === state.jazzFocusId) opt.selected = true;
+    sel.appendChild(opt);
+  }
+  sel.value = state.jazzFocusId;
+}
+
+function updateMetroModeButtons() {
+  document.querySelectorAll('.metromode-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.metromode === state.metroMode);
+  });
+}
+
 function updateMotifButtons() {
   document.querySelectorAll('.motif-btn').forEach(btn => {
     const cnt = Number(btn.dataset.motif);
@@ -3027,12 +3082,35 @@ document.querySelectorAll('.difficulty-btn').forEach(btn => {
     const nextDiff = btn.dataset.difficulty;
     if (nextDiff === state.difficulty) return;
     state.difficulty = nextDiff;
+    state.jazzFocusId = getDefaultJazzFocus(nextDiff);
     updateDifficultyButtons();
     resetLoopProgress();
     updateContextControlsUI();
     stopActiveBassVoice();
     generateScore();
     if (state.isPlaying) startPlayback({ useCountIn: true });
+  });
+});
+
+const jazzFocusSelectEl = document.getElementById('jazzFocusSelect');
+if (jazzFocusSelectEl) {
+  jazzFocusSelectEl.addEventListener('change', (e) => {
+    const nextFocus = e.target.value;
+    if (nextFocus === state.jazzFocusId) return;
+    state.jazzFocusId = nextFocus;
+    resetLoopProgress();
+    stopActiveBassVoice();
+    generateScore();
+    if (state.isPlaying) startPlayback({ useCountIn: true });
+  });
+}
+
+document.querySelectorAll('.metromode-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const nextMode = btn.dataset.metromode === '24' ? '24' : 'all';
+    if (nextMode === state.metroMode) return;
+    state.metroMode = nextMode;
+    updateMetroModeButtons();
   });
 });
 
@@ -3158,9 +3236,11 @@ window.addEventListener('keydown', (e) => {
 const savedTheme = (() => { try { return localStorage.getItem('bass-roll-theme'); } catch (_) { return null; } })();
 applyTheme(savedTheme || 'dark');
 populateKeySelect();
+populateJazzFocusSelect();
 renderCourseTabs();
 renderItemControls();
 updateDifficultyButtons();
+updateMetroModeButtons();
 updateMotifButtons();
 updateFretLabelButtons();
 updateContextControlsUI();
