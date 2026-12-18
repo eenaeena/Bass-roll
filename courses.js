@@ -1687,6 +1687,32 @@ window.BASS_COURSES = (function () {
         { name: '定番 4+4 (1564→2515)',     romans: ['I', 'V', 'VIm', 'IV', 'IIm', 'V', 'I', 'V'] },
         { name: '定番 4+4 (1645×2変奏)',    romans: ['I', 'VIm', 'IV', 'V', 'I', 'VIm', 'IIm', 'V'] },
       ],
+      bar12: [
+        {
+          name: '4+4+4 起・承・結（王道ポップ）',
+          romans: [
+            'I', 'V', 'VIm', 'IV',
+            'I', 'V', 'IV', 'V',
+            'IV', 'V', 'I', 'I',
+          ],
+        },
+        {
+          name: '4+4+4 起・承・結（J-POP 4536）',
+          romans: [
+            'IV', 'V', 'IIIm', 'VIm',
+            'IV', 'V', 'IIIm', 'VIm',
+            'IIm', 'V', 'I', 'I',
+          ],
+        },
+        {
+          name: '4+4+4 起・承・結（循環展開）',
+          romans: [
+            'I', 'VIm', 'IIm', 'V',
+            'IIIm', 'VIm', 'IIm', 'V',
+            'IV', 'V', 'I', 'I',
+          ],
+        },
+      ],
       tail4: [
         { name: '4-5-1-1 終止',     romans: ['IV', 'V', 'I', 'I'] },
         { name: '2-5-1-5 折返し',   romans: ['IIm', 'V', 'I', 'V'] },
@@ -1695,31 +1721,60 @@ window.BASS_COURSES = (function () {
       ],
       bar16: [
         {
-          name: "カノン進行 (8+8')",
+          name: "ABAC / 4+4 + 4+4'（カノン系）",
           romans: [
             'I', 'V', 'VIm', 'IIIm', 'IV', 'I', 'IV', 'V',
             'I', 'V', 'VIm', 'IIIm', 'IV', 'V', 'I', 'I',
           ],
         },
         {
-          name: "王道ポップ (8+8')",
+          name: "ABAC / 4+4 + 4+4'（王道ポップ）",
           romans: [
             'I', 'V', 'VIm', 'IV', 'I', 'V', 'IV', 'V',
             'I', 'V', 'VIm', 'IV', 'IIm', 'V', 'I', 'I',
           ],
         },
         {
-          name: "循環スタンダード (8+8')",
+          name: "ABAC / 4+4 + 4+4'（循環スタンダード）",
           romans: [
             'I', 'VIm', 'IIm', 'V', 'IIIm', 'VIm', 'IIm', 'V',
             'I', 'VIm', 'IV', 'V', 'IIm', 'V', 'I', 'I',
           ],
         },
         {
-          name: "J-POP王道 4536 (8+8')",
+          name: "ABAC / 4+4 + 4+4'（J-POP 4536）",
           romans: [
             'IV', 'V', 'IIIm', 'VIm', 'IIm', 'V', 'I', 'V',
             'IV', 'V', 'IIIm', 'VIm', 'IIm', 'V', 'I', 'I',
+          ],
+        },
+      ],
+      bar32: [
+        {
+          name: 'AABA / 8+8+8+8（王道ポップ・スタンダード）',
+          romans: [
+            'I', 'V', 'VIm', 'IV', 'I', 'V', 'IV', 'V',
+            'I', 'V', 'VIm', 'IV', 'IIm', 'V', 'I', 'I',
+            'IV', 'V', 'IIIm', 'VIm', 'IV', 'V', 'IIm', 'V',
+            'I', 'V', 'VIm', 'IV', 'IIm', 'V', 'I', 'I',
+          ],
+        },
+        {
+          name: 'AABA / 8+8+8+8（カノン系フルコーラス）',
+          romans: [
+            'I', 'V', 'VIm', 'IIIm', 'IV', 'I', 'IV', 'V',
+            'I', 'V', 'VIm', 'IIIm', 'IV', 'V', 'I', 'I',
+            'VIm', 'IV', 'I', 'V', 'VIm', 'IV', 'IIm', 'V',
+            'I', 'V', 'VIm', 'IIIm', 'IV', 'V', 'I', 'I',
+          ],
+        },
+        {
+          name: 'AABA / 8+8+8+8（循環スタンダード）',
+          romans: [
+            'I', 'VIm', 'IIm', 'V', 'IIIm', 'VIm', 'IIm', 'V',
+            'I', 'VIm', 'IIm', 'V', 'IIm', 'V', 'I', 'I',
+            'IV', 'IV', 'IIIm', 'VIm', 'IIm', 'IIm', 'V', 'V',
+            'I', 'VIm', 'IIm', 'V', 'IIm', 'V', 'I', 'I',
           ],
         },
       ],
@@ -1739,6 +1794,24 @@ window.BASS_COURSES = (function () {
         { name: '下降ライン (8小節)',       romans: ['Im', '♭VII', '♭VI', '♭VII', 'Im', '♭VII', '♭VI', 'Vm'] },
         { name: 'マイナー 4+4 (8小節)',     romans: ['Im', 'IVm', 'Vm', 'Im', '♭VI', '♭VII', 'Im', 'Vm'] },
       ],
+      bar12: [
+        {
+          name: '4+4+4 起・承・結（哀愁ポップ）',
+          romans: [
+            'Im', '♭VI', '♭III', '♭VII',
+            'Im', '♭VI', '♭VII', 'Vm',
+            '♭VI', '♭VII', 'Im', 'Im',
+          ],
+        },
+        {
+          name: '4+4+4 起・承・結（マイナー循環）',
+          romans: [
+            'Im', 'IVm', '♭VII', '♭III',
+            '♭VI', 'IVm', 'Vm', 'Vm',
+            '♭VI', '♭VII', 'Im', 'Im',
+          ],
+        },
+      ],
       tail4: [
         { name: '♭6-♭7-1m-1m 終止',   romans: ['♭VI', '♭VII', 'Im', 'Im'] },
         { name: '4m-5m-1m-5m 折返し', romans: ['IVm', 'Vm', 'Im', 'Vm'] },
@@ -1746,24 +1819,44 @@ window.BASS_COURSES = (function () {
       ],
       bar16: [
         {
-          name: "哀愁ポップ (8+8')",
+          name: "ABAC / 4+4 + 4+4'（哀愁ポップ）",
           romans: [
             'Im', '♭VI', '♭III', '♭VII', 'Im', '♭VI', '♭VII', 'Vm',
             'Im', '♭VI', '♭III', '♭VII', '♭VI', '♭VII', 'Im', 'Im',
           ],
         },
         {
-          name: "マイナー循環 (8+8')",
+          name: "ABAC / 4+4 + 4+4'（マイナー循環）",
           romans: [
             'Im', 'IVm', '♭VII', '♭III', '♭VI', 'IVm', 'Vm', 'Vm',
             'Im', 'IVm', '♭VII', '♭III', '♭VI', '♭VII', 'Im', 'Im',
           ],
         },
         {
-          name: "下降ライン (8+8')",
+          name: "ABAC / 4+4 + 4+4'（下降ライン）",
           romans: [
             'Im', '♭VII', '♭VI', '♭VII', 'Im', '♭VII', '♭VI', 'Vm',
             'Im', '♭VII', '♭VI', 'IVm', '♭VI', '♭VII', 'Im', 'Im',
+          ],
+        },
+      ],
+      bar32: [
+        {
+          name: 'AABA / 8+8+8+8（哀愁ポップ・フルコーラス）',
+          romans: [
+            'Im', '♭VI', '♭III', '♭VII', 'Im', '♭VI', '♭VII', 'Vm',
+            'Im', '♭VI', '♭III', '♭VII', '♭VI', '♭VII', 'Im', 'Im',
+            'IVm', 'IVm', 'Im', 'Im', '♭VI', '♭III', '♭VII', 'Vm',
+            'Im', '♭VI', '♭III', '♭VII', '♭VI', '♭VII', 'Im', 'Im',
+          ],
+        },
+        {
+          name: 'AABA / 8+8+8+8（マイナー循環・スタンダード）',
+          romans: [
+            'Im', 'IVm', '♭VII', '♭III', '♭VI', 'IVm', 'Vm', 'Vm',
+            'Im', 'IVm', '♭VII', '♭III', '♭VI', '♭VII', 'Im', 'Im',
+            '♭VI', '♭VII', '♭III', '♭III', 'IVm', 'IVm', 'Vm', 'Vm',
+            'Im', 'IVm', '♭VII', '♭III', '♭VI', '♭VII', 'Im', 'Im',
           ],
         },
       ],
@@ -2902,7 +2995,7 @@ window.BASS_COURSES = (function () {
     const chosenPattern = variantPool[varIdx];
     const useSeventh = patternUsesSeventh(chosenPattern);
 
-    // 2) Select Musically Coherent Progression for 4 / 8 / 12 (8+4) / 16 (8+8') Bars
+    // 2) Select Musically Coherent Phrase Structure (4 / 4+4 / 4+4+4 Pop / 4+4+4+4' ABAC / 8+8+8+8 AABA)
     const scaleGroup = isMinor ? ROMAN_TEMPLATES.minor : ROMAN_TEMPLATES.major;
     let romanTemplate, progName;
     if (numMeasures === 4) {
@@ -2914,10 +3007,13 @@ window.BASS_COURSES = (function () {
       romanTemplate = p.romans.slice();
       progName = p.name;
     } else if (numMeasures === 12) {
-      const p8 = nextCyclicItem(`prog12a_${ks.mode}`, scaleGroup.bar8).item;
-      const p4 = pickOne(scaleGroup.tail4);
-      romanTemplate = p8.romans.concat(p4.romans);
-      progName = `${p8.name.replace(/ \(8小節\)/, '')} + ${p4.name}`;
+      const p12 = nextCyclicItem(`prog12_${ks.mode}`, scaleGroup.bar12).item;
+      romanTemplate = p12.romans.slice();
+      progName = p12.name;
+    } else if (numMeasures === 32) {
+      const p32 = nextCyclicItem(`prog32_${ks.mode}`, scaleGroup.bar32).item;
+      romanTemplate = p32.romans.slice();
+      progName = p32.name;
     } else {
       const p16 = nextCyclicItem(`prog16_${ks.mode}`, scaleGroup.bar16).item;
       romanTemplate = p16.romans.slice();
@@ -3365,8 +3461,8 @@ window.BASS_COURSES = (function () {
           id: 'prog_4',
           kind: 'scale_drill',
           numMeasures: 4,
-          label: '5. 4小節進行（定番伴奏）',
-          desc: '最低音ルート基準の定番36パターン×コードフォーム表示（新譜ループに最適）',
+          label: '5. 4小節ループ（1フレーズ基本）',
+          desc: '最小単位の4小節ワンループ（王道・循環・J-POP定番）×定番36パターン＆コードトーン表示',
           fretRange: [0, 12],
           defaultBpm: 78,
           keySig: 0,
@@ -3376,8 +3472,8 @@ window.BASS_COURSES = (function () {
           id: 'prog_8',
           kind: 'scale_drill',
           numMeasures: 8,
-          label: '6. 8小節進行（定番／4+4）',
-          desc: 'カノン・王道ポップ・循環など筋の通った8小節進行×定番36パターン＆コードフォーム表示',
+          label: "6. 4+4（A-A' 問答型・8小節）",
+          desc: "前半4小節（問い）＋後半4小節（答え）の8小節ピリオド構成（カノン・王道ポップ・循環4+4）",
           fretRange: [0, 12],
           defaultBpm: 80,
           keySig: 0,
@@ -3387,8 +3483,8 @@ window.BASS_COURSES = (function () {
           id: 'prog_12',
           kind: 'scale_drill',
           numMeasures: 12,
-          label: '7. 12小節進行（4+4+4）',
-          desc: '4+4+4小節構成で、キーの7音とコードトーンを指板上に定着',
+          label: '7. 4+4+4（起・承・結 ポップス・12小節）',
+          desc: '4+4+4（起・承・結）の3段展開ポップス12小節構成で、キーの7音とコードトーンを指板上に定着',
           fretRange: [0, 12],
           defaultBpm: 80,
           keySig: 0,
@@ -3398,8 +3494,8 @@ window.BASS_COURSES = (function () {
           id: 'blues_12',
           kind: 'root_study',
           studyType: 'blues12',
-          label: '8. ブルース進行（12小節）',
-          desc: '選んだキーの定番12小節ブルース（最低音ルート基準・1音 / 2音 / ブルース定番）',
+          label: '8. 4+4+4（AAB ブルース・12小節）',
+          desc: '世界標準の12小節ブルース形式（4+4+4・AAB：I×4 → IV×2・I×2 → V-IV-I-V）を1音/2音/定番ラインで習得',
           fretRange: [0, 12],
           defaultMotifCount: 3,
           defaultBpm: 88,
@@ -3410,17 +3506,28 @@ window.BASS_COURSES = (function () {
           id: 'prog_16',
           kind: 'scale_drill',
           numMeasures: 16,
-          label: "9. 16小節進行（8+8'）",
-          desc: "前半8小節＋展開・解決の後半8'小節の計16小節構成で、選んだキーのコードトーンを実践習得",
+          label: "9. 4+4 + 4+4'（ABAC・16小節）",
+          desc: "前半8小節（A-B：半終止）＋後半8小節（A-C：完全終止）の定番16小節ABAC並置形式",
           fretRange: [0, 12],
           defaultBpm: 82,
           keySig: 0,
           preferFlat: false,
         },
         {
+          id: 'prog_32_aaba',
+          kind: 'scale_drill',
+          numMeasures: 32,
+          label: '10. 8+8+8+8（AABA・32小節）',
+          desc: 'A（8）→ A（8）→ B（8・展開/ブリッジ）→ A（8・回帰完結）の王道32小節AABAフルコーラス形式',
+          fretRange: [0, 12],
+          defaultBpm: 86,
+          keySig: 0,
+          preferFlat: false,
+        },
+        {
           id: 'scale_practice',
           kind: 'scale_practice',
-          label: '10. スケール練習（メジャー／マイナー）',
+          label: '11. スケール練習（メジャー／マイナー）',
           desc: '選んだ24キー（メジャー／ナチュラルマイナー）の1オクターブ上行下行・3度跳躍・8分ランで指板の音名を完全把握',
           fretRange: [0, 12],
           defaultBpm: 80,

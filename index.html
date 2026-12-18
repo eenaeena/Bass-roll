@@ -179,11 +179,11 @@
             <input id="radLoopNone" type="radio" name="loopMode" value="none" />
             <span>ループ無し</span>
           </label>
-          <label id="loopSameLabel" class="checkbox-label" title="現在の譜面を繰り返し再生します（安全機能として10回で自動停止）">
+          <label id="loopSameLabel" class="checkbox-label" title="現在の譜面を繰り返し再生します（安全機能として8回で自動停止）">
             <input id="radLoopSame" type="radio" name="loopMode" value="same" checked />
             <span>ループ</span>
           </label>
-          <label id="loopRegenLabel" class="checkbox-label" title="同じキーのまま次の新譜を後ろへ連結して前へ順繰りに送り出します（安全機能として10回で自動停止）">
+          <label id="loopRegenLabel" class="checkbox-label" title="同じキーのまま次の新譜を後ろへ連結して前へ順繰りに送り出します（安全機能：4〜8小節は8回、12小節以上は4回で自動停止）">
             <input id="radLoopRegen" type="radio" name="loopMode" value="regen" />
             <span>新譜ループ</span>
           </label>
@@ -216,7 +216,7 @@
         <li><strong>コードトーン（三角形／四角形）＆スケールトーン表示</strong>：「<strong>コードトーン</strong>」をONにすると、最低音ルート（<strong>R</strong>・オクターブ上は<strong>8</strong>）基準のコードトーンが細い線で結ばれ（トライアド＝<strong>三角形</strong>、7th＝<strong>四角形</strong>）、内側が薄く塗られます（1本太い弦の＋5Fミラー側も同様）。「<strong>スケールトーン</strong>」をONにすると、キーの7音が背景にさらに薄く点灯します。</li>
         <li><strong>基本コース＆ジャズコース（カリキュラム連動）</strong>：基本コースは開放弦・ルート弾き・ルート＋5度/8度・定番伴奏・ブルース・メジャー/マイナースケールまで自立的に習得。ジャズコースは Blue Bossa を含む全9進行×<strong>単一フォーカス「テーマ」選択</strong>（クロマチック4分/8分＆囲い込み・アルペジオ・ガイドトーン・9th・ロクリアン♮2・オルタード・裏コード等を混ぜずに個別練習）＋<strong>クリック（全拍／1・3拍／2・4拍）</strong>に対応しています。</li>
         <li><strong>▶ 再生 / ⏸ 一時停止（Spaceキー）</strong>：先頭からの再生時は <strong>4拍カウント（1・2・3・4）</strong> のあとスタートします（一時停止からの再開はカウント無しで即再開）。</li>
-        <li><strong>ループ無し ／ ループ ／ 新譜ループ</strong>：「<strong>新譜ループ</strong>」では次の新譜をあらかじめ後ろへ連結して<strong>前へ順繰りに送り出す先読み方式</strong>を採用しており、頭を見失わず連続演奏できます（ループ系は安全機能として<strong>10回で自動停止</strong>）。</li>
+        <li><strong>ループ無し ／ ループ ／ 新譜ループ</strong>：「<strong>新譜ループ</strong>」では次の新譜をあらかじめ後ろへ連結して<strong>前へ順繰りに送り出す先読み方式</strong>を採用しており、頭を見失わず連続演奏できます（安全機能として通常ループ／4〜8小節は<strong>8回</strong>、12小節以上の新譜ループは<strong>4回</strong>で自動停止）。</li>
         <li><strong>クラシックコース（固定キー・21F／24F連動）</strong>：「何か弾いて」に応えるデモ演奏向けソロ名曲レパートリー集（全5曲）。自動移調による音域破綻を防ぐため各曲の最適キーで固定し、指板を通常曲は<strong>21フレット</strong>、おまけのバッハ全42小節版のみ<strong>24フレット（最高音G4＝1弦24F）</strong>まで自動拡張します。</li>
         <li><strong>スマホ対応</strong>：スマホ画面では再生操作・現在設定サマリー・五線譜・指板を1画面に収め、設定パネルを下方に集約しています。</li>
       </ul>
@@ -227,7 +227,7 @@
     </div>
   </div>
 
-  <script src="courses.js?v=47"></script>
-  <script src="app.js?v=47"></script>
+  <script src="courses.js?v=48"></script>
+  <script src="app.js?v=48"></script>
 </body>
 </html>

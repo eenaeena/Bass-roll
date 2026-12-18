@@ -209,7 +209,7 @@ const state = {
   fretLabelMode: 'note', // 'note' (音名) | 'degree' (コード度数)
   bpm: 78,
   loopMode: 'same', // 'none' (ループ無し) | 'same' (今の譜面をループ) | 'regen' (新譜ループ)
-  loopMax: 10,      // Safety stop: always stop automatically after 10 rounds in loop/regen modes
+  loopMax: 8,       // Safety stop: 8 rounds by default; 4 rounds for 12+ bar 新譜ループ
   loopCount: 1,
   loopCompleted: false,
   metronome: true,
@@ -292,6 +292,10 @@ function getActiveMaxFret() {
 
 function isRegenLoopActive() {
   return Boolean(state.loopMode === 'regen' && getCurrentItem().kind !== 'fixed');
+}
+
+function getEffectiveLoopMax(unitMeasures = state.unitMeasures) {
+  return (isRegenLoopActive() && (unitMeasures || 4) >= 12) ? 4 : 8;
 }
 
 function getVisibleBarCount(canvasW) {
@@ -600,6 +604,7 @@ function generateScore() {
   const chunk = buildSingleScoreChunk(item);
 
   state.unitMeasures = chunk.totalMeasures;
+  state.loopMax = getEffectiveLoopMax(chunk.totalMeasures);
   state.appendedRounds = 1;
   state.totalMeasures = chunk.totalMeasures;
   state.chords = chunk.chords;
@@ -2343,6 +2348,7 @@ function findEventIndexAtBeat(beat) {
 }
 
 function resetLoopProgress() {
+  state.loopMax = getEffectiveLoopMax();
   state.loopCount = 1;
   state.loopCompleted = false;
 }
@@ -2822,7 +2828,7 @@ function updateContextControlsUI() {
     loopRegenLabel.classList.toggle('is-disabled', isFixed);
     loopRegenLabel.title = isFixed
       ? '原曲固定スコアでは新譜ループは使用できません（通常ループが適用されます）'
-      : '同じキーのまま1周ごとに新譜へ更新してノンストップ連続再生します（安全機能として10回で自動停止）';
+      : '同じキーのまま1周ごとに新譜へ更新してノンストップ連続再生します（安全機能：4〜8小節は8回、12小節以上は4回で自動停止）';
     const effectiveMode = (state.loopMode === 'regen' && isFixed) ? 'same' : state.loopMode;
     radLoopNone.checked = effectiveMode === 'none';
     radLoopSame.checked = effectiveMode === 'same';
