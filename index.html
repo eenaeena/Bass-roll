@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Bass-roll — 4弦ベース 楽譜×指板 動的ビジュアライザー</title>
-  <link rel="stylesheet" href="style.css?v=22" />
+  <link rel="stylesheet" href="style.css?v=23" />
 </head>
 <body>
   <div class="container">
@@ -89,24 +89,28 @@
                 <button data-fretlabel="degree" class="fretlabel-btn">度数</button>
               </div>
             </div>
-            <label class="checkbox-label" title="次の音を発音の少し前に指板上で予告表示します">
-              <input id="chkLookahead" type="checkbox" checked />
-              <span>先読み</span>
-            </label>
-            <label class="checkbox-label" title="現在コードのコードトーン（トライアド＝三角形／7th＝四角形）と＋5F太い弦ミラーを指板上に線結び＆薄塗りで表示します">
-              <input id="chkAllNotes" type="checkbox" checked />
-              <span>コードトーン</span>
-            </label>
-            <label class="checkbox-label" title="選択中キーのスケール構成音を指板全体（基本・ジャズは0〜12F／クラシックは0〜21F・24F）にコードトーンより控えめな薄さで表示します">
-              <input id="chkScaleTones" type="checkbox" checked />
-              <span>スケールトーン</span>
-            </label>
-            <label class="checkbox-label">
-              <input id="chkTrail" type="checkbox" />
-              <span>残像</span>
-            </label>
+            <div class="mini-group display-toggles-group" title="指板上の補助ガイド表示を切り替え">
+              <span class="param-label">表示</span>
+              <label class="checkbox-label" title="次の音を発音の少し前に指板上で予告表示します">
+                <input id="chkLookahead" type="checkbox" checked />
+                <span>先読み</span>
+              </label>
+              <label class="checkbox-label" title="現在コードのコードトーン（トライアド＝三角形／7th＝四角形）と＋5F太い弦ミラーを指板上に線結び＆薄塗りで表示します">
+                <input id="chkAllNotes" type="checkbox" checked />
+                <span>コードトーン</span>
+              </label>
+              <label class="checkbox-label" title="選択中キーのスケール構成音を指板全体（基本・ジャズは0〜12F／クラシックは0〜21F・24F）にコードトーンより控えめな薄さで表示します">
+                <input id="chkScaleTones" type="checkbox" checked />
+                <span>スケールトーン</span>
+              </label>
+              <label class="checkbox-label">
+                <input id="chkTrail" type="checkbox" />
+                <span>残像</span>
+              </label>
+            </div>
           </div>
-          <div class="legend-items">
+          <div class="mini-group legend-items" title="弦ごとのカラー対応">
+            <span class="param-label">弦色</span>
             <span class="legend-item"><span class="dot-swatch" style="background:#38bdf8"></span>1G</span>
             <span class="legend-item"><span class="dot-swatch" style="background:#34d399"></span>2D</span>
             <span class="legend-item"><span class="dot-swatch" style="background:#fbbf24"></span>3A</span>
@@ -168,27 +172,32 @@
           <span id="fixedScoreText" class="param-label">原曲スコア（21F対応・最適運指を自動算出）</span>
         </div>
 
-        <div class="mini-group">
-          <div class="radio-group" role="radiogroup" aria-label="繰り返しモード">
-            <label id="loopNoneLabel" class="checkbox-label" title="1回再生して停止します">
-              <input id="radLoopNone" type="radio" name="loopMode" value="none" />
-              <span>ループ無し</span>
-            </label>
-            <label id="loopSameLabel" class="checkbox-label" title="現在の譜面を繰り返し再生します（安全機能として10回で自動停止）">
-              <input id="radLoopSame" type="radio" name="loopMode" value="same" checked />
-              <span>ループ</span>
-            </label>
-            <label id="loopRegenLabel" class="checkbox-label" title="同じキーのまま次の新譜を後ろへ連結して前へ順繰りに送り出します（安全機能として10回で自動停止）">
-              <input id="radLoopRegen" type="radio" name="loopMode" value="regen" />
-              <span>新譜ループ</span>
-            </label>
-          </div>
-          <label class="checkbox-label">
-            <input id="chkMetro" type="checkbox" checked />
-            <span>クリック</span>
+        <!-- Loop Mode Group -->
+        <div id="loopGroup" class="mini-group" role="radiogroup" aria-label="繰り返しモード">
+          <span class="param-label">繰り返し</span>
+          <label id="loopNoneLabel" class="checkbox-label" title="1回再生して停止します">
+            <input id="radLoopNone" type="radio" name="loopMode" value="none" />
+            <span>ループ無し</span>
           </label>
-          <div class="btn-group" id="metroModeButtons" title="全拍（1・2・3・4）またはジャズ基礎の2・4拍（裏クリック）を切替">
+          <label id="loopSameLabel" class="checkbox-label" title="現在の譜面を繰り返し再生します（安全機能として10回で自動停止）">
+            <input id="radLoopSame" type="radio" name="loopMode" value="same" checked />
+            <span>ループ</span>
+          </label>
+          <label id="loopRegenLabel" class="checkbox-label" title="同じキーのまま次の新譜を後ろへ連結して前へ順繰りに送り出します（安全機能として10回で自動停止）">
+            <input id="radLoopRegen" type="radio" name="loopMode" value="regen" />
+            <span>新譜ループ</span>
+          </label>
+        </div>
+
+        <!-- Metronome Click Group (On/Off + All / 1&3 / 2&4 Beats) -->
+        <div id="metroGroup" class="mini-group" title="メトロノームのON/OFFと鳴らす拍（全拍／1・3拍／2・4拍）を切り替え">
+          <label class="checkbox-label metro-toggle-label">
+            <input id="chkMetro" type="checkbox" checked />
+            <span class="param-label">クリック</span>
+          </label>
+          <div class="btn-group" id="metroModeButtons">
             <button data-metromode="all" class="metromode-btn active">全拍</button>
+            <button data-metromode="13" class="metromode-btn">1・3拍</button>
             <button data-metromode="24" class="metromode-btn">2・4拍</button>
           </div>
         </div>
@@ -205,7 +214,7 @@
       </div>
       <ul class="help-list">
         <li><strong>コードトーン（三角形／四角形）＆スケールトーン表示</strong>：「<strong>コードトーン</strong>」をONにすると、最低音ルート（<strong>R</strong>・オクターブ上は<strong>8</strong>）基準のコードトーンが細い線で結ばれ（トライアド＝<strong>三角形</strong>、7th＝<strong>四角形</strong>）、内側が薄く塗られます（1本太い弦の＋5Fミラー側も同様）。「<strong>スケールトーン</strong>」をONにすると、キーの7音が背景にさらに薄く点灯します。</li>
-        <li><strong>基本コース＆ジャズコース（カリキュラム連動）</strong>：基本コースは開放弦・ルート弾き・ルート＋5度/8度・定番伴奏・ブルース・メジャー/マイナースケールまで自立的に習得。ジャズコースは Blue Bossa を含む全9進行×<strong>単一フォーカス「テーマ」選択</strong>（クロマチック4分/8分＆囲い込み・アルペジオ・ガイドトーン・9th・ロクリアン♮2・オルタード・裏コード等を混ぜずに個別練習）＋<strong>2・4拍クリック練習</strong>に対応しています。</li>
+        <li><strong>基本コース＆ジャズコース（カリキュラム連動）</strong>：基本コースは開放弦・ルート弾き・ルート＋5度/8度・定番伴奏・ブルース・メジャー/マイナースケールまで自立的に習得。ジャズコースは Blue Bossa を含む全9進行×<strong>単一フォーカス「テーマ」選択</strong>（クロマチック4分/8分＆囲い込み・アルペジオ・ガイドトーン・9th・ロクリアン♮2・オルタード・裏コード等を混ぜずに個別練習）＋<strong>クリック（全拍／1・3拍／2・4拍）</strong>に対応しています。</li>
         <li><strong>▶ 再生 / ⏸ 一時停止（Spaceキー）</strong>：先頭からの再生時は <strong>4拍カウント（1・2・3・4）</strong> のあとスタートします（一時停止からの再開はカウント無しで即再開）。</li>
         <li><strong>ループ無し ／ ループ ／ 新譜ループ</strong>：「<strong>新譜ループ</strong>」では次の新譜をあらかじめ後ろへ連結して<strong>前へ順繰りに送り出す先読み方式</strong>を採用しており、頭を見失わず連続演奏できます（ループ系は安全機能として<strong>10回で自動停止</strong>）。</li>
         <li><strong>クラシックコース（固定キー・21F／24F連動）</strong>：「何か弾いて」に応えるデモ演奏向けソロ名曲レパートリー集（全5曲）。自動移調による音域破綻を防ぐため各曲の最適キーで固定し、指板を通常曲は<strong>21フレット</strong>、おまけのバッハ全42小節版のみ<strong>24フレット（最高音G4＝1弦24F）</strong>まで自動拡張します。</li>
@@ -218,7 +227,7 @@
     </div>
   </div>
 
-  <script src="courses.js?v=45"></script>
-  <script src="app.js?v=45"></script>
+  <script src="courses.js?v=46"></script>
+  <script src="app.js?v=46"></script>
 </body>
 </html>

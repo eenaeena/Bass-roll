@@ -213,7 +213,7 @@ const state = {
   loopCount: 1,
   loopCompleted: false,
   metronome: true,
-  metroMode: 'all', // 'all' (1・2・3・4) | '24' (2拍・4拍 ジャズ裏クリック)
+  metroMode: 'all', // 'all' (1・2・3・4) | '13' (1拍・3拍) | '24' (2拍・4拍 ジャズ裏クリック)
   showLookahead: true,
   showAllNotes: true, // Chord Tones (Triangle/Quad polygon + +5F thicker-string mirror)
   showScaleTones: true, // Subtle background Scale Tones (7 notes of active key)
@@ -2712,6 +2712,8 @@ function tick(now) {
           const beatInBar = intBeat % 4;
           if (state.metroMode === '24') {
             if (beatInBar === 1 || beatInBar === 3) playClick(true);
+          } else if (state.metroMode === '13') {
+            if (beatInBar === 0 || beatInBar === 2) playClick(beatInBar === 0);
           } else {
             playClick(beatInBar === 0);
           }
@@ -2947,8 +2949,11 @@ function populateJazzFocusSelect() {
 }
 
 function updateMetroModeButtons() {
+  const wrap = document.getElementById('metroModeButtons');
+  if (wrap) wrap.classList.toggle('is-disabled', !state.metronome);
   document.querySelectorAll('.metromode-btn').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.metromode === state.metroMode);
+    btn.disabled = !state.metronome;
   });
 }
 
@@ -3107,7 +3112,9 @@ if (jazzFocusSelectEl) {
 
 document.querySelectorAll('.metromode-btn').forEach(btn => {
   btn.addEventListener('click', () => {
-    const nextMode = btn.dataset.metromode === '24' ? '24' : 'all';
+    if (!state.metronome) return;
+    const raw = btn.dataset.metromode;
+    const nextMode = (raw === '13' || raw === '24') ? raw : 'all';
     if (nextMode === state.metroMode) return;
     state.metroMode = nextMode;
     updateMetroModeButtons();
@@ -3212,7 +3219,10 @@ if (mobileStatusBar) mobileStatusBar.addEventListener('click', scrollToSettingsD
 const btnBackToStage = document.getElementById('btnBackToStage');
 if (btnBackToStage) btnBackToStage.addEventListener('click', scrollToStageTop);
 
-document.getElementById('chkMetro').addEventListener('change', e => state.metronome = e.target.checked);
+document.getElementById('chkMetro').addEventListener('change', e => {
+  state.metronome = e.target.checked;
+  updateMetroModeButtons();
+});
 document.getElementById('chkLookahead').addEventListener('change', e => state.showLookahead = e.target.checked);
 document.getElementById('chkAllNotes').addEventListener('change', e => state.showAllNotes = e.target.checked);
 document.getElementById('chkScaleTones').addEventListener('change', e => state.showScaleTones = e.target.checked);
