@@ -1968,10 +1968,10 @@ window.BASS_COURSES = (function () {
     { no: 5,  level: 'beginner',     rhythm: '1__11___',         desc: 'ポップス8ビート定番',    variants: ['R__RR___', 'R__55___', 'R__58___'] },
     { no: 6,  level: 'beginner',     rhythm: '1__11_1_',         desc: '歌う8ビート定番',       variants: ['R__RR_R_', 'R__55_R_', 'R__35_3_'] },
     { no: 7,  level: 'beginner',     rhythm: '1__1111_',         desc: '2拍裏ドライブ',         variants: ['R__RRRR_', 'R__R353_', 'R__8753_'] },
-    { no: 8,  level: 'beginner',     rhythm: '1_1_1__1',         desc: '4拍目裏食い込み',       variants: ['R_R_R__R', 'R_5_R__5', 'R_3_5__p'] },
+    { no: 8,  level: 'beginner',     rhythm: '1_1_1__1',         desc: '4拍目裏ピックアップ',    variants: ['R_R_R__R', 'R_5_R__5', 'R_3_5__p'] },
     { no: 9,  level: 'beginner',     rhythm: '111_111_',         desc: '2拍単位リフ反復',       variants: ['RRR_RRR_', 'RR5_RR5_', 'R35_R35_'] },
     { no: 10, level: 'beginner',     rhythm: '1_111_11',         desc: 'スネア裏跳ね感',        variants: ['R_RRR_RR', 'R_R5R_R5', 'R_358_53'] },
-    { no: 11, level: 'beginner',     rhythm: '11_111_1',         desc: '歌謡・ロック定番8ビート', variants: ['RR_RRR_R', 'RR_5R5_5', 'R3_535_p'] },
+    { no: 11, level: 'beginner',     rhythm: '1__1__1_',         desc: '3-3-2王道8ビートシンコペ', variants: ['R__R__R_', 'R__5__5_', 'R__3__5_'] },
     { no: 12, level: 'beginner',     rhythm: '1__01___',         desc: '休符キレ8ビート',       variants: ['R__0R___', 'R__05___', 'R__08___'] },
     { no: 13, level: 'beginner',     rhythm: '1_0_1_0_',         desc: 'スタッカート4分',       variants: ['R_0_R_0_', 'R_0_5_0_', 'R_0_8_0_'] },
     { no: 14, level: 'beginner',     rhythm: '10101010',         desc: 'スタッカート8ビート',    variants: ['R0R0R0R0', 'R050R050', 'R080R080'] },
@@ -1982,25 +1982,25 @@ window.BASS_COURSES = (function () {
     { no: 17, level: 'intermediate', rhythm: '01010101',         desc: 'レゲエ／スカ裏打ち',     variants: ['0R0R0R0R', '0R050R05', '0R030503'] },
     { no: 18, level: 'intermediate', rhythm: '0_1_0_1_',         desc: '2・4拍バックビート',    variants: ['0_R_0_R_', '0_R_0_5_', '0_R_0_8_'] },
     { no: 19, level: 'intermediate', rhythm: '011_011_',         desc: '裏拍R&B／ポップス',     variants: ['0RR_0RR_', '0R5_0R5_', '0R3_053_'] },
-    { no: 20, level: 'intermediate', rhythm: '_1_11___',         desc: '4拍裏食い込み定番',     variants: ['_R_RR___', '_R_55___', '_R_35___'] },
-    { no: 21, level: 'intermediate', rhythm: '___11_1_',         desc: '長い食い込み下降着地',   variants: ['___RR_R_', '___53_R_', '___85_R_'] },
+    { no: 20, level: 'intermediate', rhythm: '___11__^',         desc: '4拍裏食い定番（2ビート系）', variants: ['___RR__^', '___R5__^', '___R8__^'] },
+    { no: 21, level: 'intermediate', rhythm: '__01_1_^',         desc: '4拍裏食い＋裏拍シンコペ',   variants: ['__0R_5_^', '__05_3_^', '__0R_8_^'] },
     { no: 22, level: 'intermediate', rhythm: '1__1_11_',         desc: '3拍頭跨ぎシンコペ',     variants: ['R__R_RR_', 'R__5_3R_', 'R__8_75_'] },
     { no: 23, level: 'intermediate', rhythm: '1___1_1_1___1_1_', desc: '16ビート基本形',        variants: ['R___R_R_R___R_R_', 'R___R_5_R___R_5_', 'R___R_8_R___5_3_'] },
     { no: 24, level: 'intermediate', rhythm: '1__1__1_1__1__1_', desc: '3-3-2現代ポップス',     variants: ['R__R__R_R__R__R_', 'R__R__5_R__R__5_', 'R__5__8_R__5__3_'] },
-    { no: 25, level: 'intermediate', rhythm: '1__1_1__1__1_1__', desc: '16分裏食い込みソウル',   variants: ['R__R_R__R__R_R__', 'R__5_8__R__5_3__', 'R__R_5__R__3_5__'] },
+    { no: 25, level: 'intermediate', rhythm: '1___1__1__1_1___', desc: 'ソウル定番16ビート食い', variants: ['R___R__R__R_R___', 'R___5__8__5_R___', 'R___R__5__3_5___'] },
     { no: 26, level: 'intermediate', rhythm: '1_x1__1_1_x1__1_', desc: 'ファンク定番ゴースト',   variants: ['R_xR__R_R_xR__R_', 'R_x8__5_R_x8__5_', 'R_xR__5_R_x3__5_'] },
     { no: 27, level: 'intermediate', rhythm: '10_1__1_10_1__1_', desc: 'タイト・ファンク',      variants: ['R0_R__R_R0_R__R_', 'R0_8__5_R0_8__5_', 'R0_R__5_R0_7__8_'] },
     { no: 28, level: 'intermediate', rhythm: '0_1_1_1_0_1_1_1_', desc: '1・3拍頭抜き16ビート',   variants: ['0_R_R_R_0_R_R_R_', '0_R_3_5_0_R_3_5_', '0_R_5_8_0_8_5_3_'] },
 
     // --- 【上級】No.29〜36 (すべて16枠 / 2連ゴースト・クロスリズム・7th/9th/経過音) ---
     { no: 29, level: 'advanced',     rhythm: '1_xx1_1_0_xx1_1_', desc: '2連ゴースト・スラップ系', variants: ['R_xx8_5_0_xx8_5_', 'R_xxR_7_0_xx8_7_', 'R_xx5_3_0_xx5_R_'] },
-    { no: 30, level: 'advanced',     rhythm: '_1_1__1_1_x1_11_', desc: '食い込み16ビート展開',   variants: ['_R_R__5_R_xR_35_', '_R_5__8_7_x5_3R_', '_R_8__5_R_x5_78_'] },
+    { no: 30, level: 'advanced',     rhythm: '1___1_x1__1_1_1_', desc: '3拍頭食い込み16ビート',  variants: ['R___R_x5__R_5_3_', 'R___5_x8__7_5_3_', 'R___R_x8__5_7_8_'] },
     { no: 31, level: 'advanced',     rhythm: '1001_1001001_100', desc: '16分休符ブツ切りファンク', variants: ['R00R_500R008_500', 'R008_700R005_300', 'R00R_R005003_R00'] },
-    { no: 32, level: 'advanced',     rhythm: '0001_1__0001_1__', desc: '16分4つ目裏・強烈後ノリ', variants: ['000R_5__000R_8__', '000R_3__0005_8__', '000R_8__0007_5__'] },
+    { no: 32, level: 'advanced',     rhythm: '1_0_011_1_0_011_', desc: '16分裏ピックアップ・ファンク', variants: ['R_0_0R5_R_0_058_', 'R_0_0R3_R_0_053_', 'R_0_087_R_0_053_'] },
     { no: 33, level: 'advanced',     rhythm: '1__1__1__1__1_1_', desc: '3-3-3-3-2-2クロスリズム', variants: ['R__5__8__5__3_R_', 'R__R__5__5__7_8_', 'R__3__5__7__8_5_'] },
-    { no: 34, level: 'advanced',     rhythm: '_x1_1_x1_x1_1_x1', desc: '全拍ゴースト・グルーヴ',  variants: ['_xR_5_xR_x8_5_x3', '_x8_7_x5_x3_R_xp', '_xR_R_x5_xR_7_x8'] },
-    { no: 35, level: 'advanced',     rhythm: '1___001_0_1__1__', desc: 'ネオソウル／R&B系',     variants: ['R___008_0_7__5__', 'R___005_0_3__R__', 'R___00R_0_5__9__'] },
-    { no: 36, level: 'advanced',     rhythm: '0_x1__x1_1__001_', desc: '隙間縫い高度ファンク',   variants: ['0_xR__x5_8__005_', '0_xR__x8_7__005_', '0_xR__x3_5__008_'] },
+    { no: 34, level: 'advanced',     rhythm: '1_x1__x11_x1__x1', desc: 'ゴースト主導ファンク',    variants: ['R_xR__x5R_x8__x5', 'R_x5__x78_x5__x3', 'R_xR__x5R_x7__x8'] },
+    { no: 35, level: 'advanced',     rhythm: '1_____1_0_1_1_1_', desc: 'ネオソウル／R&Bポケット', variants: ['R_____8_0_7_5_3_', 'R_____5_0_3_5_R_', 'R_____R_0_5_7_9_'] },
+    { no: 36, level: 'advanced',     rhythm: '1_x11_0_1_x11_1_', desc: 'タイト・ゴースト・ファンク', variants: ['R_x58_0_R_x53_5_', 'R_x87_0_R_x75_3_', 'R_x35_0_R_x57_8_'] },
   ];
 
   // Split any duration (in beats) into clean standard notation durations (4, 3, 2, 1.5, 1, 0.75, 0.5, 0.25)
@@ -2103,6 +2103,40 @@ window.BASS_COURSES = (function () {
             homeStringIdx: home.stringIdx,
           });
           i += 1;
+        } else if (chSym === '^') {
+          // Explicit barline anticipation ("4拍裏食い"):
+          // On bars before the final bar, anticipate the NEXT chord's lowest root R so it ties cleanly into Beat 1 of bar m+1!
+          // On the final bar of the phrase, resolve cleanly on the current bar's chord tone (sustain previous note if possible)
+          let j = i + 1;
+          while (j < slots && patternStr[j] === '_') j++;
+          const dur = (j - i) * stepDur;
+          if (m < totalBars - 1) {
+            const nextHome = getChordHomeRootPos(parsedChords[m + 1]);
+            prevMidi = nextHome.rootMidi;
+            items.push({
+              kind: 'note',
+              isAnticipation: true,
+              startOffset: i * stepDur,
+              dur,
+              midi: nextHome.rootMidi,
+              isHomeRoot: true,
+              homeFret: nextHome.fret,
+              homeStringIdx: nextHome.stringIdx,
+            });
+          } else if (items.length > 0 && items[items.length - 1].kind === 'note') {
+            items[items.length - 1].dur = Math.round((items[items.length - 1].dur + dur) * 4) / 4;
+          } else {
+            items.push({
+              kind: 'note',
+              startOffset: i * stepDur,
+              dur,
+              midi: rMidi,
+              isHomeRoot: true,
+              homeFret: home.fret,
+              homeStringIdx: home.stringIdx,
+            });
+          }
+          i = j;
         } else {
           let j = i + 1;
           while (j < slots && patternStr[j] === '_') j++;
@@ -2123,22 +2157,41 @@ window.BASS_COURSES = (function () {
       rawBars.push(items);
     }
 
-    // 2) Connect leading '_' (syncopated anticipation) seamlessly from previous bar's tail!
+    // 2) Connect leading '_' (barline anticipation) cleanly:
+    //    - Bar 1 (m === 0) ALWAYS starts solidly on Beat 1 with Bar 1's own lowest root R (never an awkward leading rest!)
+    //    - Bar 2+ (m >= 1) ties seamlessly from Bar m-1's anticipated nextR ('^' or split final slot)
     for (let m = 0; m < totalBars; m++) {
       const curItems = rawBars[m];
       if (curItems.length === 0 || curItems[0].kind !== 'leadTie') continue;
+      const curHome = getChordHomeRootPos(parsedChords[m]);
+      const nextR = curHome.rootMidi;
       if (m === 0) {
-        // First bar of score: start cleanly after a rest (no previous bar to anticipate from)
-        curItems[0] = { kind: 'rest', startOffset: 0, dur: curItems[0].dur };
+        // First bar of score: ALWAYS anchor solidly on Beat 1 with Bar 1's lowest root R!
+        curItems[0] = {
+          kind: 'note',
+          startOffset: 0,
+          dur: curItems[0].dur,
+          midi: nextR,
+          tieFromPrev: false,
+          isHomeRoot: true,
+          homeFret: curHome.fret,
+          homeStringIdx: curHome.stringIdx,
+        };
         continue;
       }
       const prevItems = rawBars[m - 1];
       const prevLast = prevItems[prevItems.length - 1];
-      const curHome = getChordHomeRootPos(parsedChords[m]);
-      const nextR = curHome.rootMidi;
 
-      if (prevLast && prevLast.kind === 'note' && prevLast.dur >= stepDur * 2 - 0.001) {
-        // Split final 1 slot of previous bar as an anticipated lowest root R tied into this bar!
+      if (prevLast && prevLast.kind === 'note' && prevLast.isAnticipation) {
+        // Clean textbook barline anticipation: previous bar's Beat 4& already played nextR -> tie directly!
+        curItems[0].kind = 'note';
+        curItems[0].midi = nextR;
+        curItems[0].isHomeRoot = true;
+        curItems[0].homeFret = curHome.fret;
+        curItems[0].homeStringIdx = curHome.stringIdx;
+        curItems[0].tieFromPrev = true;
+      } else if (prevLast && prevLast.kind === 'note' && prevLast.dur >= stepDur * 2 - 0.001) {
+        // Fallback: split final 1 slot of previous bar as an anticipated lowest root R tied into this bar
         prevLast.dur = Math.round((prevLast.dur - stepDur) * 4) / 4;
         prevItems.push({
           kind: 'note',
@@ -2152,16 +2205,18 @@ window.BASS_COURSES = (function () {
         curItems[0].kind = 'note';
         curItems[0].midi = nextR;
         curItems[0].tieFromPrev = true;
-      } else if (prevLast && prevLast.kind === 'note') {
-        // Short 1-slot pickup at end of previous bar ties directly across barline
-        curItems[0].kind = 'note';
-        curItems[0].midi = prevLast.midi;
-        curItems[0].isHomeRoot = prevLast.isHomeRoot;
-        curItems[0].homeFret = prevLast.homeFret;
-        curItems[0].homeStringIdx = prevLast.homeStringIdx;
-        curItems[0].tieFromPrev = true;
       } else {
-        curItems[0] = { kind: 'rest', startOffset: 0, dur: curItems[0].dur };
+        // Never tie a mismatched chord tone across a barline; attack current root cleanly on Beat 1
+        curItems[0] = {
+          kind: 'note',
+          startOffset: 0,
+          dur: curItems[0].dur,
+          midi: nextR,
+          tieFromPrev: false,
+          isHomeRoot: true,
+          homeFret: curHome.fret,
+          homeStringIdx: curHome.stringIdx,
+        };
       }
     }
 
