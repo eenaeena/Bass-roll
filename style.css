@@ -890,7 +890,9 @@ body {
 
 .modal-card {
   width: 100%;
-  max-width: 600px;
+  max-width: 640px;
+  max-height: 90vh;
+  overflow-y: auto;
   background: var(--card);
   color: var(--fg);
   border: 1.5px solid var(--group-border);
