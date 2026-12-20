@@ -191,7 +191,120 @@ body {
 .stage-stack {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
+}
+
+/* Prominent Fixed-Height Neon Status Ticker (LED / Neon-Sign Style) */
+.neon-status-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 11px;
+  background: linear-gradient(90deg, #0b1224 0%, #111b33 50%, #0b1224 100%);
+  border: 1.5px solid #38bdf8;
+  box-shadow:
+    0 0 10px rgba(56, 189, 248, 0.28),
+    inset 0 0 14px rgba(56, 189, 248, 0.12);
+  overflow: hidden;
+  transition: box-shadow 0.25s ease, border-color 0.25s ease;
+}
+
+[data-theme="light"] .neon-status-bar {
+  background: linear-gradient(90deg, #0f172a 0%, #1e293b 50%, #0f172a 100%);
+  border-color: #2563eb;
+  box-shadow:
+    0 2px 10px rgba(37, 99, 235, 0.24),
+    inset 0 0 12px rgba(56, 189, 248, 0.14);
+}
+
+.neon-status-bar.is-flash {
+  border-color: #fbbf24;
+  box-shadow:
+    0 0 18px rgba(251, 191, 36, 0.55),
+    inset 0 0 18px rgba(251, 191, 36, 0.22);
+}
+
+.neon-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: #38bdf8;
+  box-shadow: 0 0 8px #38bdf8, 0 0 14px rgba(56, 189, 248, 0.85);
+}
+
+.neon-status-bar.is-flash .neon-dot {
+  background: #fbbf24;
+  box-shadow: 0 0 10px #fbbf24, 0 0 16px rgba(251, 191, 36, 0.9);
+}
+
+.neon-ticker-viewport {
+  flex: 1 1 0%;
+  min-width: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+}
+
+.neon-status-bar.is-marquee .neon-ticker-viewport {
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 3.5%, #000 96.5%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 3.5%, #000 96.5%, transparent 100%);
+}
+
+.neon-ticker-track {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  will-change: transform;
+}
+
+.neon-ticker-text {
+  font-size: 16.5px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  color: #e0f2fe;
+  text-shadow:
+    0 0 8px rgba(56, 189, 248, 0.65),
+    0 0 16px rgba(56, 189, 248, 0.28);
+  white-space: nowrap;
+}
+
+.neon-ticker-clone {
+  display: none;
+}
+
+.neon-status-bar.is-marquee .neon-ticker-text {
+  padding-right: 56px;
+}
+
+.neon-status-bar.is-marquee .neon-ticker-text::after {
+  content: "✦";
+  margin-left: 56px;
+  color: #fbbf24;
+  text-shadow: 0 0 8px rgba(251, 191, 36, 0.8);
+}
+
+.neon-status-bar.is-marquee .neon-ticker-clone {
+  display: inline-block;
+}
+
+.neon-status-bar.is-marquee .neon-ticker-track {
+  animation: neon-marquee var(--marquee-dur, 14s) linear infinite;
+}
+
+.neon-status-bar.is-marquee:hover .neon-ticker-track {
+  animation-play-state: paused;
+}
+
+@keyframes neon-marquee {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
 }
 
 .card-stage {
@@ -914,8 +1027,24 @@ body {
     gap: 4px;
   }
 
-  /* Full description is summarized in #mobileStatusBar so staff header stays single-line */
-  #lessonBadge {
+  /* Neon Status Ticker stays visible and prominent on mobile too! */
+  .neon-status-bar {
+    height: 30px;
+    padding: 0 10px;
+    gap: 7px;
+    border-radius: 9px;
+  }
+
+  .neon-dot {
+    width: 7px;
+    height: 7px;
+  }
+
+  .neon-ticker-text {
+    font-size: 13.5px;
+  }
+
+  #msPattern {
     display: none;
   }
 

@@ -522,7 +522,7 @@ function buildSingleScoreChunk(item) {
     chords = item.chords
       ? (shift ? item.chords.map(c => transposeChordSymbol(c, shift, preferFlat)) : item.chords.slice())
       : null;
-    dynamicSubtitle = item.desc;
+    dynamicSubtitle = `${item.label} ・ ${item.desc}`;
     rawEvents = buildFixedEvents(shift ? transposeBars(item.bars, shift) : item.bars);
   }
 
@@ -599,6 +599,55 @@ function trimToSingleRound() {
   updateMeasureProgressUI(Math.floor(Math.max(0, state.currentBeat) / 4), true);
 }
 
+let neonFlashTimer = null;
+
+function updateNeonTickerMarquee() {
+  const bar = document.getElementById('neonStatusBar');
+  const viewport = document.getElementById('neonTickerViewport');
+  const track = document.getElementById('neonTickerTrack');
+  const mainEl = document.getElementById('lessonBadge');
+  const cloneEl = document.getElementById('lessonBadgeClone');
+  if (!bar || !viewport || !track || !mainEl) return;
+
+  // Temporarily remove marquee to measure natural single-copy width accurately
+  bar.classList.remove('is-marquee');
+  if (cloneEl) cloneEl.textContent = '';
+
+  const text = mainEl.textContent || '';
+  const vpW = viewport.clientWidth || (viewport.getBoundingClientRect ? viewport.getBoundingClientRect().width : 0);
+  const txtW = mainEl.scrollWidth || (mainEl.getBoundingClientRect ? mainEl.getBoundingClientRect().width : 0);
+
+  if (text && vpW > 40 && txtW > vpW - 6) {
+    if (cloneEl) cloneEl.textContent = text;
+    // Smooth, steady reading speed (~52px/sec) regardless of string length
+    const durSec = Math.max(8, Math.min(36, (txtW + 112) / 52));
+    if (track.style && typeof track.style.setProperty === 'function') {
+      track.style.setProperty('--marquee-dur', `${durSec.toFixed(1)}s`);
+    }
+    bar.classList.add('is-marquee');
+  }
+}
+
+function setLessonBanner(text, options = {}) {
+  const mainEl = document.getElementById('lessonBadge');
+  const bar = document.getElementById('neonStatusBar');
+  if (mainEl) {
+    mainEl.textContent = text || '';
+  }
+  updateNeonTickerMarquee();
+  if (options && options.flash && bar) {
+    bar.classList.remove('is-flash');
+    if (neonFlashTimer && typeof clearTimeout === 'function') clearTimeout(neonFlashTimer);
+    bar.classList.add('is-flash');
+    if (typeof setTimeout === 'function') {
+      neonFlashTimer = setTimeout(() => {
+        bar.classList.remove('is-flash');
+        neonFlashTimer = null;
+      }, 520);
+    }
+  }
+}
+
 function generateScore() {
   const item = getCurrentItem();
   const chunk = buildSingleScoreChunk(item);
@@ -633,11 +682,7 @@ function generateScore() {
     state.activeScalePcs = pcs;
   }
 
-  if (state.dynamicSubtitle) {
-    document.getElementById('lessonBadge').textContent = state.dynamicSubtitle;
-  } else {
-    document.getElementById('lessonBadge').textContent = item.desc;
-  }
+  setLessonBanner(state.dynamicSubtitle || item.desc);
 
   // In 新譜ループ mode, pre-append round #2 right away so the player can sight-read
   // the incoming new score smoothly as bars scroll forward!
@@ -2704,7 +2749,7 @@ function tick(now) {
             const sub = state.roundSubtitles[roundIdx];
             if (sub) {
               state.dynamicSubtitle = sub;
-              document.getElementById('lessonBadge').textContent = sub;
+              setLessonBanner(sub, { flash: true });
             }
             updateMobileStatusBar(roundIdx);
           }
@@ -2835,7 +2880,7 @@ function updateContextControlsUI() {
     radLoopRegen.checked = effectiveMode === 'regen';
   }
 
-  document.getElementById('lessonBadge').textContent = item.desc;
+  setLessonBanner(state.dynamicSubtitle || item.desc);
 }
 
 function selectCourse(courseId) {
@@ -3237,6 +3282,10 @@ document.getElementById('chkTrail').addEventListener('change', e => {
   if (!state.showTrail) { state.trailBlobs = []; state.visitedHistory = []; }
 });
 
+window.addEventListener('resize', () => {
+  updateNeonTickerMarquee();
+});
+
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Escape' && !helpModal.classList.contains('hidden')) {
     closeHelpModal();
@@ -3261,4 +3310,5 @@ updateMotifButtons();
 updateFretLabelButtons();
 updateContextControlsUI();
 generateScore();
+if (typeof setTimeout === 'function') setTimeout(updateNeonTickerMarquee, 80);
 requestAnimationFrame(tick);

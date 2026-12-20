@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Bass-roll — 4弦ベース 楽譜×指板 動的ビジュアライザー</title>
-  <link rel="stylesheet" href="style.css?v=23" />
+  <link rel="stylesheet" href="style.css?v=24" />
 </head>
 <body>
   <div class="container">
@@ -48,12 +48,22 @@
 
     <!-- Tightly Coupled Staff + Fretboard Stage -->
     <div class="stage-stack">
+      <!-- Prominent Fixed-Height Neon Status Ticker (Large text + Auto-Marquee when overflowing) -->
+      <div id="neonStatusBar" class="neon-status-bar" aria-live="polite" title="現在演奏中のパターン・構成・テーマ（長い場合は自動で流れます／マウスを乗せると一時停止）">
+        <span class="neon-dot" aria-hidden="true"></span>
+        <div id="neonTickerViewport" class="neon-ticker-viewport">
+          <div id="neonTickerTrack" class="neon-ticker-track">
+            <span id="lessonBadge" class="neon-ticker-text"></span>
+            <span id="lessonBadgeClone" class="neon-ticker-text neon-ticker-clone" aria-hidden="true"></span>
+          </div>
+        </div>
+      </div>
+
       <!-- Staff View (Bass Clef + Key Signature + Note Names + Sliding Window) -->
       <section class="card card-stage">
         <div class="card-header">
           <div class="card-header-left">
             <span id="keyScaleBadge" class="key-scale-badge" title="現在練習中のキーと使う7音（ダイアトニックスケール）">Cメジャー : C D E F G A B</span>
-            <span id="lessonBadge" class="badge"></span>
           </div>
           <div class="card-header-right">
             <div id="countInPill" class="countin-pill hidden" aria-live="polite">
@@ -227,7 +237,7 @@
     </div>
   </div>
 
-  <script src="courses.js?v=48"></script>
-  <script src="app.js?v=48"></script>
+  <script src="courses.js?v=49"></script>
+  <script src="app.js?v=49"></script>
 </body>
 </html>
