@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Bass-roll — 4弦ベース 楽譜×指板 動的ビジュアライザー</title>
-  <link rel="stylesheet" href="style.css?v=25" />
+  <link rel="stylesheet" href="style.css?v=26" />
 </head>
 <body>
   <div class="container">
@@ -52,13 +52,14 @@
       <div id="neonStatusBar" class="neon-status-bar" aria-live="polite" title="現在演奏中のキー・パターン・構成・進捗を色分け表示（長い場合は自動で流れます／マウスを乗せると一時停止）">
         <span class="neon-dot" aria-hidden="true"></span>
         <span id="keyScaleBadge" class="sr-only">Cメジャー : C D E F G A B</span>
+        <span id="beatIndicator" class="sr-only">小節 1 / 4 ・ 拍 1</span>
         <div id="neonTickerViewport" class="neon-ticker-viewport">
           <div id="neonTickerTrack" class="neon-ticker-track">
             <span id="lessonBadge" class="neon-ticker-text"></span>
             <span id="lessonBadgeClone" class="neon-ticker-text neon-ticker-clone" aria-hidden="true"></span>
           </div>
         </div>
-        <div class="neon-right-cluster">
+        <div id="neonRightCluster" class="neon-right-cluster hidden">
           <div id="countInPill" class="countin-pill hidden" aria-live="polite">
             <span id="countInLabel" class="countin-label">カウント</span>
             <span id="countInNum" class="countin-num">1</span>
@@ -70,7 +71,6 @@
             </span>
           </div>
           <div id="measureProgressWrap" class="measure-progress hidden" title="クリックで任意の小節へジャンプ"></div>
-          <span id="beatIndicator" class="beat-indicator">小節 1 / 4 ・ 拍 1</span>
         </div>
       </div>
 
@@ -262,7 +262,7 @@
     </div>
   </div>
 
-  <script src="courses.js?v=50"></script>
-  <script src="app.js?v=50"></script>
+  <script src="courses.js?v=51"></script>
+  <script src="app.js?v=51"></script>
 </body>
 </html>

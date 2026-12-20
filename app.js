@@ -2542,17 +2542,32 @@ function startPlayback(options = {}) {
   updatePlayButton();
 }
 
+function syncNeonRightCluster() {
+  const cluster = document.getElementById('neonRightCluster');
+  const ci = document.getElementById('countInPill');
+  const mp = document.getElementById('measureProgressWrap');
+  if (!cluster) return;
+  const hasVisible = (ci && !ci.classList.contains('hidden')) || (mp && !mp.classList.contains('hidden'));
+  const wasHidden = cluster.classList.contains('hidden');
+  cluster.classList.toggle('hidden', !hasVisible);
+  if (wasHidden !== !hasVisible) {
+    updateNeonTickerMarquee();
+  }
+}
+
 function updateCountInUI(active, countNum = 1) {
   const pill = document.getElementById('countInPill');
   if (!pill) return;
   if (!active) {
     pill.classList.add('hidden');
     pill.classList.remove('is-accent');
+    syncNeonRightCluster();
     return;
   }
   const n = Math.max(1, Math.min(4, countNum));
   pill.classList.remove('hidden');
   pill.classList.toggle('is-accent', n === 1);
+  syncNeonRightCluster();
 
   const lbl = document.getElementById('countInLabel');
   if (lbl) {
@@ -2710,6 +2725,7 @@ function buildMeasureProgressUI() {
   state.lastProgressMeasure = -1;
   if (state.totalMeasures <= 4 || isRegenLoopActive()) {
     wrap.classList.add('hidden');
+    syncNeonRightCluster();
     return;
   }
   wrap.classList.remove('hidden');
@@ -2723,6 +2739,7 @@ function buildMeasureProgressUI() {
     cell.addEventListener('click', () => jumpToMeasure(m));
     wrap.appendChild(cell);
   }
+  syncNeonRightCluster();
 }
 
 function updateMeasureProgressUI(activeMeasure, force = false) {
