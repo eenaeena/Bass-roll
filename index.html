@@ -50,7 +50,6 @@
     <div class="stage-stack">
       <!-- Unified Fixed-Height Multicolor Neon Information Bar (Key/Scale + Pattern/Code/Prog + Loop + Telemetry) -->
       <div id="neonStatusBar" class="neon-status-bar" aria-live="polite" title="現在演奏中のキー・パターン・構成・進捗を色分け表示（長い場合は自動で流れます／マウスを乗せると一時停止）">
-        <span class="neon-dot" aria-hidden="true"></span>
         <span id="keyScaleBadge" class="sr-only">Cメジャー : C D E F G A B</span>
         <span id="beatIndicator" class="sr-only">小節 1 / 4 ・ 拍 1</span>
         <div id="neonTickerViewport" class="neon-ticker-viewport">
@@ -89,14 +88,12 @@
         <div class="fret-footer">
           <div class="visual-toggles">
             <div class="mini-group fret-label-group" title="指板上の丸の中の表記を音名と小節コードの度数（R, 3, 5, ♭7 等）で切り替え">
-              <span class="param-label">表記</span>
               <div class="btn-group" id="fretLabelModeButtons">
                 <button data-fretlabel="note" class="fretlabel-btn active">音名</button>
                 <button data-fretlabel="degree" class="fretlabel-btn">度数</button>
               </div>
             </div>
             <div class="mini-group display-toggles-group" title="指板上の補助ガイド表示を切り替え">
-              <span class="param-label">表示</span>
               <label class="checkbox-label" title="次の音を発音の少し前に指板上で予告表示します">
                 <input id="chkLookahead" type="checkbox" checked />
                 <span>先読み</span>
@@ -250,7 +247,7 @@
     </div>
   </div>
 
-  <script src="courses.js?v=54"></script>
-  <script src="app.js?v=54"></script>
+  <script src="courses.js?v=55"></script>
+  <script src="app.js?v=55"></script>
 </body>
 </html>

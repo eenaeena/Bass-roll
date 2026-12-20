@@ -1771,8 +1771,8 @@ function getFretLayout(w, h, maxFretArg) {
   const leftLabelW = isNarrow ? (isExtended ? 28 : 34) : (isExtended ? 46 : 54);
   const openColW = isNarrow ? (isExtended ? 20 : 28) : (isExtended ? 36 : 54);
   const rightPad = isNarrow ? 6 : (isExtended ? 12 : 16);
-  const topPad = isCompactH ? 7 : 9;
-  const bottomPad = isCompactH ? 18 : 22;
+  const topPad = isCompactH ? 6 : 8;
+  const bottomPad = isCompactH ? 12 : 14;
   const neckLeft = leftLabelW + openColW;
   const neckW = Math.max(160, w - neckLeft - rightPad);
   const neckH = h - topPad - bottomPad;
@@ -1951,20 +1951,20 @@ function renderFretboard(now) {
     fretCtx.restore();
   }
 
-  // Bottom Neck-Binding Strip + Side Position Black Dots (3, 5, 7, 9, 12x2; + 15, 17, 19, 21, 24x2 on 21F/24F)
+  // Slim Bottom Side-Position Marks (Dark mode: dark strip + small white dots; Light mode: light strip + small black dots)
   {
     const stripY = topPad + neckH;
-    const stripH = Math.max(12, layout.bottomPad - 3);
-    const dotY = stripY + stripH * 0.5;
-    const singleR = isExtended ? Math.max(2.6, 4.2 * fretScale) : 4.6;
-    const doubleR = isExtended ? Math.max(2.3, 3.8 * fretScale) : 4.1;
-    const doubleOff = isExtended ? Math.max(3.8, 5.4 * fretScale) : 6.4;
+    const stripH = Math.max(9, layout.bottomPad - 2);
+    const dotY = stripY + stripH * 0.52;
+    const singleR = isExtended ? Math.max(1.9, 2.7 * fretScale) : 2.9;
+    const doubleR = isExtended ? Math.max(1.7, 2.4 * fretScale) : 2.6;
+    const doubleOff = isExtended ? Math.max(2.8, 3.9 * fretScale) : 4.8;
 
     fretCtx.save();
-    // Subtle neck-binding strip so jet-black dots stand out crisply in BOTH dark and light themes
-    fretCtx.fillStyle = theme.isLight ? '#ddd6c9' : '#cbd5e1';
+    // Slim subtle edge strip harmonized with the active theme (no jarring bright bar in dark mode!)
+    fretCtx.fillStyle = theme.isLight ? '#ece8df' : '#12151e';
     fretCtx.fillRect(neckLeft, stripY, neckW, stripH);
-    fretCtx.strokeStyle = theme.isLight ? 'rgba(15,23,42,0.18)' : 'rgba(15,23,42,0.35)';
+    fretCtx.strokeStyle = theme.isLight ? 'rgba(15,23,42,0.16)' : 'rgba(255,255,255,0.14)';
     fretCtx.lineWidth = 1;
     fretCtx.beginPath();
     fretCtx.moveTo(neckLeft, stripY);
@@ -1973,13 +1973,13 @@ function renderFretboard(now) {
 
     // Subtle open-string label below 0F column
     fretCtx.fillStyle = theme.muted;
-    fretCtx.font = isExtended && avgFretW < 18 ? '600 9.5px system-ui, sans-serif' : '600 10.5px system-ui, sans-serif';
+    fretCtx.font = isExtended && avgFretW < 18 ? '600 8.5px system-ui, sans-serif' : '600 9.5px system-ui, sans-serif';
     fretCtx.textAlign = 'center';
     fretCtx.textBaseline = 'middle';
     fretCtx.fillText(isExtended && avgFretW < 18 ? '0' : '開放', leftLabelW + openColW * 0.5, dotY);
 
-    // Jet-black position dots (● at 3,5,7,9,15,17,19,21; ●● at 12,24)
-    fretCtx.fillStyle = '#0f172a';
+    // Side-position dots: white dots on dark theme, black dots on light theme (3,5,7,9,15,17,19,21 single; 12,24 double)
+    fretCtx.fillStyle = theme.isLight ? '#111827' : '#e5e7eb';
     for (const f of [3, 5, 7, 9, 15, 17, 19, 21]) {
       if (f > maxFret) continue;
       const cx = (fretXs[f - 1] + fretXs[f]) * 0.5;
