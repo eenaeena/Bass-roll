@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Bass-roll — 4弦ベース 楽譜×指板 動的ビジュアライザー</title>
-  <link rel="stylesheet" href="style.css?v=24" />
+  <link rel="stylesheet" href="style.css?v=25" />
 </head>
 <body>
   <div class="container">
@@ -48,38 +48,34 @@
 
     <!-- Tightly Coupled Staff + Fretboard Stage -->
     <div class="stage-stack">
-      <!-- Prominent Fixed-Height Neon Status Ticker (Large text + Auto-Marquee when overflowing) -->
-      <div id="neonStatusBar" class="neon-status-bar" aria-live="polite" title="現在演奏中のパターン・構成・テーマ（長い場合は自動で流れます／マウスを乗せると一時停止）">
+      <!-- Unified Fixed-Height Multicolor Neon Information Bar (Key/Scale + Pattern/Code/Prog + Loop + Telemetry) -->
+      <div id="neonStatusBar" class="neon-status-bar" aria-live="polite" title="現在演奏中のキー・パターン・構成・進捗を色分け表示（長い場合は自動で流れます／マウスを乗せると一時停止）">
         <span class="neon-dot" aria-hidden="true"></span>
+        <span id="keyScaleBadge" class="sr-only">Cメジャー : C D E F G A B</span>
         <div id="neonTickerViewport" class="neon-ticker-viewport">
           <div id="neonTickerTrack" class="neon-ticker-track">
             <span id="lessonBadge" class="neon-ticker-text"></span>
             <span id="lessonBadgeClone" class="neon-ticker-text neon-ticker-clone" aria-hidden="true"></span>
           </div>
         </div>
+        <div class="neon-right-cluster">
+          <div id="countInPill" class="countin-pill hidden" aria-live="polite">
+            <span id="countInLabel" class="countin-label">カウント</span>
+            <span id="countInNum" class="countin-num">1</span>
+            <span id="countInDots" class="countin-dots">
+              <span class="ci-dot"></span>
+              <span class="ci-dot"></span>
+              <span class="ci-dot"></span>
+              <span class="ci-dot"></span>
+            </span>
+          </div>
+          <div id="measureProgressWrap" class="measure-progress hidden" title="クリックで任意の小節へジャンプ"></div>
+          <span id="beatIndicator" class="beat-indicator">小節 1 / 4 ・ 拍 1</span>
+        </div>
       </div>
 
       <!-- Staff View (Bass Clef + Key Signature + Note Names + Sliding Window) -->
-      <section class="card card-stage">
-        <div class="card-header">
-          <div class="card-header-left">
-            <span id="keyScaleBadge" class="key-scale-badge" title="現在練習中のキーと使う7音（ダイアトニックスケール）">Cメジャー : C D E F G A B</span>
-          </div>
-          <div class="card-header-right">
-            <div id="countInPill" class="countin-pill hidden" aria-live="polite">
-              <span id="countInLabel" class="countin-label">カウント</span>
-              <span id="countInNum" class="countin-num">1</span>
-              <span id="countInDots" class="countin-dots">
-                <span class="ci-dot"></span>
-                <span class="ci-dot"></span>
-                <span class="ci-dot"></span>
-                <span class="ci-dot"></span>
-              </span>
-            </div>
-            <div id="measureProgressWrap" class="measure-progress hidden" title="クリックで任意の小節へジャンプ"></div>
-            <span id="beatIndicator" class="beat-indicator">小節 1 / 4 ・ 拍 1</span>
-          </div>
-        </div>
+      <section class="card card-stage staff-card">
         <div class="canvas-frame">
           <canvas id="staffCanvas" class="staff-canvas"></canvas>
         </div>
@@ -215,29 +211,58 @@
     </section>
   </div>
 
-  <!-- Help Modal (Triggered by "？ 使い方" Button) -->
+  <!-- Help Modal (Concise + Mouseover/Tap Interactive Term Details) -->
   <div id="helpModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
     <div class="modal-card">
       <div class="modal-header">
-        <h2 id="helpTitle" class="modal-title">使い方</h2>
+        <h2 id="helpTitle" class="modal-title">使い方（語句にマウスを乗せると詳細表示）</h2>
         <button id="btnCloseHelp" class="modal-close" aria-label="閉じる">✕</button>
       </div>
       <ul class="help-list">
-        <li><strong>コードトーン（三角形／四角形）＆スケールトーン表示</strong>：「<strong>コードトーン</strong>」をONにすると、最低音ルート（<strong>R</strong>・オクターブ上は<strong>8</strong>）基準のコードトーンが細い線で結ばれ（トライアド＝<strong>三角形</strong>、7th＝<strong>四角形</strong>）、内側が薄く塗られます（1本太い弦の＋5Fミラー側も同様）。「<strong>スケールトーン</strong>」をONにすると、キーの7音が背景にさらに薄く点灯します。</li>
-        <li><strong>基本コース＆ジャズコース（カリキュラム連動）</strong>：基本コースは開放弦・ルート弾き・ルート＋5度/8度・定番伴奏・ブルース・メジャー/マイナースケールまで自立的に習得。ジャズコースは Blue Bossa を含む全9進行×<strong>単一フォーカス「テーマ」選択</strong>（クロマチック4分/8分＆囲い込み・アルペジオ・ガイドトーン・9th・ロクリアン♮2・オルタード・裏コード等を混ぜずに個別練習）＋<strong>クリック（全拍／1・3拍／2・4拍）</strong>に対応しています。</li>
-        <li><strong>▶ 再生 / ⏸ 一時停止（Spaceキー）</strong>：先頭からの再生時は <strong>4拍カウント（1・2・3・4）</strong> のあとスタートします（一時停止からの再開はカウント無しで即再開）。</li>
-        <li><strong>ループ無し ／ ループ ／ 新譜ループ</strong>：「<strong>新譜ループ</strong>」では次の新譜をあらかじめ後ろへ連結して<strong>前へ順繰りに送り出す先読み方式</strong>を採用しており、頭を見失わず連続演奏できます（安全機能として通常ループ／4〜8小節は<strong>8回</strong>、12小節以上の新譜ループは<strong>4回</strong>で自動停止）。</li>
-        <li><strong>クラシックコース（固定キー・21F／24F連動）</strong>：「何か弾いて」に応えるデモ演奏向けソロ名曲レパートリー集（全5曲）。自動移調による音域破綻を防ぐため各曲の最適キーで固定し、指板を通常曲は<strong>21フレット</strong>、おまけのバッハ全42小節版のみ<strong>24フレット（最高音G4＝1弦24F）</strong>まで自動拡張します。</li>
-        <li><strong>スマホ対応</strong>：スマホ画面では再生操作・現在設定サマリー・五線譜・指板を1画面に収め、設定パネルを下方に集約しています。</li>
+        <li>
+          <strong>ネオン情報バー（色分け表示）</strong>：演奏中の情報を種類ごとに色分けして表示します。<br />
+          <span class="help-term-row">
+            <button type="button" class="help-term help-term-key" data-term="キー＆スケール（水色）" data-tip="現在練習中のキーと、そのキーで使う7音（ダイアトニックスケール）です。新譜ループ中もこのキーを維持して指板の配置を覚えられます。">Cメジャー : C D E F G A B</button>
+            <button type="button" class="help-term help-term-level" data-term="難易度・パターン番号（黄色）" data-tip="定番リズムパターンの通し番号です（初級 No.1〜14／中級 No.15〜28／上級 No.29〜36）。シャッフル袋方式＋進捗記憶で全パターンが偏りなく出現します。">No.15</button>
+            <button type="button" class="help-term help-term-code" data-term="リズム＆度数記号（緑色）" data-tip="1小節を8枠または16枠で表したリズム＆音程記号です。R＝最低音ルート、8＝オクターブ上、3・5・7・9＝コード構成音、p＝経過音、x＝ゴーストノート（ミュート）、0＝休符、_＝伸ばす（タイ）、^＝次小節ルートを4拍裏で食い込み。">[R__x8___]</button>
+            <button type="button" class="help-term help-term-desc" data-term="パターン名・テーマ名（白色）" data-tip="今弾いているリズムやグルーヴの特徴を表す名称です。ジャズコースではクロマチック（4分／8分）・囲い込み・ロクリアン♮2などの単一テーマ名が表示されます。">ゴースト跳躍8ビート</button>
+            <button type="button" class="help-term help-term-prog" data-term="コード進行・構成・曲名（ピンク）" data-tip="コード進行の型や曲の構成パターン（4+4問答型・4+4+4起承結／ブルース・ABAC・AABAなど）、および課題曲名を表示します。">1-4-5-1 基本終止</button>
+            <button type="button" class="help-term help-term-loop" data-term="周回・完了状態（紫／オレンジ）" data-tip="現在のループ周回数と完了状態を表示します。安全機能として通常ループ／4〜8小節は8回、12小節以上の新譜ループは4回で自動停止します。">新譜 8 / 8 完了</button>
+          </span>
+        </li>
+        <li>
+          <strong>指板ガイド</strong>：
+          <button type="button" class="help-term" data-term="コードトーン" data-tip="最低音ルート（R・オクターブ上は8）基準の構成音を細い線で結び薄塗り表示します（トライアド＝三角形、7th＝四角形）。1本太い弦の＋5Fミラー側も同時に点灯します。">コードトーン</button> ／
+          <button type="button" class="help-term" data-term="スケールトーン" data-tip="選択中キーの7音を指板全体（基本・ジャズは0〜12F／クラシックは21F・24F）にコードトーンより控えめな色で常時表示します。">スケールトーン</button> ／
+          <button type="button" class="help-term" data-term="先読み・残像" data-tip="「先読み」は次の音を発音直前にリング予告し、「残像」は直前の運指軌跡を表示します。">先読み・残像</button> ／
+          <button type="button" class="help-term" data-term="表記（音名／度数）" data-tip="指板上の丸の中の文字を『音名（C, D, E…）』と小節コード基準の『度数（R, 3, 5, ♭7, 8…）』で切り替えられます。">音名／度数</button>
+        </li>
+        <li>
+          <strong>3つのコース</strong>：
+          <button type="button" class="help-term" data-term="基本コース" data-tip="開放弦→ルート弾き→R+5/8度→定番構成パターン（4・4+4・4+4+4起承結／ブルース・ABAC16・AABA32）→スケール練習まで自立的に習得できる基礎コースです。">基本コース</button> ／
+          <button type="button" class="help-term" data-term="ジャズコース" data-tip="Blue Bossaや枯葉を含む全9進行×単一フォーカス『テーマ』選択。クロマチック（4分/8分＆囲い込み）・アルペジオ・ガイドトーン・9th・ロクリアン♮2・オルタード・裏コード等を混ぜずに個別練習できます（開放弦回避対応）。">ジャズコース</button> ／
+          <button type="button" class="help-term" data-term="クラシックコース" data-tip="『何か弾いて』に応えるデモ演奏向けの固定キー・ソロ名曲集（全5曲）。通常曲は21F、おまけのバッハ全42小節版のみ24F（最高音G4＝1弦24F）まで指板を自動拡張します。">クラシックコース</button>
+        </li>
+        <li>
+          <strong>再生・操作</strong>：
+          <button type="button" class="help-term" data-term="再生・4拍カウント" data-tip="Spaceキーでも再生／一時停止できます。先頭からの再生時のみ4拍カウント（1・2・3・4）後に開始し、一時停止からの再開はカウント無しで即再開します。">再生・4拍カウント</button> ／
+          <button type="button" class="help-term" data-term="ループ・新譜ループ" data-tip="『新譜ループ』は次の新譜をあらかじめ後ろへ連結し前へ順繰りに送り出す先読み方式です（安全機能：4〜8小節は8回、12小節以上は4回で自動停止）。">ループ・新譜ループ</button> ／
+          <button type="button" class="help-term" data-term="クリック（全拍／1・3／2・4）" data-tip="メトロノームの鳴らし方を『全拍』『1・3拍（表拍）』『2・4拍（ジャズ裏拍）』の3択で切り替えられます。">クリック3択</button> ／
+          <button type="button" class="help-term" data-term="譜面・指板クリック" data-tip="五線譜をクリックすると任意の位置へ移動＆試奏でき、指板をクリックするとその弦・フレットを直接試奏できます。">譜面・指板クリック</button>
+        </li>
       </ul>
+      <div id="helpDetailBox" class="help-detail-box" aria-live="polite">
+        <div id="helpDetailTitle" class="help-detail-title">💡 語句ガイド</div>
+        <div id="helpDetailBody" class="help-detail-body">上の色付き・下線付きの語句にマウスを乗せる（スマホではタップする）と、ここに詳しい説明が大きく表示されます。</div>
+      </div>
       <div class="modal-footer">
-        <span class="modal-tip">※ 譜面クリックで移動・確認、指板クリックで直接試奏できます</span>
+        <span class="modal-tip">※ 枠外クリックまたは Esc キーで閉じられます</span>
         <button id="btnOkHelp" class="btn btn-primary btn-sm">閉じる</button>
       </div>
     </div>
   </div>
 
-  <script src="courses.js?v=49"></script>
-  <script src="app.js?v=49"></script>
+  <script src="courses.js?v=50"></script>
+  <script src="app.js?v=50"></script>
 </body>
 </html>

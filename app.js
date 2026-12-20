@@ -229,6 +229,8 @@ const state = {
   activeStaffOctaveShift: 0,
   activeScalePcs: new Set([0, 2, 4, 5, 7, 9, 11]),
   dynamicSubtitle: '',
+  keyScaleBadgeText: 'Cメジャー : C D E F G A B',
+  lastNeonRawText: '',
   unitMeasures: 4,
   appendedRounds: 1,
   roundSubtitles: [],
@@ -419,22 +421,24 @@ function resetToStart() {
 }
 
 function updateKeyScaleBadge(item, activeKeyScale) {
-  const badge = document.getElementById('keyScaleBadge');
-  if (!badge) return;
+  let text = '';
   if (item.id === 'open_basic' || item.id === 'open_move') {
-    badge.textContent = '開放弦 : E A D G';
-    return;
-  }
-  const ks = activeKeyScale || getKeyScaleById(state.keyScaleId);
-  if (item.kind === 'fixed') {
-    const mf = item.maxFret || 21;
-    badge.textContent = `${ks.label}（固定・${mf}F） : ${ks.scaleNotes.join(' ')}`;
-  } else if (item.studyType === 'blues12') {
-    const rootName = ks.scaleNotes[0];
-    badge.textContent = `${rootName}7 ブルース : ${ks.scaleNotes.join(' ')}`;
+    text = '開放弦 : E A D G';
   } else {
-    badge.textContent = `${ks.label} : ${ks.scaleNotes.join(' ')}`;
+    const ks = activeKeyScale || getKeyScaleById(state.keyScaleId);
+    if (item.kind === 'fixed') {
+      const mf = item.maxFret || 21;
+      text = `${ks.label}（固定・${mf}F） : ${ks.scaleNotes.join(' ')}`;
+    } else if (item.studyType === 'blues12') {
+      const rootName = ks.scaleNotes[0];
+      text = `${rootName}7 ブルース : ${ks.scaleNotes.join(' ')}`;
+    } else {
+      text = `${ks.label} : ${ks.scaleNotes.join(' ')}`;
+    }
   }
+  state.keyScaleBadgeText = text;
+  const badge = document.getElementById('keyScaleBadge');
+  if (badge) badge.textContent = text;
 }
 
 function buildSingleScoreChunk(item) {
@@ -601,7 +605,77 @@ function trimToSingleRound() {
 
 let neonFlashTimer = null;
 
-function updateNeonTickerMarquee() {
+function getNeonLoopStatusSegment() {
+  if (state.loopMode === 'none') return null;
+  const modeLabel = isRegenLoopActive() ? '新譜' : 'ループ';
+  if (state.loopCompleted) {
+    return { cls: 'nt-loop-done', text: `${modeLabel} ${state.loopMax} / ${state.loopMax} 完了！` };
+  }
+  return { cls: 'nt-loop', text: `${modeLabel} ${state.loopCount} / ${state.loopMax}` };
+}
+
+function buildNeonSegments(rawText) {
+  const segs = [];
+  if (state.keyScaleBadgeText) {
+    segs.push({ cls: 'nt-key', text: state.keyScaleBadgeText });
+  }
+
+  const trimmed = String(rawText || '').trim();
+  if (trimmed) {
+    const parts = trimmed.split(' ・ ').map(s => s.trim()).filter(Boolean);
+    const totalParts = parts.length;
+    for (let idx = 0; idx < totalParts; idx++) {
+      let part = parts[idx];
+      // Extract leading difficulty / No.XX token (e.g. "初級 No.15 [R__x8___]" or "中級 [R_5_8_5_]")
+      const headMatch = part.match(/^((?:初級|中級|上級)(?:\s*No\.\d+)?)\s*(.*)$/);
+      if (headMatch) {
+        segs.push({ cls: 'nt-level', text: headMatch[1].trim() });
+        part = headMatch[2].trim();
+      }
+      // Extract any bracketed rhythm/degree code "[R__x8___]"
+      const codeMatch = part.match(/^(.*?)(\[[^\]]+\])(.*)$/);
+      if (codeMatch) {
+        const before = codeMatch[1].trim();
+        const code = codeMatch[2].trim();
+        const after = codeMatch[3].trim();
+        if (before) segs.push({ cls: idx === 0 ? 'nt-prog' : 'nt-desc', text: before });
+        segs.push({ cls: 'nt-code', text: code });
+        if (after) segs.push({ cls: 'nt-desc', text: after });
+        continue;
+      }
+      if (!part) continue;
+      // Classify remaining segment: song title (numbered "1. ..." / "1-A. ...") or final progression name -> pink (nt-prog); pattern/theme -> white (nt-desc)
+      if (/^\d+(?:-[A-Z])?\.\s/.test(part) || (totalParts >= 2 && idx === totalParts - 1)) {
+        segs.push({ cls: 'nt-prog', text: part });
+      } else {
+        segs.push({ cls: 'nt-desc', text: part });
+      }
+    }
+  }
+
+  const loopSeg = getNeonLoopStatusSegment();
+  if (loopSeg) segs.push(loopSeg);
+  return segs;
+}
+
+function renderNeonSegmentsInto(container, segs) {
+  if (!container) return;
+  container.innerHTML = '';
+  for (let i = 0; i < segs.length; i++) {
+    if (i > 0) {
+      const sep = document.createElement('span');
+      sep.className = 'nt-sep';
+      sep.textContent = '・';
+      container.appendChild(sep);
+    }
+    const sp = document.createElement('span');
+    sp.className = segs[i].cls;
+    sp.textContent = segs[i].text;
+    container.appendChild(sp);
+  }
+}
+
+function updateNeonTickerMarquee(segsArg) {
   const bar = document.getElementById('neonStatusBar');
   const viewport = document.getElementById('neonTickerViewport');
   const track = document.getElementById('neonTickerTrack');
@@ -609,18 +683,24 @@ function updateNeonTickerMarquee() {
   const cloneEl = document.getElementById('lessonBadgeClone');
   if (!bar || !viewport || !track || !mainEl) return;
 
+  const segs = segsArg || buildNeonSegments(state.lastNeonRawText);
+
   // Temporarily remove marquee to measure natural single-copy width accurately
   bar.classList.remove('is-marquee');
-  if (cloneEl) cloneEl.textContent = '';
+  if (cloneEl) {
+    cloneEl.innerHTML = '';
+  }
 
-  const text = mainEl.textContent || '';
+  const plainText = segs.map(s => s.text).join(' ・ ');
   const vpW = viewport.clientWidth || (viewport.getBoundingClientRect ? viewport.getBoundingClientRect().width : 0);
   const txtW = mainEl.scrollWidth || (mainEl.getBoundingClientRect ? mainEl.getBoundingClientRect().width : 0);
 
-  if (text && vpW > 40 && txtW > vpW - 6) {
-    if (cloneEl) cloneEl.textContent = text;
+  if (plainText && vpW > 40 && txtW > vpW - 6) {
+    if (cloneEl) {
+      renderNeonSegmentsInto(cloneEl, segs);
+    }
     // Smooth, steady reading speed (~52px/sec) regardless of string length
-    const durSec = Math.max(8, Math.min(36, (txtW + 112) / 52));
+    const durSec = Math.max(8, Math.min(36, (txtW + 96) / 52));
     if (track.style && typeof track.style.setProperty === 'function') {
       track.style.setProperty('--marquee-dur', `${durSec.toFixed(1)}s`);
     }
@@ -631,10 +711,12 @@ function updateNeonTickerMarquee() {
 function setLessonBanner(text, options = {}) {
   const mainEl = document.getElementById('lessonBadge');
   const bar = document.getElementById('neonStatusBar');
+  state.lastNeonRawText = text || '';
+  const segs = buildNeonSegments(state.lastNeonRawText);
   if (mainEl) {
-    mainEl.textContent = text || '';
+    renderNeonSegmentsInto(mainEl, segs);
   }
-  updateNeonTickerMarquee();
+  updateNeonTickerMarquee(segs);
   if (options && options.flash && bar) {
     bar.classList.remove('is-flash');
     if (neonFlashTimer && typeof clearTimeout === 'function') clearTimeout(neonFlashTimer);
@@ -646,6 +728,10 @@ function setLessonBanner(text, options = {}) {
       }, 520);
     }
   }
+}
+
+function refreshNeonLoopStatus(flash = false) {
+  setLessonBanner(state.lastNeonRawText || state.dynamicSubtitle || '', { flash });
 }
 
 function generateScore() {
@@ -2518,6 +2604,7 @@ function stopPlayback(options = {}) {
   stopActiveBassVoice();
   resetToStart();
   updatePlayButton();
+  refreshNeonLoopStatus(Boolean(keepCompletedBanner));
 }
 
 function rewindToStart() {
@@ -2731,6 +2818,7 @@ function tick(now) {
           state.playOffsetBeats = beat;
           state.lastTriggeredIndex = -1;
           state.lastClickBeat = -1;
+          refreshNeonLoopStatus(false);
         } else {
           // Safety stop: always stop automatically after 10 rounds in both loop modes
           state.loopCompleted = true;
@@ -3023,8 +3111,17 @@ function applyTheme(theme) {
   try { localStorage.setItem('bass-roll-theme', theme); } catch (_) {}
 }
 
-// Help modal controls
+// Help modal controls + Interactive Mouseover / Focus / Tap Term Glossary
 const helpModal = document.getElementById('helpModal');
+function showHelpTermDetail(termEl) {
+  const titleEl = document.getElementById('helpDetailTitle');
+  const bodyEl = document.getElementById('helpDetailBody');
+  if (!titleEl || !bodyEl || !termEl) return;
+  document.querySelectorAll('.help-term.is-active').forEach(el => el.classList.remove('is-active'));
+  termEl.classList.add('is-active');
+  titleEl.textContent = `💡 ${termEl.dataset.term || termEl.textContent}`;
+  bodyEl.textContent = termEl.dataset.tip || '';
+}
 function openHelpModal() { helpModal.classList.remove('hidden'); }
 function closeHelpModal() { helpModal.classList.add('hidden'); }
 
@@ -3032,6 +3129,11 @@ document.getElementById('btnHelp').addEventListener('click', openHelpModal);
 document.getElementById('btnCloseHelp').addEventListener('click', closeHelpModal);
 document.getElementById('btnOkHelp').addEventListener('click', closeHelpModal);
 helpModal.addEventListener('click', (e) => { if (e.target === helpModal) closeHelpModal(); });
+document.querySelectorAll('.help-term').forEach(termEl => {
+  termEl.addEventListener('mouseenter', () => showHelpTermDetail(termEl));
+  termEl.addEventListener('focus', () => showHelpTermDetail(termEl));
+  termEl.addEventListener('click', () => showHelpTermDetail(termEl));
+});
 
 document.getElementById('presetSelect').addEventListener('change', (e) => selectItem(e.target.value));
 
@@ -3234,6 +3336,7 @@ function handleLoopModeChange(mode) {
     trimToSingleRound();
   }
   updateMobileStatusBar(0);
+  refreshNeonLoopStatus(false);
   if (!state.isCountingIn) updateBeatIndicator(Math.max(0, state.currentBeat));
 }
 
