@@ -1771,8 +1771,8 @@ function getFretLayout(w, h, maxFretArg) {
   const leftLabelW = isNarrow ? (isExtended ? 28 : 34) : (isExtended ? 46 : 54);
   const openColW = isNarrow ? (isExtended ? 20 : 28) : (isExtended ? 36 : 54);
   const rightPad = isNarrow ? 6 : (isExtended ? 12 : 16);
-  const topPad = isCompactH ? 20 : 26;
-  const bottomPad = isCompactH ? 10 : 14;
+  const topPad = isCompactH ? 7 : 9;
+  const bottomPad = isCompactH ? 18 : 22;
   const neckLeft = leftLabelW + openColW;
   const neckW = Math.max(160, w - neckLeft - rightPad);
   const neckH = h - topPad - bottomPad;
@@ -1970,22 +1970,51 @@ function renderFretboard(now) {
     fretCtx.restore();
   }
 
-  // Fret numbers
-  const markerFrets = [3, 5, 7, 9, 12, 15, 17, 19, 21, 24];
-  const hideNonMarkers = isExtended && avgFretW < 18;
-  fretCtx.fillStyle = theme.muted;
-  fretCtx.font = isExtended
-    ? `600 ${avgFretW < 18 ? 9.5 : 10.5}px system-ui, sans-serif`
-    : '600 12px system-ui, sans-serif';
-  fretCtx.textAlign = 'center';
-  fretCtx.textBaseline = 'middle';
-  fretCtx.fillText(isExtended && avgFretW < 18 ? '0' : '開放', leftLabelW + openColW * 0.5, topPad - 12);
-  for (let f = 1; f <= maxFret; f++) {
-    const isMarker = markerFrets.includes(f);
-    if (hideNonMarkers && !isMarker && f !== 1) continue;
-    const cx = (fretXs[f - 1] + fretXs[f]) * 0.5;
-    fretCtx.fillStyle = isMarker ? theme.fg : theme.muted;
-    fretCtx.fillText(String(f), cx, topPad - 12);
+  // Bottom Neck-Binding Strip + Side Position Black Dots (3, 5, 7, 9, 12x2; + 15, 17, 19, 21, 24x2 on 21F/24F)
+  {
+    const stripY = topPad + neckH;
+    const stripH = Math.max(12, layout.bottomPad - 3);
+    const dotY = stripY + stripH * 0.5;
+    const singleR = isExtended ? Math.max(2.6, 4.2 * fretScale) : 4.6;
+    const doubleR = isExtended ? Math.max(2.3, 3.8 * fretScale) : 4.1;
+    const doubleOff = isExtended ? Math.max(3.8, 5.4 * fretScale) : 6.4;
+
+    fretCtx.save();
+    // Subtle neck-binding strip so jet-black dots stand out crisply in BOTH dark and light themes
+    fretCtx.fillStyle = theme.isLight ? '#ddd6c9' : '#cbd5e1';
+    fretCtx.fillRect(neckLeft, stripY, neckW, stripH);
+    fretCtx.strokeStyle = theme.isLight ? 'rgba(15,23,42,0.18)' : 'rgba(15,23,42,0.35)';
+    fretCtx.lineWidth = 1;
+    fretCtx.beginPath();
+    fretCtx.moveTo(neckLeft, stripY);
+    fretCtx.lineTo(neckLeft + neckW, stripY);
+    fretCtx.stroke();
+
+    // Subtle open-string label below 0F column
+    fretCtx.fillStyle = theme.muted;
+    fretCtx.font = isExtended && avgFretW < 18 ? '600 9.5px system-ui, sans-serif' : '600 10.5px system-ui, sans-serif';
+    fretCtx.textAlign = 'center';
+    fretCtx.textBaseline = 'middle';
+    fretCtx.fillText(isExtended && avgFretW < 18 ? '0' : '開放', leftLabelW + openColW * 0.5, dotY);
+
+    // Jet-black position dots (● at 3,5,7,9,15,17,19,21; ●● at 12,24)
+    fretCtx.fillStyle = '#0f172a';
+    for (const f of [3, 5, 7, 9, 15, 17, 19, 21]) {
+      if (f > maxFret) continue;
+      const cx = (fretXs[f - 1] + fretXs[f]) * 0.5;
+      fretCtx.beginPath();
+      fretCtx.arc(cx, dotY, singleR, 0, Math.PI * 2);
+      fretCtx.fill();
+    }
+    for (const df of [12, 24]) {
+      if (df > maxFret) continue;
+      const cx = (fretXs[df - 1] + fretXs[df]) * 0.5;
+      fretCtx.beginPath();
+      fretCtx.arc(cx - doubleOff, dotY, doubleR, 0, Math.PI * 2);
+      fretCtx.arc(cx + doubleOff, dotY, doubleR, 0, Math.PI * 2);
+      fretCtx.fill();
+    }
+    fretCtx.restore();
   }
 
   // Strings & vibration (string colors permanently ON)
