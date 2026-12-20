@@ -1925,26 +1925,7 @@ function renderFretboard(now) {
     fretCtx.restore();
   }
 
-  // Inlays (Single dots at 3,5,7,9,15,17,19,21; Double dots at 12 & 24)
-  fretCtx.fillStyle = theme.inlay;
-  const singleInlayR = isExtended ? Math.max(3.4, 5.2 * fretScale) : 6;
-  const doubleInlayR = isExtended ? Math.max(3.2, 4.8 * fretScale) : 5.5;
-  for (const f of [3, 5, 7, 9, 15, 17, 19, 21]) {
-    if (f > maxFret) continue;
-    const cx = (fretXs[f - 1] + fretXs[f]) * 0.5;
-    const cy = topPad + neckH * 0.5;
-    fretCtx.beginPath();
-    fretCtx.arc(cx, cy, singleInlayR, 0, Math.PI * 2);
-    fretCtx.fill();
-  }
-  for (const df of [12, 24]) {
-    if (df > maxFret) continue;
-    const cxd = (fretXs[df - 1] + fretXs[df]) * 0.5;
-    fretCtx.beginPath();
-    fretCtx.arc(cxd, topPad + neckH * 0.28, doubleInlayR, 0, Math.PI * 2);
-    fretCtx.arc(cxd, topPad + neckH * 0.72, doubleInlayR, 0, Math.PI * 2);
-    fretCtx.fill();
-  }
+  // Fretboard surface kept clean (position markers are drawn below the neck as side-position black dots)
 
   // Fret wires (1F..maxFret)
   for (let f = 1; f <= maxFret; f++) {
