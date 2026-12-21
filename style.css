@@ -332,12 +332,12 @@ body {
 }
 
 .neon-status-bar.is-marquee .neon-ticker-text {
-  padding-right: 48px;
+  padding-right: 16px;
 }
 
 .neon-status-bar.is-marquee .neon-ticker-text::after {
   content: "✦";
-  margin-left: 48px;
+  margin-left: 8px;
   color: #fbbf24;
   text-shadow: 0 0 8px rgba(251, 191, 36, 0.8);
 }
@@ -770,15 +770,6 @@ body {
   gap: 10px;
 }
 
-.metro-toggle-label {
-  gap: 5px;
-}
-
-.btn-group.is-disabled {
-  opacity: 0.42;
-  pointer-events: none;
-}
-
 .btn-group {
   display: flex;
   gap: 3px;
@@ -787,9 +778,7 @@ body {
 .measure-btn,
 .keymode-btn,
 .motif-btn,
-.fretlabel-btn,
 .difficulty-btn,
-.metromode-btn,
 .autoregen-mode-btn {
   border: none;
   border-radius: 5px;
@@ -805,9 +794,7 @@ body {
 .measure-btn.active,
 .keymode-btn.active,
 .motif-btn.active,
-.fretlabel-btn.active,
 .difficulty-btn.active,
-.metromode-btn.active,
 .autoregen-mode-btn.active {
   background: var(--primary);
   color: var(--primary-fg);

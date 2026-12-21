@@ -700,7 +700,7 @@ function updateNeonTickerMarquee(segsArg) {
       renderNeonSegmentsInto(cloneEl, segs);
     }
     // Smooth, steady reading speed (~52px/sec) regardless of string length
-    const durSec = Math.max(8, Math.min(36, (txtW + 96) / 52));
+    const durSec = Math.max(8, Math.min(36, (txtW + 32) / 52));
     if (track.style && typeof track.style.setProperty === 'function') {
       track.style.setProperty('--marquee-dur', `${durSec.toFixed(1)}s`);
     }
@@ -2875,13 +2875,15 @@ function tick(now) {
         const intBeat = Math.floor(beat);
         if (intBeat >= 0 && intBeat !== state.lastClickBeat && intBeat < state.totalBeats) {
           state.lastClickBeat = intBeat;
-          const beatInBar = intBeat % 4;
-          if (state.metroMode === '24') {
-            if (beatInBar === 1 || beatInBar === 3) playClick(true);
-          } else if (state.metroMode === '13') {
-            if (beatInBar === 0 || beatInBar === 2) playClick(beatInBar === 0);
-          } else {
-            playClick(beatInBar === 0);
+          if (state.metronome) {
+            const beatInBar = intBeat % 4;
+            if (state.metroMode === '24') {
+              if (beatInBar === 1 || beatInBar === 3) playClick(true);
+            } else if (state.metroMode === '13') {
+              if (beatInBar === 0 || beatInBar === 2) playClick(beatInBar === 0);
+            } else {
+              playClick(beatInBar === 0);
+            }
           }
         }
 
@@ -3114,13 +3116,29 @@ function populateJazzFocusSelect() {
   sel.value = state.jazzFocusId;
 }
 
-function updateMetroModeButtons() {
-  const wrap = document.getElementById('metroModeButtons');
-  if (wrap) wrap.classList.toggle('is-disabled', !state.metronome);
-  document.querySelectorAll('.metromode-btn').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.metromode === state.metroMode);
-    btn.disabled = !state.metronome;
+function updateMetroRadioUI() {
+  const choice = !state.metronome
+    ? 'off'
+    : (state.metroMode === '13' || state.metroMode === '24' ? state.metroMode : 'all');
+  const map = {
+    off: document.getElementById('radMetroOff'),
+    '13': document.getElementById('radMetro13'),
+    '24': document.getElementById('radMetro24'),
+    all: document.getElementById('radMetroAll'),
+  };
+  Object.entries(map).forEach(([k, el]) => {
+    if (el) el.checked = (k === choice);
   });
+}
+
+function handleMetroChoice(choice) {
+  if (choice === 'off') {
+    state.metronome = false;
+  } else {
+    state.metronome = true;
+    state.metroMode = (choice === '13' || choice === '24') ? choice : 'all';
+  }
+  updateMetroRadioUI();
 }
 
 function updateMotifButtons() {
@@ -3290,15 +3308,18 @@ if (jazzFocusSelectEl) {
   });
 }
 
-document.querySelectorAll('.metromode-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    if (!state.metronome) return;
-    const raw = btn.dataset.metromode;
-    const nextMode = (raw === '13' || raw === '24') ? raw : 'all';
-    if (nextMode === state.metroMode) return;
-    state.metroMode = nextMode;
-    updateMetroModeButtons();
-  });
+[
+  ['radMetroOff', 'off'],
+  ['radMetro13', '13'],
+  ['radMetro24', '24'],
+  ['radMetroAll', 'all'],
+].forEach(([id, choice]) => {
+  const el = document.getElementById(id);
+  if (el) {
+    el.addEventListener('change', (e) => {
+      if (e.target.checked) handleMetroChoice(choice);
+    });
+  }
 });
 
 document.getElementById('keySelect').addEventListener('change', (e) => {
@@ -3323,19 +3344,29 @@ document.querySelectorAll('.motif-btn').forEach(btn => {
   });
 });
 
-function updateFretLabelButtons() {
-  document.querySelectorAll('.fretlabel-btn').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.fretlabel === state.fretLabelMode);
-  });
+function updateFretLabelRadioUI() {
+  const radNote = document.getElementById('radFretNote');
+  const radDeg = document.getElementById('radFretDegree');
+  if (radNote) radNote.checked = (state.fretLabelMode !== 'degree');
+  if (radDeg) radDeg.checked = (state.fretLabelMode === 'degree');
 }
 
-document.querySelectorAll('.fretlabel-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    const nextMode = btn.dataset.fretlabel;
-    if (nextMode === state.fretLabelMode) return;
-    state.fretLabelMode = nextMode;
-    updateFretLabelButtons();
-  });
+function handleFretLabelChange(mode) {
+  const nextMode = mode === 'degree' ? 'degree' : 'note';
+  state.fretLabelMode = nextMode;
+  updateFretLabelRadioUI();
+}
+
+[
+  ['radFretNote', 'note'],
+  ['radFretDegree', 'degree'],
+].forEach(([id, mode]) => {
+  const el = document.getElementById(id);
+  if (el) {
+    el.addEventListener('change', (e) => {
+      if (e.target.checked) handleFretLabelChange(mode);
+    });
+  }
 });
 
 document.getElementById('bpmSlider').addEventListener('input', (e) => {
@@ -3400,10 +3431,6 @@ if (mobileStatusBar) mobileStatusBar.addEventListener('click', scrollToSettingsD
 const btnBackToStage = document.getElementById('btnBackToStage');
 if (btnBackToStage) btnBackToStage.addEventListener('click', scrollToStageTop);
 
-document.getElementById('chkMetro').addEventListener('change', e => {
-  state.metronome = e.target.checked;
-  updateMetroModeButtons();
-});
 document.getElementById('chkLookahead').addEventListener('change', e => state.showLookahead = e.target.checked);
 document.getElementById('chkAllNotes').addEventListener('change', e => state.showAllNotes = e.target.checked);
 document.getElementById('chkScaleTones').addEventListener('change', e => state.showScaleTones = e.target.checked);
@@ -3435,9 +3462,9 @@ populateJazzFocusSelect();
 renderCourseTabs();
 renderItemControls();
 updateDifficultyButtons();
-updateMetroModeButtons();
+updateMetroRadioUI();
 updateMotifButtons();
-updateFretLabelButtons();
+updateFretLabelRadioUI();
 updateContextControlsUI();
 generateScore();
 if (typeof setTimeout === 'function') setTimeout(updateNeonTickerMarquee, 80);
