@@ -559,7 +559,7 @@ function buildSingleScoreChunk(item) {
       ? getKeyScaleById(item.fixedKeyId)
       : getKeyScaleBySig(keySig, false);
     fretRange = item.fretRange || [0, maxFret];
-    fingeringOptions = { maxFret };
+    fingeringOptions = { maxFret, minDoubleStopFret: item.minDoubleStopFret || 0 };
     chords = item.chords
       ? (shift ? item.chords.map(c => transposeChordSymbol(c, shift, preferFlat)) : item.chords.slice())
       : null;
@@ -885,7 +885,7 @@ function stopActiveBassVoice(roleFilter = null) {
 }
 
 function playBassNote(midi, fullDurationSec = 0.5, options = {}) {
-  const { keepExisting = false, gainScale = 1.0, role = 'melody' } = options;
+  const { keepExisting = false, gainScale = 1.0, role = 'melody', isChordVoice = false } = options;
   const ctx = ensureAudio();
   if (!ctx || ctx.state === 'closed') return;
   if (!keepExisting) {
@@ -913,20 +913,21 @@ function playBassNote(midi, fullDurationSec = 0.5, options = {}) {
     oscSub.type = 'sine';
     oscSub.frequency.setValueAtTime(freq * 2, now);
 
+    // For 2-note chord voices, tame sawtooth overtones slightly so high-position harmonies sing clearly without buzz
     const g1 = ctx.createGain();
-    g1.gain.value = 0.65;
+    g1.gain.value = isChordVoice ? 0.72 : 0.65;
     const g2 = ctx.createGain();
-    g2.gain.value = 0.26;
+    g2.gain.value = isChordVoice ? 0.16 : 0.26;
     const gSub = ctx.createGain();
-    gSub.gain.value = 0.14;
+    gSub.gain.value = isChordVoice ? 0.12 : 0.14;
 
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.Q.value = 1.5;
-    filter.frequency.setValueAtTime(Math.min(1800, freq * 14), now);
-    filter.frequency.exponentialRampToValueAtTime(Math.max(240, freq * 4.2), now + Math.min(0.18, gateDur));
+    filter.Q.value = isChordVoice ? 0.9 : 1.5;
+    filter.frequency.setValueAtTime(Math.min(isChordVoice ? 2200 : 1800, freq * (isChordVoice ? 12 : 14)), now);
+    filter.frequency.exponentialRampToValueAtTime(Math.max(240, freq * (isChordVoice ? 4.6 : 4.2)), now + Math.min(0.18, gateDur));
     if (gateDur > 0.20) {
-      filter.frequency.exponentialRampToValueAtTime(Math.max(200, freq * (isLongNote ? 3.3 : 3.0)), now + gateDur);
+      filter.frequency.exponentialRampToValueAtTime(Math.max(200, freq * (isLongNote ? 3.4 : 3.0)), now + gateDur);
     }
 
     const gs = Math.max(0.25, Math.min(1.0, gainScale));
@@ -942,7 +943,15 @@ function playBassNote(midi, fullDurationSec = 0.5, options = {}) {
     osc1.connect(g1).connect(filter);
     osc2.connect(g2).connect(filter);
     oscSub.connect(gSub).connect(filter);
-    filter.connect(amp).connect(ctx.destination);
+    if (isChordVoice && typeof ctx.createBiquadFilter === 'function') {
+      // Gentle highpass to prevent low-mid mud when two strings resonate together
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.setValueAtTime(95, now);
+      filter.connect(hp).connect(amp).connect(ctx.destination);
+    } else {
+      filter.connect(amp).connect(ctx.destination);
+    }
 
     osc1.start(now);
     osc2.start(now);
@@ -978,22 +987,22 @@ function playEventAudio(ev, beatsPerSec, { isSequentialTie = false } = {}) {
     return;
   }
 
-  // Double-stop / Polyphony (2 simultaneous notes: bass/harmony + upper melody)
+  // Double-stop / Polyphony (2 simultaneous notes: high-position harmony + upper melody)
   const melodyKeep = Boolean(ev.melodyTie && isSequentialTie && activeBassVoices.some(v => v.role === 'melody'));
   if (melodyKeep) {
-    // Keep upper melody ringing seamlessly while plucking ONLY the moving bass note!
+    // Keep upper melody ringing seamlessly while plucking ONLY the moving harmony/bass note!
     stopActiveBassVoice('bass');
     for (const ex of ev.extraNotes) {
       const exSec = (ex.sustainBeats || ev.duration) / beatsPerSec;
-      playBassNote(ex.midi, exSec, { keepExisting: true, gainScale: 0.72, role: 'bass' });
+      playBassNote(ex.midi, exSec, { keepExisting: true, gainScale: 0.66, role: 'bass', isChordVoice: true });
     }
   } else {
     stopActiveBassVoice();
     const melSec = (ev.sustainBeats || ev.duration) / beatsPerSec;
-    playBassNote(ev.midi, melSec, { keepExisting: true, gainScale: 0.74, role: 'melody' });
+    playBassNote(ev.midi, melSec, { keepExisting: true, gainScale: 0.78, role: 'melody', isChordVoice: true });
     for (const ex of ev.extraNotes) {
       const exSec = (ex.sustainBeats || ev.duration) / beatsPerSec;
-      playBassNote(ex.midi, exSec, { keepExisting: true, gainScale: 0.72, role: 'bass' });
+      playBassNote(ex.midi, exSec, { keepExisting: true, gainScale: 0.66, role: 'bass', isChordVoice: true });
     }
   }
 }
@@ -3244,7 +3253,7 @@ function updateContextControlsUI() {
   if (fixedScoreText && isFixed) {
     const mf = item.maxFret || 21;
     if (item.isPolyphonic) {
-      fixedScoreText.textContent = `2音ポリフォニー／ダブルストップ（${mf}F拡張・同時押さえ自動算出）`;
+      fixedScoreText.textContent = `ハイポジション2音ポリフォニー（7F〜・低域は単音・${mf}F拡張）`;
     } else {
       fixedScoreText.textContent = mf >= 24
         ? 'おまけ全曲版（24F拡張・最高音G4対応）'
