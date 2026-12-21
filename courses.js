@@ -599,6 +599,7 @@ window.BASS_COURSES = (function () {
     const strictFretRange = Boolean(options.strictFretRange);
     const avoidOpenStrings = Boolean(options.avoidOpenStrings);
     const minDoubleStopFret = options.minDoubleStopFret || 0;
+    const doubleStopStrings = options.doubleStopStrings || null;
     const outOfRangeWeight = strictFretRange ? 18.0 : 3.5;
 
     const noteIndices = [];
@@ -636,6 +637,7 @@ window.BASS_COURSES = (function () {
         for (const pHi of primaryCands) {
           for (const pLo of exAll) {
             if (pHi.stringIdx === pLo.stringIdx) continue; // impossible on same string
+            if (doubleStopStrings && (!doubleStopStrings.includes(pHi.stringIdx) || !doubleStopStrings.includes(pLo.stringIdx))) continue;
             const bothFretted = pHi.fret > 0 && pLo.fret > 0;
             const span = bothFretted ? Math.abs(pHi.fret - pLo.fret) : 0;
             if (bothFretted && span > 4) continue; // physically unreachable stretch
@@ -1515,32 +1517,33 @@ window.BASS_COURSES = (function () {
   ];
 
   // =========================================================================
-  // 4th Course: Solo Bass Repertoire — High-Position (7F+) Clear Double-Stops!
-  // Acoustics rule (Low Interval Limit):
-  //   - Low register (< 7F / open strings) stays pure SINGLE NOTES (zero mud!)
-  //   - High register (7F..16F on strings 1-3) blooms into crystal-clear 2-note
-  //     harmonies (3rds, 5ths, 6ths, 7ths) with natural position-change practice!
+  // 4th Course: Solo Bass Repertoire — 1st & 2nd String Close Harmony Only!
+  // Strict Acoustic Clarity Rules:
+  //   - ZERO 3rd/4th string double-stops (even at 7F, thicker strings muddy chords!)
+  //   - ALL double-stops live strictly on 1st (G) + 2nd (D) strings, lower note >= A2 (45, 2D 7F)
+  //   - Close diatonic 3rds (blended with 4ths/5ths) right below the melody = zero mud!
+  //   - Whenever melody drops lower, smoothly switch to crisp single notes.
   // =========================================================================
 
-  // 1. Beethoven — Ode to Joy (High-Position 3rds/5ths/6ths Harmony in Original D Major, 7-14F, 16 Bars)
-  // Melody D3(50)..A3(57) on 1st string + crystal-clear 3rds blended with 5ths & 6ths on 2nd/3rd strings!
+  // 1. Beethoven — Ode to Joy (1st & 2nd String Close 3rds/5ths Harmony in D Major, 7-16F, 16 Bars)
+  // Every double-stop is strictly on 1st (G) + 2nd (D) strings — zero 3rd/4th string mud!
   const SOLO_ODE_TO_JOY_BARS = [
-    [[[50, 54], 1], [54, 1], [55, 1], [[50, 57], 1]],                                          // Bar 1  (D):       [D3+F#3 3度] F# G [D3+A3 5度]
-    [[[50, 57], 1], [55, 1], [[50, 54], 1], [[49, 52], 1]],                                    // Bar 2  (D → A7):  [D3+A3 5度] G [D3+F#3 3度] [C#3+E3 3度]
-    [[[42, 50], 1], [50, 1], [[49, 52], 1], [[50, 54], 1]],                                    // Bar 3  (D → A7):  [F#2+D3 6度] D [C#3+E3 3度] [D3+F#3 3度]
-    [[[50, 54], 1.5], [52, 0.5], [[45, 52], 2]],                                               // Bar 4  (D → A7):  [D3+F#3]. E [A2+E3 5度]—
-    [[[50, 54], 1], [54, 1], [55, 1], [[50, 57], 1]],                                          // Bar 5  (D):       [D3+F#3] F# G [D3+A3]
-    [[[50, 57], 1], [55, 1], [[50, 54], 1], [[49, 52], 1]],                                    // Bar 6  (D → A7):  [D3+A3] G [D3+F#3] [C#3+E3]
-    [[[42, 50], 1], [50, 1], [[49, 52], 1], [[50, 54], 1]],                                    // Bar 7  (D → A7):  [F#2+D3] D [C#3+E3] [D3+F#3]
-    [[[45, 52], 1.5], [50, 0.5], [[42, 50], 2]],                                               // Bar 8  (A7 → D):  [A2+E3]. D [F#2+D3 6度]—
-    [[[45, 52], 1], [52, 1], [[50, 54], 1], [[42, 50], 1]],                                    // Bar 9  (A7 → D):  [A2+E3] E [D3+F#3] [F#2+D3]
-    [[[45, 52], 1], [54, 0.5], [55, 0.5], [[50, 54], 1], [[42, 50], 1]],                       // Bar 10 (A7 → D):  [A2+E3] F# G [D3+F#3] [F#2+D3]
-    [[[45, 52], 1], [54, 0.5], [55, 0.5], [[47, 54], 1], [[49, 52], 1]],                       // Bar 11 (A7 → Bm): [A2+E3] F# G [B2+F#3 5度] [C#3+E3]
-    [[[43, 50], 1], [[45, 52], 1], [45, 1], [[50, 54], 1]],                                    // Bar 12 (G → A7):  [G2+D3 5度] [A2+E3] A2(単音!) [D3+F#3]
-    [[[50, 54], 2], [55, 1], [[50, 57], 1]],                                                   // Bar 13 (D):       [D3+F#3]— G [D3+A3]
-    [[[50, 57], 1], [55, 1], [[50, 54], 1], [[49, 52], 1]],                                    // Bar 14 (D → A7):  [D3+A3] G [D3+F#3] [C#3+E3]
-    [[[42, 50], 1], [50, 1], [[49, 52], 1], [[50, 54], 1]],                                    // Bar 15 (D → A7):  [F#2+D3] D [C#3+E3] [D3+F#3]
-    [[[45, 52], 1.5], [50, 0.5], [[42, 50], 2]],                                               // Bar 16 (A7 → D):  [A2+E3]. D [F#2+D3 6度]—
+    [[[50, 54], 1], [54, 1], [[52, 55], 1], [[54, 57], 1]],                                    // Bar 1  (D):       [D3+F#3 3度] F# [E3+G3 3度] [F#3+A3 3度]
+    [[[54, 57], 1], [55, 1], [[50, 54], 1], [[49, 52], 1]],                                    // Bar 2  (D → A7):  [F#3+A3 3度] G [D3+F#3 3度] [C#3+E3 3度]
+    [[[45, 50], 1], [50, 1], [[49, 52], 1], [[50, 54], 1]],                                    // Bar 3  (D → A7):  [A2+D3 2D7+1G7] D [C#3+E3 3度] [D3+F#3 3度]
+    [[[50, 54], 1.5], [52, 0.5], [[49, 52], 2]],                                               // Bar 4  (D → A7):  [D3+F#3]. E [C#3+E3 3度]—
+    [[[50, 54], 1], [54, 1], [[52, 55], 1], [[54, 57], 1]],                                    // Bar 5  (D):       [D3+F#3] F# [E3+G3] [F#3+A3]
+    [[[54, 57], 1], [55, 1], [[50, 54], 1], [[49, 52], 1]],                                    // Bar 6  (D → A7):  [F#3+A3] G [D3+F#3] [C#3+E3]
+    [[[45, 50], 1], [50, 1], [[49, 52], 1], [[50, 54], 1]],                                    // Bar 7  (D → A7):  [A2+D3] D [C#3+E3] [D3+F#3]
+    [[[49, 52], 1.5], [50, 0.5], [[45, 50], 2]],                                               // Bar 8  (A7 → D):  [C#3+E3]. D [A2+D3 2D7+1G7]—
+    [[[49, 52], 1], [52, 1], [[50, 54], 1], [50, 1]],                                          // Bar 9  (A7 → D):  [C#3+E3] E [D3+F#3] D(単音)
+    [[[49, 52], 1], [54, 0.5], [55, 0.5], [[50, 54], 1], [50, 1]],                             // Bar 10 (A7 → D):  [C#3+E3] F# G [D3+F#3] D(単音)
+    [[[49, 52], 1], [54, 0.5], [55, 0.5], [[47, 54], 1], [[49, 52], 1]],                       // Bar 11 (A7 → Bm): [C#3+E3] F# G [B2+F#3 5度] [C#3+E3]
+    [[[47, 50], 1], [[49, 52], 1], [45, 1], [[50, 54], 1]],                                    // Bar 12 (G → A7):  [B2+D3 3度] [C#3+E3 3度] A2(単音!) [D3+F#3]
+    [[[50, 54], 2], [[52, 55], 1], [[54, 57], 1]],                                             // Bar 13 (D):       [D3+F#3]— [E3+G3] [F#3+A3]
+    [[[54, 57], 1], [55, 1], [[50, 54], 1], [[49, 52], 1]],                                    // Bar 14 (D → A7):  [F#3+A3] G [D3+F#3] [C#3+E3]
+    [[[45, 50], 1], [50, 1], [[49, 52], 1], [[50, 54], 1]],                                    // Bar 15 (D → A7):  [A2+D3] D [C#3+E3] [D3+F#3]
+    [[[49, 52], 1.5], [50, 0.5], [[45, 50], 2]],                                               // Bar 16 (A7 → D):  [C#3+E3]. D [A2+D3]—
   ];
   const SOLO_ODE_TO_JOY_CHORDS = [
     'D', 'D → A7', 'D → A7', 'D → A7',
@@ -1549,65 +1552,65 @@ window.BASS_COURSES = (function () {
     'D', 'D → A7', 'D → A7', 'A7 → D',
   ];
 
-  // 2. J.S. Bach — Air on the G String (High-Position Half-Note Counterpoint in C Major, 12 Bars)
-  // Original melody pitch kept 100% intact! Low open-string bass notes raised into clear 7-12F harmony;
-  // Bars 4 & 12 low G2 melody rests as a pure resonant single note (zero mud!).
+  // 2. J.S. Bach — Air on the G String (1st & 2nd String Close 2-Voice Counterpoint in C Major, 12 Bars)
+  // Original melody pitch kept 100% intact! ALL double-stops live strictly on 1st+2nd strings (7-12F);
+  // lower melody bars (3-4, 11-12) sing as pure single notes with zero 3rd/4th string mud!
   const SOLO_BACH_AIR_BARS = [
-    [[[48, 52], 2], [[47, 52], 2, { melodyTie: true }]],                                                                                                                // Bar 1  (C → C/B):   [C3+E3] → [B2+(E3)] (9-10F)
-    [[[45, 52], 1, { melodyTie: true }], [57, 0.5], [53, 0.5], [[42, 50], 0.5, { bassSustain: 1.5 }], [48, 0.5], [47, 0.5], [48, 0.5]],                                // Bar 2  (Am → D7):   [A2+(E3)] A3 F3 [F#2+D3] C3 B2 C3
-    [[[43, 47], 2], [[42, 47], 1, { melodyTie: true }], [[42, 45], 1]],                                                                                                 // Bar 3  (G → D7):    [G2+B2] → [F#2+(B2)] [F#2+A2] (7-10F)
-    [[43, 4]],                                                                                                                                                          // Bar 4  (G):         G2~~~~ (低域は澄んだ単音で呼吸!)
-    [[[43, 55], 2], [[47, 55], 2, { melodyTie: true }]],                                                                                                                // Bar 5  (G7 → G7/B): [G2+G3] → [B2+(G3)] (9-12F)
-    [[55, 0.5, { tie: true }], [52, 0.5], [46, 0.5], [45, 0.5], [[40, 50], 0.5, { bassSustain: 1.5 }], [49, 0.5], [55, 0.5], [53, 0.5]],                               // Bar 6  (E7):        (G3) E3 Bb2 A2 [E2+D3 7F] C#3 G3 F3
-    [[[45, 53], 2], [[43, 53], 2, { melodyTie: true }]],                                                                                                                // Bar 7  (Am → Am/G): [A2+F3] → [G2+(F3)] (10-12F)
-    [[[50, 53], 0.5, { melodyTie: true }], [50, 0.5], [45, 0.5], [43, 0.5], [[42, 48], 0.5, { bassSustain: 1.5 }], [47, 0.5], [53, 0.5], [52, 0.5]],                   // Bar 8  (Dm → D7):   [D3+(F3)] D3 A2 G2 [F#2+C3] B2 F3 E3
-    [[[48, 52], 2], [[45, 52], 1, { melodyTie: true }], [54, 0.5], [55, 0.5]],                                                                                          // Bar 9  (C → A7):    [C3+E3] → [A2+(E3)] F#3 G3 (7-10F)
-    [[[42, 48], 1, { bassSustain: 1.5 }], [48, 0.5], [50, 0.5], [[45, 52], 1, { bassSustain: 1.5 }], [50, 0.5], [48, 0.5]],                                             // Bar 10 (D7):        [F#2+C3] C3 D3 [A2+E3] D3 C3
-    [[[43, 47], 0.5, { bassSustain: 1.5 }], [45, 0.5], [45, 1 / 3, { triplet: true }], [47, 1 / 3, { triplet: true }], [48, 1 / 3, { triplet: true }], [[43, 47], 1], [[42, 45], 1]], // Bar 11 (G → D7): [G2+B2] A2 [A2 B2 C3] [G2+B2] [F#2+A2]
-    [[43, 4]],                                                                                                                                                          // Bar 12 (G):         G2~~~~ (澄んだ単音終止!)
+    [[[48, 52], 2], [[47, 52], 2, { melodyTie: true }]],                                                                                           // Bar 1  (C → C/B):   [C3+E3] → [B2+(E3)] (2D+1G 9-10F)
+    [[[45, 52], 1, { melodyTie: true }], [57, 0.5], [53, 0.5], [[45, 50], 0.5, { bassSustain: 1.5 }], [48, 0.5], [47, 0.5], [48, 0.5]],            // Bar 2  (Am → D7):   [A2+(E3)] A3 F3 [A2+D3 7F] C3 B2 C3
+    [[47, 3], [45, 1]],                                                                                                                            // Bar 3  (G → D7):    B2~~~ A2 (低域は澄んだ単音!)
+    [[43, 4]],                                                                                                                                     // Bar 4  (G):         G2~~~~ (単音で呼吸)
+    [[[50, 55], 2], [[47, 55], 2, { melodyTie: true }]],                                                                                           // Bar 5  (G7 → G7/B): [D3+G3] → [B2+(G3)] (2D+1G 9-12F)
+    [[55, 0.5, { tie: true }], [52, 0.5], [46, 0.5], [45, 0.5], [[47, 50], 0.5, { bassSustain: 1.5 }], [49, 0.5], [55, 0.5], [53, 0.5]],           // Bar 6  (E7):        (G3) E3 Bb2 A2 [B2+D3 7-9F] C#3 G3 F3
+    [[[50, 53], 2], [[48, 53], 2, { melodyTie: true }]],                                                                                           // Bar 7  (Dm → Dm/C): [D3+F3] → [C3+(F3)] (2D+1G 10-12F)
+    [[[47, 53], 0.5, { melodyTie: true }], [50, 0.5], [45, 0.5], [43, 0.5], [48, 0.5], [47, 0.5], [53, 0.5], [52, 0.5]],                           // Bar 8  (G7):        [B2+(F3) 9-10F] D3 A2 G2 C3 B2 F3 E3
+    [[[48, 52], 2], [[45, 52], 1, { melodyTie: true }], [54, 0.5], [55, 0.5]],                                                                     // Bar 9  (C → A7):    [C3+E3] → [A2+(E3)] F#3 G3 (2D+1G 7-10F)
+    [[48, 1], [48, 0.5], [50, 0.5], [[48, 52], 1, { bassSustain: 1.5 }], [50, 0.5], [48, 0.5]],                                                    // Bar 10 (D7 → C):    C3 C3 D3 [C3+E3 9-10F] D3 C3
+    [[47, 0.5], [45, 0.5], [45, 1 / 3, { triplet: true }], [47, 1 / 3, { triplet: true }], [48, 1 / 3, { triplet: true }], [47, 1], [45, 1]],      // Bar 11 (G → D7):    単音で綺麗に歌う終止カデンツ!
+    [[43, 4]],                                                                                                                                     // Bar 12 (G):         G2~~~~ (澄んだ単音終止!)
   ];
   const SOLO_BACH_AIR_CHORDS = [
     'C → C/B', 'Am → D7', 'G → D7', 'G',
-    'G7 → G7/B', 'E7', 'Am → Am/G', 'Dm → D7',
-    'C → A7', 'D7', 'G → D7', 'G',
+    'G7 → G7/B', 'E7', 'Dm → Dm/C', 'G7',
+    'C → A7', 'D7 → C', 'G → D7', 'G',
   ];
 
-  // 3. Johann Pachelbel — Canon in D (Hybrid High-Position 2-Voice / Low-Register Clean Single Notes, 25 Bars)
-  // Original melody pitch kept 100% intact! Low bass notes raised 1 octave into crystal-clear 7-14F grips;
-  // Bars 12-16 mid/low dip flows as nimble single notes for natural position-change practice & zero mud!
+  // 3. Johann Pachelbel — Canon in D (1st & 2nd String Close Harmony + Single-Note Low Passages, 25 Bars)
+  // Original melody pitch kept 100% intact! ALL double-stops live strictly on 1st+2nd strings (6-14F, >= A2=45);
+  // lower passages (Bars 5-7, 12-16, 21-24) stay crystal-clear single notes with ZERO 3rd/4th string mud!
   const SOLO_CANON_BARS = [
-    // Section 1 (Bars 1-8): High-position singing theme with raised clear 7-12F counterpoint!
-    [[[50, 54], 2], [[45, 54], 2, { melodyTie: true }]],                                                                        // Bar 1  (D):   [D3+F#3] → [A2+(F#3)] (11-12F)
-    [[[45, 52], 2], [[49, 52], 2, { melodyTie: true }]],                                                                        // Bar 2  (A):   [A2+E3]  → [C#3+(E3)] (7-11F)
-    [[[47, 50], 2], [[42, 50], 2, { melodyTie: true }]],                                                                        // Bar 3  (Bm):  [B2+D3]  → [F#2+(D3)] (7-9F)
-    [[[42, 49], 2], [[45, 49], 2, { melodyTie: true }]],                                                                        // Bar 4  (F#m): [F#2+C#3]→ [A2+(C#3)] (9-12F)
-    [[[43, 47], 4]],                                                                                                            // Bar 5  (G):   [G2+B2]~~~~ (9-10F)
-    [[[42, 45], 4]],                                                                                                            // Bar 6  (D):   [F#2+A2]~~~~ (7-9F)
-    [[[43, 47], 4]],                                                                                                            // Bar 7  (G):   [G2+B2]~~~~ (9-10F)
-    [[[45, 49], 2], [[43, 49], 2, { melodyTie: true }]],                                                                        // Bar 8  (A7):  [A2+C#3] → [G2+(C#3) A7トライトーン!] (10-12F)
+    // Section 1 (Bars 1-8): High notes bloom in close 1st+2nd string 3rds/5ths; lower B2/A2 breathe as single notes!
+    [[[50, 54], 4]],                                                                                                            // Bar 1  (D):   [D3+F#3 3度]~~~~ (2D12+1G11)
+    [[[49, 52], 2], [[45, 52], 2, { melodyTie: true }]],                                                                        // Bar 2  (A):   [C#3+E3 3度] → [A2+(E3) 5度] (2D7-11+1G9)
+    [[[47, 50], 4]],                                                                                                            // Bar 3  (Bm):  [B2+D3 3度]~~~~ (2D9+1G7)
+    [[[45, 49], 4]],                                                                                                            // Bar 4  (F#m): [A2+C#3 3度]~~~~ (2D7+1G6)
+    [[47, 4]],                                                                                                                  // Bar 5  (G):   B2~~~~ (単音でスッキリ!)
+    [[45, 4]],                                                                                                                  // Bar 6  (D):   A2~~~~ (単音でスッキリ!)
+    [[47, 4]],                                                                                                                  // Bar 7  (G):   B2~~~~ (単音でスッキリ!)
+    [[[45, 49], 4]],                                                                                                            // Bar 8  (A):   [A2+C#3 3度]~~~~ (2D7+1G6・展開へ復帰!)
 
-    // Section 2 (Bars 9-16): High bars 9-11 sparkle with 2-note 5ths/6ths; low bars 12-16 flow cleanly in single notes!
-    [[[50, 57], 1, { bassSustain: 1.5 }], [54, 0.5], [55, 0.5], [[50, 57], 1, { bassSustain: 1.5 }], [54, 0.5], [55, 0.5]],     // Bar 9  (D):   [D3+A3 12-14F] F# G [D3+A3] F# G
-    [[[49, 57], 0.5, { bassSustain: 1.5 }], [45, 0.5], [47, 0.5], [49, 0.5], [50, 0.5], [52, 0.5], [54, 0.5], [55, 0.5]],       // Bar 10 (A):   [C#3+A3 11-14F] A B C# D E F# G
-    [[[47, 54], 1, { bassSustain: 1.5 }], [50, 0.5], [52, 0.5], [[47, 54], 1, { bassSustain: 1.5 }], [42, 0.5], [43, 0.5]],     // Bar 11 (Bm):  [B2+F#3 9-11F] D E [B2+F#3] F# G
-    [[45, 0.5], [47, 0.5], [45, 0.5], [43, 0.5], [45, 0.5], [42, 0.5], [43, 0.5], [45, 0.5]],                                   // Bar 12 (F#m): 単音（低〜中域を軽快に移動）
-    [[43, 1], [47, 0.5], [45, 0.5], [43, 1], [42, 0.5], [40, 0.5]],                                                             // Bar 13 (G):   単音（濁りのない単音ライン）
-    [[42, 0.5], [40, 0.5], [38, 0.5], [40, 0.5], [42, 0.5], [43, 0.5], [45, 0.5], [47, 0.5]],                                   // Bar 14 (D):   単音（D2から上行してハイポジションへ復帰!）
-    [[43, 1], [47, 0.5], [45, 0.5], [[43, 47], 1, { bassSustain: 1.5 }], [49, 0.5], [50, 0.5]],                                 // Bar 15 (G):   G B A → [G2+B2 9-10Fで2音復帰!] C# D
-    [[45, 0.5], [47, 0.5], [49, 0.5], [50, 0.5], [52, 0.5], [50, 0.5], [49, 0.5], [52, 0.5]],                                   // Bar 16 (A):   単音（クライマックスへ上行）
+    // Section 2 (Bars 9-16): High Bars 9-11 sparkle on 1st+2nd strings; Bars 12-16 flow cleanly in single notes!
+    [[[50, 57], 1, { bassSustain: 1.5 }], [54, 0.5], [55, 0.5], [[50, 57], 1, { bassSustain: 1.5 }], [54, 0.5], [55, 0.5]],     // Bar 9  (D):   [D3+A3 5度] F# G [D3+A3] F# G (12-14F)
+    [[[49, 57], 0.5, { bassSustain: 1.5 }], [45, 0.5], [47, 0.5], [49, 0.5], [50, 0.5], [52, 0.5], [54, 0.5], [55, 0.5]],       // Bar 10 (A):   [C#3+A3 6度] A B C# D E F# G (11-14F)
+    [[[47, 54], 1, { bassSustain: 1.5 }], [50, 0.5], [52, 0.5], [[47, 54], 1, { bassSustain: 1.5 }], [42, 0.5], [43, 0.5]],     // Bar 11 (Bm):  [B2+F#3 5度] D E [B2+F#3] F# G (9-11F)
+    [[45, 0.5], [47, 0.5], [45, 0.5], [43, 0.5], [45, 0.5], [42, 0.5], [43, 0.5], [45, 0.5]],                                   // Bar 12 (F#m): 単音（低〜中域）
+    [[43, 1], [47, 0.5], [45, 0.5], [43, 1], [42, 0.5], [40, 0.5]],                                                             // Bar 13 (G):   単音
+    [[42, 0.5], [40, 0.5], [38, 0.5], [40, 0.5], [42, 0.5], [43, 0.5], [45, 0.5], [47, 0.5]],                                   // Bar 14 (D):   単音
+    [[43, 1], [47, 0.5], [45, 0.5], [47, 1], [49, 0.5], [50, 0.5]],                                                             // Bar 15 (G):   単音
+    [[45, 0.5], [47, 0.5], [49, 0.5], [50, 0.5], [52, 0.5], [50, 0.5], [49, 0.5], [52, 0.5]],                                   // Bar 16 (A):   単音（ハイポジションへ上行!）
 
-    // Section 3 (Bars 17-24): High-Position Sequence Climax (all 7-12F clear 3rds & 5ths!)
-    [[[50, 54], 1, { bassSustain: 1.5 }], [50, 0.5], [52, 0.5], [[50, 54], 1, { bassSustain: 1.5 }], [50, 0.5], [52, 0.5]],     // Bar 17 (D):   [D3+F#3] D E [D3+F#3] D E
-    [[[45, 52], 1, { bassSustain: 1.5 }], [49, 0.5], [50, 0.5], [[45, 52], 1, { bassSustain: 1.5 }], [49, 0.5], [50, 0.5]],     // Bar 18 (A):   [A2+E3]  C# D [A2+E3]  C# D
-    [[[47, 50], 1, { bassSustain: 1.5 }], [47, 0.5], [49, 0.5], [[47, 50], 1, { bassSustain: 1.5 }], [47, 0.5], [49, 0.5]],     // Bar 19 (Bm):  [B2+D3]  B C# [B2+D3]  B C#
-    [[[42, 49], 1, { bassSustain: 1.5 }], [45, 0.5], [47, 0.5], [[45, 49], 1, { bassSustain: 1.5 }], [45, 0.5], [47, 0.5]],     // Bar 20 (F#m): [F#2+C#3]A B [A2+C#3] A B
-    [[[43, 47], 1, { bassSustain: 1.5 }], [43, 0.5], [45, 0.5], [[43, 47], 1, { bassSustain: 1.5 }], [43, 0.5], [45, 0.5]],     // Bar 21 (G):   [G2+B2]  G A [G2+B2]  G A
-    [[[42, 45], 1, { bassSustain: 1.5 }], [42, 0.5], [43, 0.5], [[42, 45], 1, { bassSustain: 1.5 }], [42, 0.5], [43, 0.5]],     // Bar 22 (D):   [F#2+A2] F# G [F#2+A2] F# G
-    [[[43, 47], 1, { bassSustain: 1.5 }], [43, 0.5], [45, 0.5], [[43, 47], 1, { bassSustain: 1.5 }], [49, 0.5], [50, 0.5]],     // Bar 23 (G):   [G2+B2]  G A [G2+B2]  C# D
+    // Section 3 (Bars 17-24): High Sequence Bars 17-20 in close 1st+2nd string 3rds; lower 21-24 crisp single notes!
+    [[[50, 54], 1, { bassSustain: 1.5 }], [50, 0.5], [52, 0.5], [[50, 54], 1, { bassSustain: 1.5 }], [50, 0.5], [52, 0.5]],     // Bar 17 (D):   [D3+F#3 3度] D E [D3+F#3] D E
+    [[[49, 52], 1, { bassSustain: 1.5 }], [49, 0.5], [50, 0.5], [[45, 52], 1, { bassSustain: 1.5 }], [49, 0.5], [50, 0.5]],     // Bar 18 (A):   [C#3+E3 3度] C# D [A2+E3 5度] C# D
+    [[[47, 50], 1, { bassSustain: 1.5 }], [47, 0.5], [49, 0.5], [[47, 50], 1, { bassSustain: 1.5 }], [47, 0.5], [49, 0.5]],     // Bar 19 (Bm):  [B2+D3 3度]  B C# [B2+D3] B C#
+    [[[45, 49], 1, { bassSustain: 1.5 }], [45, 0.5], [47, 0.5], [[45, 49], 1, { bassSustain: 1.5 }], [45, 0.5], [47, 0.5]],     // Bar 20 (F#m): [A2+C#3 3度] A B [A2+C#3] A B
+    [[47, 1], [43, 0.5], [45, 0.5], [47, 1], [43, 0.5], [45, 0.5]],                                                             // Bar 21 (G):   単音（低〜中域をクリアに）
+    [[45, 1], [42, 0.5], [43, 0.5], [45, 1], [42, 0.5], [43, 0.5]],                                                             // Bar 22 (D):   単音
+    [[47, 1], [43, 0.5], [45, 0.5], [47, 1], [49, 0.5], [50, 0.5]],                                                             // Bar 23 (G):   単音
     [[45, 0.5], [47, 0.5], [49, 0.5], [50, 0.5], [47, 0.5], [49, 0.5], [50, 0.5], [52, 0.5]],                                   // Bar 24 (A):   単音フィナーレ駆け上がり!
 
-    // Finale (Bar 25): Crystal-clear high-register 6th tonic resolution (F#2 + D3 at 7-9F!)
-    [[[42, 50], 4]],                                                                                                            // Bar 25 (D):   [F#2+D3]~~~~ (7-9F)
+    // Finale (Bar 25): Pure 1st+2nd string resolution (A2 + D3 at 2D 7F + 1G 7F!)
+    [[[45, 50], 4]],                                                                                                            // Bar 25 (D):   [A2+D3]~~~~ (2D7+1G7)
   ];
 
   // =========================================================================
@@ -3984,13 +3987,14 @@ window.BASS_COURSES = (function () {
           id: 'solo_ode_to_joy',
           kind: 'fixed',
           isPolyphonic: true,
-          minDoubleStopFret: 7,
-          label: '1. 歓喜の歌（ハイポジション3度・5度ハモリ・16小節）',
-          desc: 'Dメジャー原曲キー（7〜14F）・濁りのないハイポジションで3度下ハモリ＋5度・6度を織り交ぜた入門ソロ',
+          minDoubleStopFret: 6,
+          doubleStopStrings: [0, 1],
+          label: '1. 歓喜の歌（1・2弦3度ハモリ・16小節）',
+          desc: 'Dメジャー原曲キー（1・2弦 7〜16F）・3〜4弦の濁りを完全に排した澄んだ3度・5度ハモリ入門ソロ',
           fixedKeyId: 'D_maj',
           fixedKeyLabel: 'Dメジャー（原曲キー・固定）',
           maxFret: 21,
-          fretRange: [7, 14],
+          fretRange: [7, 16],
           bars: SOLO_ODE_TO_JOY_BARS,
           chords: SOLO_ODE_TO_JOY_CHORDS,
           defaultBpm: 84,
@@ -4003,9 +4007,10 @@ window.BASS_COURSES = (function () {
           id: 'solo_bach_air',
           kind: 'fixed',
           isPolyphonic: true,
-          minDoubleStopFret: 7,
-          label: '2. G線上のアリア（ハイポジション2声ハモリ・12小節）',
-          desc: 'Cメジャー固定・原曲の主旋律のまま、ローポジションを避けて7〜12Fの澄んだ2分音符ハモリを添えた2声編曲',
+          minDoubleStopFret: 6,
+          doubleStopStrings: [0, 1],
+          label: '2. G線上のアリア（1・2弦2声ハモリ・12小節）',
+          desc: 'Cメジャー固定・原曲の主旋律そのまま、高い帯域だけ1・2弦（7〜12F）で澄んだ2分音符ハモリを添えた編曲',
           fixedKeyId: 'C_maj',
           fixedKeyLabel: 'Cメジャー（固定）',
           maxFret: 21,
@@ -4022,13 +4027,14 @@ window.BASS_COURSES = (function () {
           id: 'solo_canon',
           kind: 'fixed',
           isPolyphonic: true,
-          minDoubleStopFret: 7,
-          label: '3. パッヘルベル：カノン（ハイ2音＋中低単音・25小節）',
-          desc: 'Dメジャー原曲キー固定・7〜14Fは澄んだ2音ハーモニー、低音に下りる12〜16小節は単音で弾くハイブリッド編曲',
+          minDoubleStopFret: 6,
+          doubleStopStrings: [0, 1],
+          label: '3. パッヘルベル：カノン（1・2弦ハモリ＋単音・25小節）',
+          desc: 'Dメジャー原曲キー固定・高い主旋律は1・2弦（6〜14F）の3度・5度ハモリ、低音部は澄んだ単音で弾く編曲',
           fixedKeyId: 'D_maj',
           fixedKeyLabel: 'Dメジャー（原曲キー・固定）',
           maxFret: 21,
-          fretRange: [7, 14],
+          fretRange: [6, 14],
           bars: SOLO_CANON_BARS,
           chords: CANON_CHORDS,
           defaultBpm: 96,

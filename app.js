@@ -559,7 +559,11 @@ function buildSingleScoreChunk(item) {
       ? getKeyScaleById(item.fixedKeyId)
       : getKeyScaleBySig(keySig, false);
     fretRange = item.fretRange || [0, maxFret];
-    fingeringOptions = { maxFret, minDoubleStopFret: item.minDoubleStopFret || 0 };
+    fingeringOptions = {
+      maxFret,
+      minDoubleStopFret: item.minDoubleStopFret || 0,
+      doubleStopStrings: item.doubleStopStrings || null,
+    };
     chords = item.chords
       ? (shift ? item.chords.map(c => transposeChordSymbol(c, shift, preferFlat)) : item.chords.slice())
       : null;
@@ -947,7 +951,7 @@ function playBassNote(midi, fullDurationSec = 0.5, options = {}) {
       // Gentle highpass to prevent low-mid mud when two strings resonate together
       const hp = ctx.createBiquadFilter();
       hp.type = 'highpass';
-      hp.frequency.setValueAtTime(95, now);
+      hp.frequency.setValueAtTime(110, now);
       filter.connect(hp).connect(amp).connect(ctx.destination);
     } else {
       filter.connect(amp).connect(ctx.destination);
@@ -3253,7 +3257,7 @@ function updateContextControlsUI() {
   if (fixedScoreText && isFixed) {
     const mf = item.maxFret || 21;
     if (item.isPolyphonic) {
-      fixedScoreText.textContent = `ハイポジション2音ポリフォニー（7F〜・低域は単音・${mf}F拡張）`;
+      fixedScoreText.textContent = `1・2弦限定 2音ポリフォニー（3・4弦の濁り回避・${mf}F拡張）`;
     } else {
       fixedScoreText.textContent = mf >= 24
         ? 'おまけ全曲版（24F拡張・最高音G4対応）'
