@@ -615,9 +615,70 @@ window.BASS_COURSES = (function () {
         const fretted = all.filter(p => p.fret >= 1);
         if (fretted.length > 0) all = fretted;
       }
-      const cands = all.length > 0 ? all : [{ stringIdx: 3, stringNum: 4, fret: 0 }];
-      noteIndices.push(i);
-      candLists.push(cands);
+      const primaryCands = all.length > 0 ? all : [{ stringIdx: 3, stringNum: 4, fret: 0 }];
+
+      if (ev.extraNotes && ev.extraNotes.length > 0) {
+        // Double-stop / Polyphony: build physically playable multi-string grip candidates!
+        const ex = ev.extraNotes[0];
+        let exAll = getPositions(ex.midi, maxFret);
+        if (allowedStrings) {
+          const ef = exAll.filter(p => allowedStrings.includes(p.stringIdx));
+          if (ef.length > 0) exAll = ef;
+        }
+        if (avoidOpenStrings) {
+          const efr = exAll.filter(p => p.fret >= 1);
+          if (efr.length > 0) exAll = efr;
+        }
+        if (exAll.length === 0) exAll = [{ stringIdx: 3, stringNum: 4, fret: 0 }];
+
+        const pairs = [];
+        for (const pHi of primaryCands) {
+          for (const pLo of exAll) {
+            if (pHi.stringIdx === pLo.stringIdx) continue; // impossible on same string
+            const bothFretted = pHi.fret > 0 && pLo.fret > 0;
+            const span = bothFretted ? Math.abs(pHi.fret - pLo.fret) : 0;
+            if (bothFretted && span > 4) continue; // physically unreachable stretch
+            let gripCost = 0;
+            if (pLo.stringIdx < pHi.stringIdx) gripCost += 4.5; // prefer lower pitch on thicker string
+            if (bothFretted) {
+              gripCost += span * 0.9 + (span === 4 ? 2.5 : 0);
+            } else if (pLo.fret === 0) {
+              gripCost -= 1.2; // open-string pedal bass is super ergonomic & resonant!
+            }
+            const anchorFret = pHi.fret > 0 ? pHi.fret : pLo.fret;
+            pairs.push({
+              stringIdx: pHi.stringIdx,
+              stringNum: pHi.stringNum,
+              fret: pHi.fret,
+              anchorFret,
+              gripCost,
+              extraPos: [pLo],
+            });
+          }
+        }
+        // Fallback if extreme edge case had no pair <= 4 frets
+        if (pairs.length === 0) {
+          for (const pHi of primaryCands) {
+            for (const pLo of exAll) {
+              if (pHi.stringIdx !== pLo.stringIdx) {
+                pairs.push({
+                  stringIdx: pHi.stringIdx,
+                  stringNum: pHi.stringNum,
+                  fret: pHi.fret,
+                  anchorFret: pHi.fret > 0 ? pHi.fret : pLo.fret,
+                  gripCost: 10 + Math.abs(pHi.fret - pLo.fret),
+                  extraPos: [pLo],
+                });
+              }
+            }
+          }
+        }
+        noteIndices.push(i);
+        candLists.push(pairs.length > 0 ? pairs : primaryCands);
+      } else {
+        noteIndices.push(i);
+        candLists.push(primaryCands);
+      }
     }
     if (noteIndices.length === 0) return;
 
@@ -626,7 +687,7 @@ window.BASS_COURSES = (function () {
     const back = Array.from({ length: N }, (_, i) => new Int32Array(candLists[i].length).fill(-1));
 
     function posPenalty(p, ev) {
-      let cost = 0;
+      let cost = p.gripCost || 0;
       if (ev && ev.homeFret !== undefined) {
         const boxMin = Math.max(avoidOpenStrings ? 1 : 0, ev.homeFret - 1);
         const boxMax = Math.min(maxFret, ev.homeFret + 3);
@@ -647,6 +708,12 @@ window.BASS_COURSES = (function () {
         cost += 2.4;
       }
       cost += p.fret * 0.08;
+      if (p.extraPos) {
+        for (const ep of p.extraPos) {
+          if (ep.fret > zMax) cost += (ep.fret - zMax) * (outOfRangeWeight * 0.6);
+          cost += ep.fret * 0.05;
+        }
+      }
       return cost;
     }
 
@@ -661,17 +728,21 @@ window.BASS_COURSES = (function () {
       const curEv = events[noteIndices[i]];
       for (let c = 0; c < curCands.length; c++) {
         const cur = curCands[c];
+        const curAnchor = cur.anchorFret !== undefined ? cur.anchorFret : cur.fret;
         const baseCost = posPenalty(cur, curEv);
         let best = Infinity;
         let bestPrev = 0;
         for (let p = 0; p < prevCands.length; p++) {
           const prev = prevCands[p];
-          const fretDist = (cur.fret === 0 || prev.fret === 0)
-            ? Math.abs(cur.fret - prev.fret) * 0.35
-            : Math.abs(cur.fret - prev.fret) * 1.25;
+          const prevAnchor = prev.anchorFret !== undefined ? prev.anchorFret : prev.fret;
+          const fretDist = (curAnchor === 0 || prevAnchor === 0)
+            ? Math.abs(curAnchor - prevAnchor) * 0.35
+            : Math.abs(curAnchor - prevAnchor) * 1.25;
           const strDist = Math.abs(cur.stringIdx - prev.stringIdx) * 0.85;
-          const shiftPenalty = (cur.fret > 0 && prev.fret > 0 && Math.abs(cur.fret - prev.fret) > 4) ? 2.5 : 0;
-          const total = dp[i - 1][p] + baseCost + fretDist + strDist + shiftPenalty;
+          const shiftPenalty = (curAnchor > 0 && prevAnchor > 0 && Math.abs(curAnchor - prevAnchor) > 4) ? 2.5 : 0;
+          // If melody is tied across double-stops, strongly keep the melody finger on the EXACT same string/fret!
+          const tieMismatch = (curEv && (curEv.melodyTie || curEv.tieFromPrev) && (cur.stringIdx !== prev.stringIdx || cur.fret !== prev.fret)) ? 24.0 : 0;
+          const total = dp[i - 1][p] + baseCost + fretDist + strDist + shiftPenalty + tieMismatch;
           if (total < best) {
             best = total;
             bestPrev = p;
@@ -700,6 +771,13 @@ window.BASS_COURSES = (function () {
       ev.stringIdx = pos.stringIdx;
       ev.stringNum = pos.stringNum;
       ev.fret = pos.fret;
+      if (ev.extraNotes && pos.extraPos) {
+        for (let k = 0; k < ev.extraNotes.length && k < pos.extraPos.length; k++) {
+          ev.extraNotes[k].stringIdx = pos.extraPos[k].stringIdx;
+          ev.extraNotes[k].stringNum = pos.extraPos[k].stringNum;
+          ev.extraNotes[k].fret = pos.extraPos[k].fret;
+        }
+      }
     }
   }
 
@@ -1197,34 +1275,62 @@ window.BASS_COURSES = (function () {
   // Authentic Public-Domain Score Builders (Classical & Method Etudes)
   // =========================================================================
   function buildFixedEvents(bars) {
-    // bars: array of measures, each measure is array of [midiOrNull, duration, opts?]
-    // opts.tie = true ties this note seamlessly from the immediately preceding note of the same pitch
+    // bars: array of measures, each measure is array of [midiOrArrayOrNull, duration, opts?]
+    //   - Single note: [midi, dur, opts?]
+    //   - Double-stop / Polyphony: [[lowMidi, highMidi], dur, opts?]
+    //   - opts.tie = true ties the entire single note from immediately preceding same pitch
+    //   - opts.melodyTie = true keeps upper melody singing seamlessly while bass/harmony note changes!
     const events = [];
     for (let m = 0; m < bars.length; m++) {
       let beat = m * 4;
       for (const entry of bars[m]) {
-        const midi = entry[0];
+        const rawMidi = entry[0];
         const dur = entry[1];
         const opts = entry[2] || null;
-        if (midi === null) {
-          events.push({ startBeat: beat, duration: dur, isRest: true, midi: null, tieFromPrev: false, isTriplet: false });
+        if (rawMidi === null) {
+          events.push({ startBeat: beat, duration: dur, isRest: true, midi: null, tieFromPrev: false, melodyTie: false, isTriplet: false });
+        } else if (Array.isArray(rawMidi)) {
+          const sorted = rawMidi.map(v => {
+            let s = v;
+            while (s < 28) s += 12;
+            return s;
+          }).sort((a, b) => a - b);
+          const highMidi = sorted[sorted.length - 1];
+          const extraNotes = sorted.slice(0, -1).map(lm => ({
+            midi: lm,
+            sustainBeats: (opts && opts.bassSustain) ? opts.bassSustain : dur,
+          }));
+          const tieFromPrev = Boolean(opts && opts.tie);
+          const melodyTie = Boolean(opts && opts.melodyTie);
+          const isTriplet = Boolean(opts && opts.triplet);
+          events.push({
+            startBeat: beat,
+            duration: dur,
+            isRest: false,
+            midi: highMidi,
+            extraNotes,
+            tieFromPrev,
+            melodyTie,
+            isTriplet,
+          });
         } else {
-          let safeMidi = midi;
+          let safeMidi = rawMidi;
           while (safeMidi < 28) safeMidi += 12;
           const tieFromPrev = Boolean(opts && opts.tie);
+          const melodyTie = Boolean(opts && opts.melodyTie);
           const isTriplet = Boolean(opts && opts.triplet);
-          events.push({ startBeat: beat, duration: dur, isRest: false, midi: safeMidi, tieFromPrev, isTriplet });
+          events.push({ startBeat: beat, duration: dur, isRest: false, midi: safeMidi, tieFromPrev, melodyTie, isTriplet });
         }
         beat += dur;
       }
     }
-    // Precompute sustainBeats on each attack note by summing any immediately following tied notes
+    // Precompute sustainBeats on each attack note by summing any immediately following tied melody notes
     for (let i = 0; i < events.length; i++) {
       const ev = events[i];
-      if (ev.isRest || ev.tieFromPrev) continue;
+      if (ev.isRest || ev.tieFromPrev || ev.melodyTie) continue;
       let totalSustain = ev.duration;
       let j = i + 1;
-      while (j < events.length && !events[j].isRest && events[j].tieFromPrev && events[j].midi === ev.midi) {
+      while (j < events.length && !events[j].isRest && (events[j].tieFromPrev || events[j].melodyTie) && events[j].midi === ev.midi) {
         totalSustain += events[j].duration;
         j++;
       }
@@ -1400,6 +1506,99 @@ window.BASS_COURSES = (function () {
     'C', 'G7', 'C → G7', 'C',
     'G7 → C', 'G7 → C', 'G7', 'C → G7',
     'C', 'G7', 'C → G7', 'C',
+  ];
+
+  // =========================================================================
+  // 4th Course: Solo Bass Repertoire — Polyphony / Double-Stop Arrangements!
+  // Every double-stop [bassMidi, melodyMidi] uses ergonomic 4-string grips:
+  //   - Open-string pedal bass (E1=28, A1=33, D2=38, G2=43) + upper melody
+  //   - Classic 10th / Octave / 5th / 6th double-stops (0-3 fret span, zero mud!)
+  // =========================================================================
+
+  // 1. Beethoven — Ode to Joy (Solo Bass Double-Stop in G Major, 0-7F, 16 Bars)
+  // Melody G2(43)..D3(50) on 1st string + Open E/A/D/G & Major 10th (4E 3F + 1G 4F) grips!
+  const SOLO_ODE_TO_JOY_BARS = [
+    [[[31, 47], 1, { bassSustain: 2 }], [47, 1], [48, 1], [[38, 50], 1]],                      // Bar 1  (G):       [G1+B2] B C [D2+D3]
+    [[[38, 50], 1, { bassSustain: 2 }], [48, 1], [[31, 47], 1], [[38, 45], 1]],                // Bar 2  (G → D7):  [D2+D3] C [G1+B2] [D2+A2]
+    [[[31, 43], 1, { bassSustain: 2 }], [43, 1], [[38, 45], 1], [[28, 47], 1]],                // Bar 3  (G → Em):  [G1+G2] G [D2+A2] [E1+B2]
+    [[[31, 47], 1.5, { bassSustain: 2 }], [45, 0.5], [[38, 45], 2]],                           // Bar 4  (G → D7):  [G1+B2]. A [D2+A2]—
+    [[[31, 47], 1, { bassSustain: 2 }], [47, 1], [48, 1], [[38, 50], 1]],                      // Bar 5  (G):       [G1+B2] B C [D2+D3]
+    [[[38, 50], 1, { bassSustain: 2 }], [48, 1], [[31, 47], 1], [[38, 45], 1]],                // Bar 6  (G → D7):  [D2+D3] C [G1+B2] [D2+A2]
+    [[[31, 43], 1, { bassSustain: 2 }], [43, 1], [[38, 45], 1], [[31, 47], 1]],                // Bar 7  (G → D7):  [G1+G2] G [D2+A2] [G1+B2]
+    [[[38, 45], 1.5, { bassSustain: 2 }], [43, 0.5], [[31, 43], 2]],                           // Bar 8  (D7 → G):  [D2+A2]. G [G1+G2]—
+    [[[38, 45], 1, { bassSustain: 2 }], [45, 1], [[31, 47], 1], [[31, 43], 1]],                // Bar 9  (D7 → G):  [D2+A2] A [G1+B2] [G1+G2]
+    [[[38, 45], 1, { bassSustain: 2 }], [47, 0.5], [48, 0.5], [[31, 47], 1], [[31, 43], 1]],   // Bar 10 (D7 → G):  [D2+A2] B C [G1+B2] [G1+G2]
+    [[[38, 45], 1, { bassSustain: 2 }], [47, 0.5], [48, 0.5], [[28, 47], 1], [[38, 45], 1]],   // Bar 11 (D7 → Em): [D2+A2] B C [E1+B2] [D2+A2]
+    [[[36, 43], 1], [[38, 45], 1], [[33, 38], 1], [[31, 47], 1]],                              // Bar 12 (C → D7):  [C2+G2] [D2+A2] [A1+D2] [G1+B2]
+    [[[31, 47], 2], [48, 1], [[38, 50], 1]],                                                   // Bar 13 (G):       [G1+B2]— C [D2+D3]
+    [[[38, 50], 1, { bassSustain: 2 }], [48, 1], [[31, 47], 1], [[38, 45], 1]],                // Bar 14 (G → D7):  [D2+D3] C [G1+B2] [D2+A2]
+    [[[31, 43], 1, { bassSustain: 2 }], [43, 1], [[38, 45], 1], [[31, 47], 1]],                // Bar 15 (G → D7):  [G1+G2] G [D2+A2] [G1+B2]
+    [[[38, 45], 1.5, { bassSustain: 2 }], [43, 0.5], [[31, 43], 2]],                           // Bar 16 (D7 → G):  [D2+A2]. G [G1+G2]—
+  ];
+  const SOLO_ODE_TO_JOY_CHORDS = [
+    'G', 'G → D7', 'G → Em', 'G → D7',
+    'G', 'G → D7', 'G → D7', 'D7 → G',
+    'D7 → G', 'D7 → G', 'D7 → Em', 'C → D7',
+    'G', 'G → D7', 'G → D7', 'D7 → G',
+  ];
+
+  // 2. J.S. Bach — Air on the G String (2-Voice Baroque Polyphony in C Major, 12 Bars)
+  // Descending Bach bassline (C -> B -> A -> D -> G) moving underneath tied upper melody!
+  const SOLO_BACH_AIR_BARS = [
+    [[[36, 52], 2], [[35, 52], 2, { melodyTie: true }]],                                                                                                                // Bar 1  (C → C/B):   [C2+E3] → [B1+(E3)]
+    [[[33, 52], 1, { melodyTie: true, bassSustain: 2 }], [57, 0.5], [53, 0.5], [[38, 50], 0.5, { bassSustain: 2 }], [48, 0.5], [47, 0.5], [48, 0.5]],                   // Bar 2  (Am → D7):   [A1+(E3)] A3 F3 [D2+D3] C3 B2 C3
+    [[[31, 47], 2], [[38, 47], 1, { melodyTie: true }], [[38, 45], 1]],                                                                                                 // Bar 3  (G → D7):    [G1+B2] → [D2+(B2)] [D2+A2]
+    [[[31, 43], 2], [[35, 43], 2, { melodyTie: true }]],                                                                                                                // Bar 4  (G → G/B):   [G1+G2] → [B1+(G2)]
+    [[[43, 55], 2], [[47, 55], 2, { melodyTie: true }]],                                                                                                                // Bar 5  (G7 → G7/B): [G2+G3] → [B2+(G3)]
+    [[[28, 55], 0.5, { melodyTie: true, bassSustain: 2 }], [52, 0.5], [46, 0.5], [45, 0.5], [[40, 50], 0.5, { bassSustain: 2 }], [49, 0.5], [55, 0.5], [53, 0.5]],      // Bar 6  (E7):        [E1+(G3)] E3 Bb2 A2 [E2+D3] C#3 G3 F3
+    [[[33, 53], 2], [[43, 53], 2, { melodyTie: true }]],                                                                                                                // Bar 7  (Am → Am/G): [A1+F3] → [G2+(F3)]
+    [[[38, 53], 0.5, { melodyTie: true, bassSustain: 2 }], [50, 0.5], [45, 0.5], [43, 0.5], [[38, 48], 0.5, { bassSustain: 2 }], [47, 0.5], [53, 0.5], [52, 0.5]],      // Bar 8  (D7):        [D2+(F3)] D3 A2 G2 [D2+C3] B2 F3 E3
+    [[[36, 52], 2], [[33, 52], 1, { melodyTie: true }], [54, 0.5], [55, 0.5]],                                                                                          // Bar 9  (C → A7):    [C2+E3] → [A1+(E3)] F#3 G3
+    [[[38, 48], 1, { bassSustain: 2 }], [48, 0.5], [50, 0.5], [[38, 52], 1, { bassSustain: 2 }], [50, 0.5], [48, 0.5]],                                                 // Bar 10 (D7):        [D2+C3] C3 D3 [D2+E3] D3 C3
+    [[[38, 47], 0.5, { bassSustain: 2 }], [45, 0.5], [45, 1 / 3, { triplet: true }], [47, 1 / 3, { triplet: true }], [48, 1 / 3, { triplet: true }], [[38, 47], 1], [[38, 45], 1]], // Bar 11 (G/D → D7): [D2+B2] A2 [A2 B2 C3] [D2+B2] [D2+A2]
+    [[[31, 43], 4]],                                                                                                                                                    // Bar 12 (G):         [G1+G2]~~~~
+  ];
+  const SOLO_BACH_AIR_CHORDS = [
+    'C → C/B', 'Am → D7', 'G → D7', 'G → G/B',
+    'G7 → G7/B', 'E7', 'Am → Am/G', 'D7',
+    'C → A7', 'D7', 'G/D → D7', 'G',
+  ];
+
+  // 3. Johann Pachelbel — Canon in D (Solo Bass Polyphony & Ground Bass Double-Stops, 25 Bars)
+  // Iconic Ground Bass (D - A - B - F# - G - D - G - A) fused with the complete 25-bar melody!
+  const SOLO_CANON_BARS = [
+    // Section 1 (Bars 1-8): Singing theme with 2-beat bass/chord counterpoint underneath!
+    [[[38, 54], 2], [[33, 54], 2, { melodyTie: true }]],                                                                                      // Bar 1  (D):   [D2+F#3] → [A1+(F#3)]
+    [[[33, 52], 2], [[40, 52], 2, { melodyTie: true }]],                                                                                      // Bar 2  (A):   [A1+E3]  → [E2+(E3)]
+    [[[35, 50], 2], [[42, 50], 2, { melodyTie: true }]],                                                                                      // Bar 3  (Bm):  [B1+D3]  → [F#2+(D3)]
+    [[[42, 49], 2], [[33, 49], 2, { melodyTie: true }]],                                                                                      // Bar 4  (F#m): [F#2+C#3]→ [A1+(C#3)]
+    [[[31, 47], 2], [[38, 47], 2, { melodyTie: true }]],                                                                                      // Bar 5  (G):   [G1+B2]  → [D2+(B2)]
+    [[[38, 45], 2], [[30, 45], 2, { melodyTie: true }]],                                                                                      // Bar 6  (D):   [D2+A2]  → [F#1+(A2)]
+    [[[31, 47], 2], [[38, 47], 2, { melodyTie: true }]],                                                                                      // Bar 7  (G):   [G1+B2]  → [D2+(B2)]
+    [[[33, 49], 2], [[40, 49], 2, { melodyTie: true }]],                                                                                      // Bar 8  (A):   [A1+C#3] → [E2+(C#3)]
+
+    // Section 2 (Bars 9-16): Cascading 8th-note melody anchored by Ground Bass double-stops!
+    [[[38, 57], 1, { bassSustain: 2 }], [54, 0.5], [55, 0.5], [[38, 57], 1, { bassSustain: 2 }], [54, 0.5], [55, 0.5]],                       // Bar 9  (D):   [D2+A3] F# G [D2+A3] F# G
+    [[[33, 57], 0.5, { bassSustain: 2 }], [45, 0.5], [47, 0.5], [49, 0.5], [50, 0.5], [52, 0.5], [54, 0.5], [55, 0.5]],                       // Bar 10 (A):   [A1+A3] A B C# D E F# G
+    [[[47, 54], 1, { bassSustain: 2 }], [50, 0.5], [52, 0.5], [[47, 54], 1, { bassSustain: 2 }], [42, 0.5], [43, 0.5]],                       // Bar 11 (Bm):  [B2+F#3] D E [B2+F#3] F# G
+    [[[30, 45], 0.5, { bassSustain: 2 }], [47, 0.5], [45, 0.5], [43, 0.5], [45, 0.5], [42, 0.5], [43, 0.5], [45, 0.5]],                       // Bar 12 (F#m): [F#1+A2] B A G A F# G A
+    [[[31, 43], 1, { bassSustain: 2 }], [47, 0.5], [45, 0.5], [[31, 43], 1, { bassSustain: 2 }], [42, 0.5], [40, 0.5]],                       // Bar 13 (G):   [G1+G2] B A [G1+G2] F# E
+    [[[38, 42], 0.5, { bassSustain: 2 }], [40, 0.5], [38, 0.5], [40, 0.5], [42, 0.5], [43, 0.5], [45, 0.5], [47, 0.5]],                       // Bar 14 (D):   [D2+F#2] E D E F# G A B
+    [[[31, 43], 1, { bassSustain: 2 }], [47, 0.5], [45, 0.5], [[31, 47], 1, { bassSustain: 2 }], [49, 0.5], [50, 0.5]],                       // Bar 15 (G):   [G1+G2] B A [G1+B2] C# D
+    [[[33, 45], 0.5, { bassSustain: 2 }], [47, 0.5], [49, 0.5], [50, 0.5], [52, 0.5], [50, 0.5], [49, 0.5], [52, 0.5]],                       // Bar 16 (A):   [A1+A2] B C# D E D C# E
+
+    // Section 3 (Bars 17-24): Sequence Climax with Beat 1 & Beat 3 Ground-Bass Double-Stops!
+    [[[38, 54], 1, { bassSustain: 2 }], [50, 0.5], [52, 0.5], [[38, 54], 1, { bassSustain: 2 }], [50, 0.5], [52, 0.5]],                       // Bar 17 (D):   [D2+F#3] D E [D2+F#3] D E
+    [[[33, 52], 1, { bassSustain: 2 }], [49, 0.5], [50, 0.5], [[33, 52], 1, { bassSustain: 2 }], [49, 0.5], [50, 0.5]],                       // Bar 18 (A):   [A1+E3]  C# D [A1+E3]  C# D
+    [[[35, 50], 1, { bassSustain: 2 }], [47, 0.5], [49, 0.5], [[35, 50], 1, { bassSustain: 2 }], [47, 0.5], [49, 0.5]],                       // Bar 19 (Bm):  [B1+D3]  B C# [B1+D3]  B C#
+    [[[42, 49], 1, { bassSustain: 2 }], [45, 0.5], [47, 0.5], [[33, 49], 1, { bassSustain: 2 }], [45, 0.5], [47, 0.5]],                       // Bar 20 (F#m): [F#2+C#3]A B [A1+C#3] A B
+    [[[31, 47], 1, { bassSustain: 2 }], [43, 0.5], [45, 0.5], [[38, 47], 1, { bassSustain: 2 }], [43, 0.5], [45, 0.5]],                       // Bar 21 (G):   [G1+B2]  G A [D2+B2]  G A
+    [[[38, 45], 1, { bassSustain: 2 }], [42, 0.5], [43, 0.5], [[30, 45], 1, { bassSustain: 2 }], [42, 0.5], [43, 0.5]],                       // Bar 22 (D):   [D2+A2]  F# G [F#1+A2] F# G
+    [[[31, 47], 1, { bassSustain: 2 }], [43, 0.5], [45, 0.5], [[38, 47], 1, { bassSustain: 2 }], [49, 0.5], [50, 0.5]],                       // Bar 23 (G):   [G1+B2]  G A [D2+B2]  C# D
+    [[[33, 45], 0.5, { bassSustain: 2 }], [47, 0.5], [49, 0.5], [50, 0.5], [[33, 47], 0.5, { bassSustain: 2 }], [49, 0.5], [50, 0.5], [52, 0.5]], // Bar 24 (A): [A1+A2] B C# D [A1+B2] C# D E
+
+    // Finale (Bar 25): Grand Ringing D Octave Resolution!
+    [[[38, 50], 4]],                                                                                                                          // Bar 25 (D):   [D2+D3]~~~~
   ];
 
   // =========================================================================
@@ -1618,9 +1817,12 @@ window.BASS_COURSES = (function () {
   function transposeBars(bars, semitones) {
     if (!semitones) return bars;
     return bars.map(measure =>
-      measure.map(([midi, dur, opts]) =>
-        opts ? [midi === null ? null : midi + semitones, dur, opts] : [midi === null ? null : midi + semitones, dur]
-      )
+      measure.map(([midi, dur, opts]) => {
+        const shifted = midi === null
+          ? null
+          : (Array.isArray(midi) ? midi.map(v => v + semitones) : midi + semitones);
+        return opts ? [shifted, dur, opts] : [shifted, dur];
+      })
     );
   }
 
@@ -3761,6 +3963,66 @@ window.BASS_COURSES = (function () {
           keySig: 1,
           fixedShift: 0,
           staffOctaveShift: -12,
+          preferFlat: false,
+        },
+      ],
+    },
+    {
+      id: 'solo',
+      label: 'ソロ課題曲',
+      items: [
+        {
+          id: 'solo_ode_to_joy',
+          kind: 'fixed',
+          isPolyphonic: true,
+          label: '1. 歓喜の歌（2音ダブルストップ入門・16小節）',
+          desc: 'Gメジャー固定（0〜7F）・開放弦ルート＆定番10度ダブルストップ（4弦3F＋1弦4F）で弾く入門ソロベース',
+          fixedKeyId: 'G_maj',
+          fixedKeyLabel: 'Gメジャー（ソロ最適キー・固定）',
+          maxFret: 21,
+          fretRange: [0, 7],
+          bars: SOLO_ODE_TO_JOY_BARS,
+          chords: SOLO_ODE_TO_JOY_CHORDS,
+          defaultBpm: 84,
+          keySig: 1,
+          fixedShift: 0,
+          staffOctaveShift: 0,
+          preferFlat: false,
+        },
+        {
+          id: 'solo_bach_air',
+          kind: 'fixed',
+          isPolyphonic: true,
+          label: '2. G線上のアリア（2声ポリフォニー・12小節）',
+          desc: 'Cメジャー固定・伸びる主旋律の下でバッハの名下行ベースライン（C→B→A→D→G）が動く2声ソロ編曲',
+          fixedKeyId: 'C_maj',
+          fixedKeyLabel: 'Cメジャー（固定）',
+          maxFret: 21,
+          fretRange: [0, 14],
+          bars: SOLO_BACH_AIR_BARS,
+          chords: SOLO_BACH_AIR_CHORDS,
+          defaultBpm: 66,
+          keySig: 0,
+          fixedShift: 0,
+          staffOctaveShift: 0,
+          preferFlat: false,
+        },
+        {
+          id: 'solo_canon',
+          kind: 'fixed',
+          isPolyphonic: true,
+          label: '3. パッヘルベル：カノン（2音ソロ完全版・25小節）',
+          desc: 'Dメジャー原曲キー固定・カノン進行の低音（D-A-B-F♯-G-D-G-A）と主旋律を同時弾きで奏でるデモ名曲',
+          fixedKeyId: 'D_maj',
+          fixedKeyLabel: 'Dメジャー（原曲キー・固定）',
+          maxFret: 21,
+          fretRange: [0, 14],
+          bars: SOLO_CANON_BARS,
+          chords: CANON_CHORDS,
+          defaultBpm: 96,
+          keySig: 2,
+          fixedShift: 0,
+          staffOctaveShift: 0,
           preferFlat: false,
         },
       ],

@@ -137,6 +137,21 @@ function assignDisplayAccidentals(events, keySig = 0) {
   let currentMeasure = -1;
   let measureState = {};
 
+  const applyAcc = (noteObj) => {
+    if (!noteObj || !noteObj.info) {
+      if (noteObj) noteObj.displayAcc = '';
+      return;
+    }
+    const key = noteObj.info.absDiatonic;
+    const expectedAlt = (key in measureState) ? measureState[key] : keyAlts[noteObj.info.diatonic];
+    if (noteObj.info.alt !== expectedAlt) {
+      noteObj.displayAcc = noteObj.info.alt === 1 ? '♯' : (noteObj.info.alt === -1 ? '♭' : '♮');
+      measureState[key] = noteObj.info.alt;
+    } else {
+      noteObj.displayAcc = '';
+    }
+  };
+
   for (const ev of events) {
     if (ev.isRest || ev.isMute || !ev.info) {
       ev.displayAcc = '';
@@ -147,14 +162,10 @@ function assignDisplayAccidentals(events, keySig = 0) {
       currentMeasure = m;
       measureState = {};
     }
-    const key = ev.info.absDiatonic;
-    const expectedAlt = (key in measureState) ? measureState[key] : keyAlts[ev.info.diatonic];
-    if (ev.info.alt !== expectedAlt) {
-      ev.displayAcc = ev.info.alt === 1 ? '♯' : (ev.info.alt === -1 ? '♭' : '♮');
-      measureState[key] = ev.info.alt;
-    } else {
-      ev.displayAcc = '';
+    if (ev.extraNotes && ev.extraNotes.length > 0) {
+      for (const ex of ev.extraNotes) applyAcc(ex);
     }
+    applyAcc(ev);
   }
 }
 
@@ -271,6 +282,7 @@ const state = {
     isRest: false,
     isMute: false,
   },
+  extraDots: [],
   trailBlobs: [],
   visitedHistory: [],
   ripples: [],
@@ -340,7 +352,9 @@ function updateMobileStatusBar(activeRoundIdx = 0) {
   const elPat = document.getElementById('msPattern');
   if (!elCourseItem) return;
 
-  const shortCourse = course.id === 'method' ? '基本' : (course.id === 'jazz' ? 'ジャズ' : 'クラシック');
+  const shortCourse = course.id === 'method'
+    ? '基本'
+    : (course.id === 'jazz' ? 'ジャズ' : (course.id === 'solo' ? 'ソロ' : 'クラシック'));
   elCourseItem.textContent = `${shortCourse}・${item.label}`;
   if (elDiff) {
     elDiff.classList.toggle('hidden', item.kind === 'fixed');
@@ -378,6 +392,12 @@ function enrichEvents(rawEvents, fretRange, keySig = 0, preferFlat = false, fing
     if (ev.isRest) continue;
     ev.info = midiToInfo(ev.midi, keySig, preferFlat, staffOctaveShift);
     ev.alts = getAllPositionsForMidi(ev.midi, maxFret);
+    if (ev.extraNotes && ev.extraNotes.length > 0) {
+      for (const ex of ev.extraNotes) {
+        ex.info = midiToInfo(ex.midi, keySig, preferFlat, staffOctaveShift);
+        ex.alts = getAllPositionsForMidi(ex.midi, maxFret);
+      }
+    }
   }
   assignDisplayAccidentals(rawEvents, keySig);
   return rawEvents;
@@ -395,6 +415,7 @@ function resetToStart() {
   state.visitedHistory = [];
   state.ripples = [];
   state.previewNote = null;
+  state.extraDots = [];
 
   const firstEvent = state.events[0];
   const firstNote = state.events.find(e => !e.isRest);
@@ -415,6 +436,22 @@ function resetToStart() {
     state.dot.color = STRINGS[firstNote.stringIdx].color;
     state.dot.isRest = Boolean(firstEvent && firstEvent.isRest);
     state.dot.isMute = Boolean(firstEvent && firstEvent.isMute);
+    if (firstNote.extraNotes && firstNote.extraNotes.length > 0 && !state.dot.isRest) {
+      state.extraDots = firstNote.extraNotes.map(ex => {
+        const ept = getFretXY(ex.stringIdx, ex.fret);
+        return {
+          x: ept.x, y: ept.y,
+          fromX: ept.x, fromY: ept.y,
+          toX: ept.x, toY: ept.y,
+          animStart: 0, animDur: 130, attackTime: 0,
+          stringIdx: ex.stringIdx,
+          fret: ex.fret,
+          midi: ex.midi,
+          name: ex.info ? ex.info.name : '',
+          color: STRINGS[ex.stringIdx].color,
+        };
+      });
+    }
   }
   updateBeatIndicator(0);
   updateMeasureProgressUI(0, true);
@@ -787,6 +824,7 @@ function generateScore() {
 // =========================================================================
 let audioCtx = null;
 let activeBassVoice = null;
+let activeBassVoices = [];
 
 // Monotonic high-precision clock (seconds) — never freezes even on Windows PCs
 // where AudioContext.currentTime stays at 0 (no audio output device, WASAPI suspend, etc.)
@@ -818,25 +856,41 @@ function midiToFreq(midi) {
   return 440 * Math.pow(2, (midi - 69) / 12);
 }
 
-function stopActiveBassVoice() {
-  if (!activeBassVoice || !audioCtx) return;
-  const { amp, oscs } = activeBassVoice;
-  activeBassVoice = null;
+function stopActiveBassVoice(roleFilter = null) {
+  if (!audioCtx) {
+    if (!roleFilter) { activeBassVoices = []; activeBassVoice = null; }
+    return;
+  }
+  const toStop = roleFilter
+    ? activeBassVoices.filter(v => v.role === roleFilter)
+    : activeBassVoices.slice();
+  activeBassVoices = roleFilter
+    ? activeBassVoices.filter(v => v.role !== roleFilter)
+    : [];
+  activeBassVoice = activeBassVoices.length > 0 ? activeBassVoices[0] : null;
+  if (toStop.length === 0) return;
+
   try {
     const now = audioCtx.currentTime;
-    amp.gain.cancelScheduledValues(now);
-    amp.gain.setValueAtTime(Math.max(0.0001, amp.gain.value), now);
-    amp.gain.exponentialRampToValueAtTime(0.0005, now + 0.022);
-    for (const o of oscs) {
-      o.stop(now + 0.03);
+    for (const v of toStop) {
+      const { amp, oscs } = v;
+      amp.gain.cancelScheduledValues(now);
+      amp.gain.setValueAtTime(Math.max(0.0001, amp.gain.value), now);
+      amp.gain.exponentialRampToValueAtTime(0.0005, now + 0.022);
+      for (const o of oscs) {
+        o.stop(now + 0.03);
+      }
     }
   } catch (_) {}
 }
 
-function playBassNote(midi, fullDurationSec = 0.5) {
+function playBassNote(midi, fullDurationSec = 0.5, options = {}) {
+  const { keepExisting = false, gainScale = 1.0, role = 'melody' } = options;
   const ctx = ensureAudio();
   if (!ctx || ctx.state === 'closed') return;
-  stopActiveBassVoice();
+  if (!keepExisting) {
+    stopActiveBassVoice();
+  }
 
   try {
     const now = ctx.currentTime;
@@ -875,12 +929,13 @@ function playBassNote(midi, fullDurationSec = 0.5) {
       filter.frequency.exponentialRampToValueAtTime(Math.max(200, freq * (isLongNote ? 3.3 : 3.0)), now + gateDur);
     }
 
+    const gs = Math.max(0.25, Math.min(1.0, gainScale));
     const amp = ctx.createGain();
     amp.gain.setValueAtTime(0.0001, now);
-    amp.gain.linearRampToValueAtTime(0.58, now + 0.008);
-    amp.gain.exponentialRampToValueAtTime(0.43, now + decayEnd);
+    amp.gain.linearRampToValueAtTime(0.58 * gs, now + 0.008);
+    amp.gain.exponentialRampToValueAtTime(0.43 * gs, now + decayEnd);
     if (gateDur > decayEnd + 0.01) {
-      amp.gain.exponentialRampToValueAtTime(isLongNote ? 0.35 : 0.30, now + gateDur);
+      amp.gain.exponentialRampToValueAtTime((isLongNote ? 0.35 : 0.30) * gs, now + gateDur);
     }
     amp.gain.exponentialRampToValueAtTime(0.0006, now + gateDur + releaseSec);
 
@@ -897,12 +952,50 @@ function playBassNote(midi, fullDurationSec = 0.5) {
     osc2.stop(stopAt);
     oscSub.stop(stopAt);
 
-    const voice = { amp, oscs: [osc1, osc2, oscSub] };
+    const voice = { amp, oscs: [osc1, osc2, oscSub], role, midi };
+    activeBassVoices.push(voice);
     activeBassVoice = voice;
     osc1.onended = () => {
-      if (activeBassVoice === voice) activeBassVoice = null;
+      activeBassVoices = activeBassVoices.filter(v => v !== voice);
+      activeBassVoice = activeBassVoices.length > 0 ? activeBassVoices[0] : null;
     };
   } catch (_) {}
+}
+
+function playEventAudio(ev, beatsPerSec, { isSequentialTie = false } = {}) {
+  const hasExtra = Boolean(ev.extraNotes && ev.extraNotes.length > 0);
+  if (!hasExtra) {
+    if (ev.tieFromPrev && isSequentialTie && activeBassVoice) return;
+    // If a pedal bass note is ringing smoothly underneath a single-note melody step, only replace the melody voice!
+    const hasRingingBass = activeBassVoices.some(v => v.role === 'bass');
+    const fullNoteSec = (ev.sustainBeats || ev.duration) / beatsPerSec;
+    if (hasRingingBass) {
+      stopActiveBassVoice('melody');
+      playBassNote(ev.midi, fullNoteSec, { keepExisting: true, gainScale: 0.78, role: 'melody' });
+    } else {
+      playBassNote(ev.midi, fullNoteSec, { keepExisting: false, gainScale: 1.0, role: 'melody' });
+    }
+    return;
+  }
+
+  // Double-stop / Polyphony (2 simultaneous notes: bass/harmony + upper melody)
+  const melodyKeep = Boolean(ev.melodyTie && isSequentialTie && activeBassVoices.some(v => v.role === 'melody'));
+  if (melodyKeep) {
+    // Keep upper melody ringing seamlessly while plucking ONLY the moving bass note!
+    stopActiveBassVoice('bass');
+    for (const ex of ev.extraNotes) {
+      const exSec = (ex.sustainBeats || ev.duration) / beatsPerSec;
+      playBassNote(ex.midi, exSec, { keepExisting: true, gainScale: 0.72, role: 'bass' });
+    }
+  } else {
+    stopActiveBassVoice();
+    const melSec = (ev.sustainBeats || ev.duration) / beatsPerSec;
+    playBassNote(ev.midi, melSec, { keepExisting: true, gainScale: 0.74, role: 'melody' });
+    for (const ex of ev.extraNotes) {
+      const exSec = (ex.sustainBeats || ev.duration) / beatsPerSec;
+      playBassNote(ex.midi, exSec, { keepExisting: true, gainScale: 0.72, role: 'bass' });
+    }
+  }
 }
 
 // Percussive electric bass ghost/muted note ("×" thump)
@@ -1015,12 +1108,15 @@ function getStaffLayout(w, h) {
   const isCompactH = h < 150;
   const isNarrow = w < 540;
   const hasHighLedger = Array.isArray(state.events) && state.events.some(ev => !ev.isRest && ev.info && ev.info.staffStep >= 11);
-  const lineGap = hasHighLedger
-    ? (isCompactH ? 8.6 : 10.8)
-    : (isCompactH ? 10.2 : 12.5);
-  const topLineY = hasHighLedger
-    ? Math.round(h * (isCompactH ? 0.41 : 0.42))
-    : Math.round(h * (isCompactH ? 0.30 : 0.32));
+  const hasVeryHighAndLow = Array.isArray(state.events)
+    && state.events.some(ev => !ev.isRest && ev.info && ev.info.staffStep >= 13)
+    && state.events.some(ev => !ev.isRest && ev.extraNotes && ev.extraNotes.some(ex => ex.info && ex.info.staffStep <= 0));
+  const lineGap = hasVeryHighAndLow
+    ? (isCompactH ? 7.8 : 9.4)
+    : (hasHighLedger ? (isCompactH ? 8.6 : 10.8) : (isCompactH ? 10.2 : 12.5));
+  const topLineY = hasVeryHighAndLow
+    ? Math.round(h * (isCompactH ? 0.43 : 0.43))
+    : (hasHighLedger ? Math.round(h * (isCompactH ? 0.41 : 0.42)) : Math.round(h * (isCompactH ? 0.30 : 0.32)));
   const bottomLineY = topLineY + lineGap * 4;
   // Standard music engraving order: Bass Clef (x=24..55) -> Key Signature -> Time Signature (4/4)
   const keySigCount = Math.abs(state.keySig || 0);
@@ -1423,122 +1519,173 @@ function renderStaff() {
       continue;
     }
 
+    // Build full simultaneous note list (single note, or sorted low-to-high double-stop chord)
+    const isPoly = Boolean(ev.extraNotes && ev.extraNotes.length > 0);
+    const allNotes = isPoly
+      ? [
+          ...ev.extraNotes.map(ex => ({
+            info: ex.info,
+            stringIdx: ex.stringIdx,
+            displayAcc: ex.displayAcc,
+            isPrimary: false,
+            isMelodyTied: false,
+          })),
+          {
+            info: ev.info,
+            stringIdx: ev.stringIdx,
+            displayAcc: ev.displayAcc,
+            isPrimary: true,
+            isMelodyTied: Boolean(ev.melodyTie),
+          },
+        ].sort((a, b) => a.info.staffStep - b.info.staffStep)
+      : [{
+          info: ev.info,
+          stringIdx: ev.stringIdx,
+          displayAcc: ev.displayAcc,
+          isPrimary: true,
+          isMelodyTied: false,
+        }];
+
     const y = stepToY(ev.info.staffStep, layout);
     const strObj = STRINGS[ev.stringIdx];
     const strColor = strObj.color;
     const strTextColor = theme.isLight ? strObj.lightText : strColor;
     const noteColor = isCurrent ? strColor : (isPast ? theme.muted : theme.fg);
 
-    if (isCurrent) {
-      staffCtx.save();
-      staffCtx.globalAlpha = 0.22;
-      staffCtx.beginPath();
-      staffCtx.arc(x, y, Math.max(11, noteRx * 2.3), 0, Math.PI * 2);
-      staffCtx.fillStyle = strColor;
-      staffCtx.fill();
-      staffCtx.restore();
-    }
-
-    // Ledger lines
-    const ledgerHalf = Math.max(7.5, noteRx + 3.4);
-    staffCtx.save();
-    staffCtx.strokeStyle = theme.barLine;
-    staffCtx.lineWidth = 1.35;
-    if (ev.info.staffStep <= -2) {
-      for (let s = -2; s >= ev.info.staffStep; s -= 2) {
-        const ly = stepToY(s, layout);
-        staffCtx.beginPath();
-        staffCtx.moveTo(x - ledgerHalf, ly);
-        staffCtx.lineTo(x + ledgerHalf, ly);
-        staffCtx.stroke();
-      }
-    }
-    if (ev.info.staffStep >= 10) {
-      for (let s = 10; s <= ev.info.staffStep; s += 2) {
-        const ly = stepToY(s, layout);
-        staffCtx.beginPath();
-        staffCtx.moveTo(x - ledgerHalf, ly);
-        staffCtx.lineTo(x + ledgerHalf, ly);
-        staffCtx.stroke();
-      }
-    }
-    staffCtx.restore();
-
-    // Measure-local Accidental (♯ / ♭ / ♮ only when differing from Key Signature)
-    if (ev.displayAcc) {
-      staffCtx.save();
-      staffCtx.fillStyle = noteColor;
-      const accFontPx = Math.round(10.5 + 3.5 * noteScale);
-      staffCtx.font = `bold ${accFontPx}px system-ui, sans-serif`;
-      staffCtx.textAlign = 'right';
-      staffCtx.textBaseline = 'middle';
-      const accYOffset = ev.displayAcc === '♭' ? -1.4 : 0.7;
-      staffCtx.fillText(ev.displayAcc, x - (noteRx + 2.0), y + accYOffset);
-      staffCtx.restore();
-    }
-
-    // Notehead (or "×" ghost/mute notehead)
     const isHollow = ev.duration >= 2 && !ev.isMute;
     const isWhole = ev.duration >= 4 && !ev.isMute;
     const isDotted = ev.duration === 3 || ev.duration === 1.5 || ev.duration === 0.75;
-    staffCtx.save();
-    staffCtx.translate(x, y);
-    if (ev.isMute) {
-      const s = Math.max(3.6, noteRx * 0.78);
-      staffCtx.strokeStyle = isCurrent ? strColor : (isPast ? theme.muted : theme.fg);
-      staffCtx.lineWidth = isCurrent ? Math.max(2.0, 2.5 * noteScale) : Math.max(1.6, 2.0 * noteScale);
-      staffCtx.lineCap = 'round';
-      staffCtx.beginPath();
-      staffCtx.moveTo(-s, -s);
-      staffCtx.lineTo(s, s);
-      staffCtx.moveTo(s, -s);
-      staffCtx.lineTo(-s, s);
-      staffCtx.stroke();
-    } else {
-      staffCtx.rotate(isWhole ? 0 : -0.30);
-      staffCtx.beginPath();
-      staffCtx.ellipse(0, 0, isWhole ? wholeRx : noteRx, noteRy, 0, 0, Math.PI * 2);
-      if (isHollow) {
-        staffCtx.lineWidth = isCurrent ? Math.max(2.0, 2.5 * noteScale) : Math.max(1.5, 1.9 * noteScale);
-        staffCtx.strokeStyle = noteColor;
-        staffCtx.stroke();
-        if (!isCurrent) {
-          staffCtx.save();
-          staffCtx.globalAlpha = 0.16;
-          staffCtx.fillStyle = strColor;
-          staffCtx.fill();
-          staffCtx.restore();
-        }
-      } else {
-        staffCtx.fillStyle = isCurrent ? strColor : noteColor;
+
+    // Determine stem direction from midpoint of chord (standard music engraving)
+    const minStep = allNotes[0].info.staffStep;
+    const maxStep = allNotes[allNotes.length - 1].info.staffStep;
+    const midStep = (minStep + maxStep) * 0.5;
+    const stemDown = midStep >= 4;
+    const topY = stepToY(maxStep, layout);
+    const botY = stepToY(minStep, layout);
+    const stemX = stemDown ? x - stemOffX : x + stemOffX;
+    const stemStartY = stemDown ? topY : botY;
+    const stemEndY = stemDown ? botY + stemLen : topY - stemLen;
+
+    // Render each simultaneous notehead (1 for normal, 2+ for double-stops)
+    const ledgerHalf = Math.max(7.5, noteRx + 3.4);
+    for (let ni = 0; ni < allNotes.length; ni++) {
+      const nItem = allNotes[ni];
+      const ny = stepToY(nItem.info.staffStep, layout);
+      // Avoid 2nd-interval notehead collision if two simultaneous notes are 1 step apart
+      const isSecondCollision = ni > 0 && (nItem.info.staffStep - allNotes[ni - 1].info.staffStep) === 1;
+      const nx = isSecondCollision ? (stemDown ? x - noteRx * 1.7 : x + noteRx * 1.7) : x;
+      const nStrObj = STRINGS[nItem.stringIdx];
+      const nStrColor = nStrObj.color;
+      const nNoteColor = isCurrent ? nStrColor : (isPast ? theme.muted : theme.fg);
+
+      if (isCurrent) {
+        staffCtx.save();
+        staffCtx.globalAlpha = 0.22;
+        staffCtx.beginPath();
+        staffCtx.arc(nx, ny, Math.max(11, noteRx * 2.3), 0, Math.PI * 2);
+        staffCtx.fillStyle = nStrColor;
         staffCtx.fill();
-        if (!isCurrent && !isPast) {
-          staffCtx.lineWidth = Math.max(1.1, 1.5 * noteScale);
-          staffCtx.strokeStyle = strColor;
+        staffCtx.restore();
+      }
+
+      // Ledger lines
+      staffCtx.save();
+      staffCtx.strokeStyle = theme.barLine;
+      staffCtx.lineWidth = 1.35;
+      if (nItem.info.staffStep <= -2) {
+        for (let s = -2; s >= nItem.info.staffStep; s -= 2) {
+          const ly = stepToY(s, layout);
+          staffCtx.beginPath();
+          staffCtx.moveTo(nx - ledgerHalf, ly);
+          staffCtx.lineTo(nx + ledgerHalf, ly);
           staffCtx.stroke();
         }
       }
-    }
-    staffCtx.restore();
-
-    // Augmentation dot (付点音符)
-    if (isDotted) {
-      const onLine = (ev.info.staffStep % 2 === 0);
-      const dotY = onLine ? y - 3.0 : y;
-      staffCtx.save();
-      staffCtx.fillStyle = noteColor;
-      staffCtx.beginPath();
-      staffCtx.arc(x + noteRx + Math.max(2.6, 3.6 * noteScale), dotY, Math.max(1.7, 2.1 * noteScale), 0, Math.PI * 2);
-      staffCtx.fill();
+      if (nItem.info.staffStep >= 10) {
+        for (let s = 10; s <= nItem.info.staffStep; s += 2) {
+          const ly = stepToY(s, layout);
+          staffCtx.beginPath();
+          staffCtx.moveTo(nx - ledgerHalf, ly);
+          staffCtx.lineTo(nx + ledgerHalf, ly);
+          staffCtx.stroke();
+        }
+      }
       staffCtx.restore();
+
+      // Measure-local Accidental (♯ / ♭ / ♮ only when differing from Key Signature)
+      if (nItem.displayAcc) {
+        staffCtx.save();
+        staffCtx.fillStyle = nNoteColor;
+        const accFontPx = Math.round(10.5 + 3.5 * noteScale);
+        staffCtx.font = `bold ${accFontPx}px system-ui, sans-serif`;
+        staffCtx.textAlign = 'right';
+        staffCtx.textBaseline = 'middle';
+        const accYOffset = nItem.displayAcc === '♭' ? -1.4 : 0.7;
+        const accExtraX = (ni > 0 && allNotes[ni - 1].displayAcc && Math.abs(nItem.info.staffStep - allNotes[ni - 1].info.staffStep) <= 4) ? 9 : 0;
+        staffCtx.fillText(nItem.displayAcc, nx - (noteRx + 2.0 + accExtraX), ny + accYOffset);
+        staffCtx.restore();
+      }
+
+      // Notehead (or "×" ghost/mute notehead)
+      staffCtx.save();
+      staffCtx.translate(nx, ny);
+      if (ev.isMute && nItem.isPrimary) {
+        const s = Math.max(3.6, noteRx * 0.78);
+        staffCtx.strokeStyle = isCurrent ? nStrColor : (isPast ? theme.muted : theme.fg);
+        staffCtx.lineWidth = isCurrent ? Math.max(2.0, 2.5 * noteScale) : Math.max(1.6, 2.0 * noteScale);
+        staffCtx.lineCap = 'round';
+        staffCtx.beginPath();
+        staffCtx.moveTo(-s, -s);
+        staffCtx.lineTo(s, s);
+        staffCtx.moveTo(s, -s);
+        staffCtx.lineTo(-s, s);
+        staffCtx.stroke();
+      } else {
+        staffCtx.rotate(isWhole ? 0 : -0.30);
+        staffCtx.beginPath();
+        staffCtx.ellipse(0, 0, isWhole ? wholeRx : noteRx, noteRy, 0, 0, Math.PI * 2);
+        if (isHollow) {
+          staffCtx.lineWidth = isCurrent ? Math.max(2.0, 2.5 * noteScale) : Math.max(1.5, 1.9 * noteScale);
+          staffCtx.strokeStyle = nNoteColor;
+          staffCtx.stroke();
+          if (!isCurrent) {
+            staffCtx.save();
+            staffCtx.globalAlpha = 0.16;
+            staffCtx.fillStyle = nStrColor;
+            staffCtx.fill();
+            staffCtx.restore();
+          }
+        } else {
+          staffCtx.fillStyle = isCurrent ? nStrColor : nNoteColor;
+          staffCtx.fill();
+          if (!isCurrent && !isPast) {
+            staffCtx.lineWidth = Math.max(1.1, 1.5 * noteScale);
+            staffCtx.strokeStyle = nStrColor;
+            staffCtx.stroke();
+          }
+        }
+      }
+      staffCtx.restore();
+
+      // Augmentation dot (付点音符)
+      if (isDotted) {
+        const onLine = (nItem.info.staffStep % 2 === 0);
+        const dotY = onLine ? ny - 3.0 : ny;
+        staffCtx.save();
+        staffCtx.fillStyle = nNoteColor;
+        staffCtx.beginPath();
+        staffCtx.arc(nx + noteRx + Math.max(2.6, 3.6 * noteScale), dotY, Math.max(1.7, 2.1 * noteScale), 0, Math.PI * 2);
+        staffCtx.fill();
+        staffCtx.restore();
+      }
     }
 
-    // Tie slur arc (タイ) connecting previous notehead seamlessly to this tied note
-    if (ev.tieFromPrev && i > 0 && !state.events[i - 1].isRest) {
+    // Tie slur arc (タイ) connecting previous melody notehead seamlessly to this tied note (supports both tieFromPrev & melodyTie)
+    if ((ev.tieFromPrev || ev.melodyTie) && i > 0 && !state.events[i - 1].isRest) {
       const prevEv = state.events[i - 1];
       const prevX = beatToX(prevEv.startBeat, layout);
-      const stemDownTie = ev.info.staffStep >= 4;
-      const curveDir = stemDownTie ? -1 : 1; // curve away from stems
+      const curveDir = isPoly ? -1 : (ev.info.staffStep >= 4 ? -1 : 1); // curve above upper voice on polyphony!
       const startX = prevX + noteRx + 1.2;
       const endX = x - noteRx - 1.2;
       const baseY = y + curveDir * (noteRy + 2.2);
@@ -1555,8 +1702,33 @@ function renderStaff() {
       staffCtx.restore();
     }
 
-    // Note Name Label below the staff (aligned with each note's X; "×" for ghost/mute; skip tied continuation)
-    if (!ev.tieFromPrev) {
+    // Note Name Label below the staff (stacked 2-row melody/bass labels for double-stops!)
+    if (isPoly) {
+      const bassNote = ev.extraNotes[0];
+      const bStrObj = STRINGS[bassNote.stringIdx];
+      const bTextColor = theme.isLight ? bStrObj.lightText : bStrObj.color;
+      const melLabel = ev.melodyTie ? `(${ev.info.name})` : ev.info.name;
+      const bassLabel = bassNote.info ? bassNote.info.name : '';
+      const isUltraDense = minGapPx < 15;
+      const fPx = isUltraDense ? 8.2 : 9.4;
+      staffCtx.save();
+      staffCtx.textAlign = 'center';
+      staffCtx.textBaseline = 'middle';
+      if (isCurrent) {
+        staffCtx.fillStyle = hexAlpha(strColor, theme.isLight ? 0.18 : 0.22);
+        staffCtx.beginPath();
+        const pillW = Math.max(melLabel.length, bassLabel.length) >= 2 ? 24 : 18;
+        if (staffCtx.roundRect) staffCtx.roundRect(x - pillW / 2, noteLabelY - 12, pillW, 23, 4.5);
+        else staffCtx.rect(x - pillW / 2, noteLabelY - 12, pillW, 23);
+        staffCtx.fill();
+      }
+      staffCtx.font = `${isCurrent ? '800' : '700'} ${fPx}px system-ui, sans-serif`;
+      staffCtx.fillStyle = isPast ? hexAlpha(theme.muted, 0.8) : (ev.melodyTie ? hexAlpha(strTextColor, 0.65) : strTextColor);
+      staffCtx.fillText(melLabel, x, noteLabelY - 5.5);
+      staffCtx.fillStyle = isPast ? hexAlpha(theme.muted, 0.8) : bTextColor;
+      staffCtx.fillText(bassLabel, x, noteLabelY + 5.5);
+      staffCtx.restore();
+    } else if (!ev.tieFromPrev) {
       const labelText = ev.isMute ? '×' : ev.info.name;
       const isUltraDense = minGapPx < 15;
       const isDense = ev.duration <= 0.26 || minGapPx < 21;
@@ -1582,11 +1754,7 @@ function renderStaff() {
       staffCtx.restore();
     }
 
-    // Stem & 8th/16th-note beaming
-    const stemDown = ev.info.staffStep >= 4;
-    const stemX = stemDown ? x - stemOffX : x + stemOffX;
-    const stemEndY = stemDown ? y + stemLen : y - stemLen;
-
+    // Stem & 8th/16th-note beaming (spans full vertical chord height for double-stops!)
     if (!isWhole) {
       const isSixteenth = ev.duration <= 0.26;
       const isBeamable = isSixteenth || Math.abs(ev.duration - 0.5) < 0.02 || Math.abs(ev.duration - 0.75) < 0.02 || Boolean(ev.isTriplet);
@@ -1602,14 +1770,14 @@ function renderStaff() {
             curGroup = [];
           }
         }
-        curGroup.push({ ev, x, y, stemX, stemDown, stemEndY, noteColor, isSixteenth });
+        curGroup.push({ ev, x, y, topY, botY, stemX, stemDown, stemStartY, stemEndY, noteColor, isSixteenth });
       } else {
         if (curGroup.length > 0) { eighthBeamGroups.push(curGroup); curGroup = []; }
         staffCtx.save();
         staffCtx.strokeStyle = noteColor;
         staffCtx.lineWidth = Math.max(1.3, 1.65 * noteScale);
         staffCtx.beginPath();
-        staffCtx.moveTo(stemX, y);
+        staffCtx.moveTo(stemX, stemStartY);
         staffCtx.lineTo(stemX, stemEndY);
         staffCtx.stroke();
         staffCtx.restore();
@@ -1628,7 +1796,7 @@ function renderStaff() {
       staffCtx.strokeStyle = n.noteColor;
       staffCtx.lineWidth = Math.max(1.3, 1.65 * noteScale);
       staffCtx.beginPath();
-      staffCtx.moveTo(n.stemX, n.y);
+      staffCtx.moveTo(n.stemX, n.stemStartY);
       staffCtx.lineTo(n.stemX, n.stemEndY);
       staffCtx.stroke();
       const dir = n.stemDown ? -1 : 1;
@@ -1652,8 +1820,8 @@ function renderStaff() {
       const stemDown = avgStep >= 4;
       const beamDrop = Math.round((h < 150 ? 25 : 29) * Math.max(0.84, noteScale));
       const beamY = stemDown
-        ? Math.max(...grp.map(g => g.y)) + beamDrop
-        : Math.min(...grp.map(g => g.y)) - beamDrop;
+        ? Math.max(...grp.map(g => g.botY)) + beamDrop
+        : Math.min(...grp.map(g => g.topY)) - beamDrop;
       const dir = stemDown ? -1 : 1; // direction inward toward noteheads
 
       staffCtx.save();
@@ -1663,7 +1831,7 @@ function renderStaff() {
         staffCtx.strokeStyle = g.noteColor;
         staffCtx.lineWidth = Math.max(1.3, 1.65 * noteScale);
         staffCtx.beginPath();
-        staffCtx.moveTo(sx, g.y);
+        staffCtx.moveTo(sx, stemDown ? g.topY : g.botY);
         staffCtx.lineTo(sx, beamY);
         staffCtx.stroke();
       }
@@ -1820,7 +1988,7 @@ function drawFretNoteText(ctx, text, x, y, baseSize = 13, weight = '800') {
   ctx.fillText(text, x, y + 0.5);
 }
 
-function triggerDotMove(stringIdx, fret, midi, alts, isRest, noteName = '', isMute = false) {
+function triggerDotMove(stringIdx, fret, midi, alts, isRest, noteName = '', isMute = false, extraNotes = null) {
   const now = performance.now();
   const prevVisible = state.dot.visible && !state.dot.isRest;
   const prevX = state.dot.x;
@@ -1830,6 +1998,7 @@ function triggerDotMove(stringIdx, fret, midi, alts, isRest, noteName = '', isMu
   if (isRest) {
     state.dot.isRest = true;
     state.dot.isMute = false;
+    state.extraDots = [];
     return;
   }
 
@@ -1879,6 +2048,42 @@ function triggerDotMove(stringIdx, fret, midi, alts, isRest, noteName = '', isMu
   });
 
   state.stringVib[stringIdx] = isMute ? 0.45 : 1.0;
+
+  // Simultaneous double-stop / polyphony companion dots
+  if (extraNotes && extraNotes.length > 0 && !isMute) {
+    const prevExtras = state.extraDots || [];
+    state.extraDots = extraNotes.map((ex, k) => {
+      const eTarget = getFretXY(ex.stringIdx, ex.fret);
+      const eCol = STRINGS[ex.stringIdx].color;
+      const pe = prevExtras[k];
+      state.ripples.push({
+        x: eTarget.x,
+        y: eTarget.y,
+        color: eCol,
+        createdAt: now,
+        ttl: 520,
+      });
+      state.stringVib[ex.stringIdx] = 0.92;
+      return {
+        x: pe ? pe.x : eTarget.x,
+        y: pe ? pe.y : eTarget.y,
+        fromX: pe ? pe.x : eTarget.x,
+        fromY: pe ? pe.y : eTarget.y,
+        toX: eTarget.x,
+        toY: eTarget.y,
+        animStart: now,
+        animDur,
+        attackTime: now,
+        stringIdx: ex.stringIdx,
+        fret: ex.fret,
+        midi: ex.midi,
+        name: ex.info ? ex.info.name : midiToInfo(ex.midi, state.keySig, state.activePreferFlat).name,
+        color: eCol,
+      };
+    });
+  } else {
+    state.extraDots = [];
+  }
 }
 
 function renderFretboard(now) {
@@ -1893,6 +2098,13 @@ function renderFretboard(now) {
       const p = getFretXY(state.dot.stringIdx, state.dot.fret);
       state.dot.x = p.x; state.dot.y = p.y;
       state.dot.toX = p.x; state.dot.toY = p.y;
+    }
+    if (state.extraDots && state.extraDots.length > 0) {
+      for (const ed of state.extraDots) {
+        const ep = getFretXY(ed.stringIdx, ed.fret);
+        ed.x = ep.x; ed.y = ep.y;
+        ed.toX = ep.x; ed.toY = ep.y;
+      }
     }
   }
 
@@ -2105,6 +2317,12 @@ function renderFretboard(now) {
         const isLowR = semi === 0 && ev.midi < lowRoot + 12;
         const isOctR = semi === 0 && ev.midi >= lowRoot + 12;
         addPrimaryAndMirror(ev.stringIdx, ev.fret, ev.midi, isLowR, isOctR, true);
+        if (ev.extraNotes && ev.extraNotes.length > 0) {
+          for (const ex of ev.extraNotes) {
+            const eSemi = (((ex.midi - activeChordObj.pc) % 12) + 12) % 12;
+            addPrimaryAndMirror(ex.stringIdx, ex.fret, ex.midi, eSemi === 0 && ex.midi < lowRoot + 12, eSemi === 0 && ex.midi >= lowRoot + 12, false);
+          }
+        }
       }
     } else {
       // Open strings (no chord progression): highlight scheduled open strings cleanly
@@ -2286,6 +2504,15 @@ function renderFretboard(now) {
         });
       }
     }
+    if (state.extraDots && state.extraDots.length > 0) {
+      for (const ed of state.extraDots) {
+        const eElap = now - ed.animStart;
+        const eTRaw = Math.min(1, Math.max(0, eElap / ed.animDur));
+        const eEase = 1 - Math.pow(1 - eTRaw, 3);
+        ed.x = ed.fromX + (ed.toX - ed.fromX) * eEase;
+        ed.y = ed.fromY + (ed.toY - ed.fromY) * eEase;
+      }
+    }
   }
 
   // 1) Visited history arcs & fading rings
@@ -2361,25 +2588,49 @@ function renderFretboard(now) {
       const col = STRINGS[upcoming.stringIdx].color;
       const ringR = 25 - closeness * 10;
 
-      fretCtx.save();
-      fretCtx.beginPath();
-      fretCtx.arc(pt.x, pt.y, 13.5, 0, Math.PI * 2);
-      fretCtx.fillStyle = hexAlpha(col, 0.16 + closeness * 0.28);
-      fretCtx.fill();
+      const drawLookaheadTarget = (tPt, tCol, showTag) => {
+        fretCtx.save();
+        fretCtx.beginPath();
+        fretCtx.arc(tPt.x, tPt.y, 13.5, 0, Math.PI * 2);
+        fretCtx.fillStyle = hexAlpha(tCol, 0.16 + closeness * 0.28);
+        fretCtx.fill();
 
-      fretCtx.beginPath();
-      fretCtx.arc(pt.x, pt.y, ringR, 0, Math.PI * 2);
-      fretCtx.strokeStyle = hexAlpha(col, 0.45 + closeness * 0.5);
-      fretCtx.lineWidth = 2.2;
-      fretCtx.stroke();
+        fretCtx.beginPath();
+        fretCtx.arc(tPt.x, tPt.y, ringR, 0, Math.PI * 2);
+        fretCtx.strokeStyle = hexAlpha(tCol, 0.45 + closeness * 0.5);
+        fretCtx.lineWidth = 2.2;
+        fretCtx.stroke();
 
-      const tagY = Math.max(topPad + 9, pt.y - 19);
-      fretCtx.fillStyle = theme.isLight ? '#111827' : '#f9fafb';
-      fretCtx.font = '700 12px system-ui, sans-serif';
-      fretCtx.textAlign = 'center';
-      fretCtx.textBaseline = 'middle';
-      fretCtx.fillText('次', pt.x, tagY);
-      fretCtx.restore();
+        if (showTag) {
+          const tagY = Math.max(topPad + 9, tPt.y - 19);
+          fretCtx.fillStyle = theme.isLight ? '#111827' : '#f9fafb';
+          fretCtx.font = '700 12px system-ui, sans-serif';
+          fretCtx.textAlign = 'center';
+          fretCtx.textBaseline = 'middle';
+          fretCtx.fillText('次', tPt.x, tagY);
+        }
+        fretCtx.restore();
+      };
+
+      // If upcoming is a double-stop, connect both target positions with a preview brace!
+      if (upcoming.extraNotes && upcoming.extraNotes.length > 0) {
+        for (const ex of upcoming.extraNotes) {
+          const ePt = getFretXY(ex.stringIdx, ex.fret);
+          const eCol = STRINGS[ex.stringIdx].color;
+          fretCtx.save();
+          fretCtx.strokeStyle = hexAlpha('#f59e0b', 0.38 + closeness * 0.4);
+          fretCtx.lineWidth = 2.0;
+          fretCtx.setLineDash([4, 3]);
+          fretCtx.beginPath();
+          fretCtx.moveTo(pt.x, pt.y);
+          fretCtx.lineTo(ePt.x, ePt.y);
+          fretCtx.stroke();
+          fretCtx.setLineDash([]);
+          fretCtx.restore();
+          drawLookaheadTarget(ePt, eCol, false);
+        }
+      }
+      drawLookaheadTarget(pt, col, true);
     }
   }
 
@@ -2406,6 +2657,48 @@ function renderFretboard(now) {
     const dotFontPx = Math.max(9.2, 13.2 * Math.max(0.74, fretScale));
     const r = dotBaseR * bounce;
     const dotColor = STRINGS[state.dot.stringIdx].color;
+
+    // 5a) Double-stop / Polyphony simultaneous companion dots & grip connector line
+    if (!state.dot.isRest && !state.dot.isMute && state.extraDots && state.extraDots.length > 0) {
+      for (const ed of state.extraDots) {
+        const eCol = STRINGS[ed.stringIdx].color;
+        const eElap = now - ed.attackTime;
+        const eBounce = eElap < 140 ? 1 + 0.20 * Math.sin((eElap / 140) * Math.PI) : 1;
+        const er = dotBaseR * eBounce;
+        const eText = formatFretLabel(ed.midi, ed.name).label;
+
+        // Glowing double-stop grip connector linking melody dot & bass/chord-tone dot
+        fretCtx.save();
+        const connGrad = fretCtx.createLinearGradient(state.dot.x, state.dot.y, ed.x, ed.y);
+        connGrad.addColorStop(0, hexAlpha(dotColor, 0.85));
+        connGrad.addColorStop(1, hexAlpha(eCol, 0.85));
+        fretCtx.strokeStyle = connGrad;
+        fretCtx.lineWidth = 3.2;
+        fretCtx.lineCap = 'round';
+        fretCtx.beginPath();
+        fretCtx.moveTo(state.dot.x, state.dot.y);
+        fretCtx.lineTo(ed.x, ed.y);
+        fretCtx.stroke();
+
+        // Companion dot halo + solid circle + label
+        fretCtx.beginPath();
+        fretCtx.arc(ed.x, ed.y, er + 5, 0, Math.PI * 2);
+        fretCtx.fillStyle = hexAlpha(eCol, 0.28);
+        fretCtx.fill();
+
+        fretCtx.beginPath();
+        fretCtx.arc(ed.x, ed.y, er, 0, Math.PI * 2);
+        fretCtx.fillStyle = eCol;
+        fretCtx.fill();
+        fretCtx.lineWidth = 2.2;
+        fretCtx.strokeStyle = theme.isLight ? '#ffffff' : '#0b0f19';
+        fretCtx.stroke();
+
+        fretCtx.fillStyle = '#0b0f19';
+        drawFretNoteText(fretCtx, eText, ed.x, ed.y, dotFontPx, '800');
+        fretCtx.restore();
+      }
+    }
 
     fretCtx.save();
     if (state.dot.isRest) {
@@ -2682,8 +2975,8 @@ function jumpToMeasure(m) {
         playBassMute();
         triggerDotMove(ev.stringIdx, ev.fret, ev.midi, ev.alts, false, '×', true);
       } else {
-        playBassNote(ev.midi, ev.duration / (state.bpm / 60));
-        triggerDotMove(ev.stringIdx, ev.fret, ev.midi, ev.alts, false, ev.info ? ev.info.name : '');
+        playEventAudio(ev, state.bpm / 60, { isSequentialTie: false });
+        triggerDotMove(ev.stringIdx, ev.fret, ev.midi, ev.alts, false, ev.info ? ev.info.name : '', false, ev.extraNotes);
       }
     }
   }
@@ -2898,12 +3191,11 @@ function tick(now) {
           } else if (ev.isMute) {
             playBassMute();
             triggerDotMove(ev.stringIdx, ev.fret, ev.midi, ev.alts, false, '×', true);
-          } else if (ev.tieFromPrev && prevTriggered === evIdx - 1 && activeBassVoice) {
-            // Seamless tie across barline: keep current note singing without re-plucking!
+          } else if (ev.tieFromPrev && !ev.extraNotes && prevTriggered === evIdx - 1 && activeBassVoice) {
+            // Seamless single-note tie across barline: keep current note singing without re-plucking!
           } else {
-            const fullNoteSec = (ev.sustainBeats || ev.duration) / beatsPerSec;
-            playBassNote(ev.midi, fullNoteSec);
-            triggerDotMove(ev.stringIdx, ev.fret, ev.midi, ev.alts, false, ev.info ? ev.info.name : '');
+            playEventAudio(ev, beatsPerSec, { isSequentialTie: prevTriggered === evIdx - 1 });
+            triggerDotMove(ev.stringIdx, ev.fret, ev.midi, ev.alts, false, ev.info ? ev.info.name : '', false, ev.extraNotes);
           }
         }
       }
@@ -2951,9 +3243,13 @@ function updateContextControlsUI() {
   const fixedScoreText = document.getElementById('fixedScoreText');
   if (fixedScoreText && isFixed) {
     const mf = item.maxFret || 21;
-    fixedScoreText.textContent = mf >= 24
-      ? 'おまけ全曲版（24F拡張・最高音G4対応）'
-      : `原曲ソロ版（${mf}F拡張・最適運指）`;
+    if (item.isPolyphonic) {
+      fixedScoreText.textContent = `2音ポリフォニー／ダブルストップ（${mf}F拡張・同時押さえ自動算出）`;
+    } else {
+      fixedScoreText.textContent = mf >= 24
+        ? 'おまけ全曲版（24F拡張・最高音G4対応）'
+        : `原曲ソロ版（${mf}F拡張・最適運指）`;
+    }
   }
 
   const keySel = document.getElementById('keySelect');
@@ -3214,8 +3510,8 @@ staffCanvas.addEventListener('click', (e) => {
         playBassMute();
         triggerDotMove(ev.stringIdx, ev.fret, ev.midi, ev.alts, false, '×', true);
       } else {
-        playBassNote(ev.midi, ev.duration / (state.bpm / 60));
-        triggerDotMove(ev.stringIdx, ev.fret, ev.midi, ev.alts, false, ev.info ? ev.info.name : '');
+        playEventAudio(ev, state.bpm / 60, { isSequentialTie: false });
+        triggerDotMove(ev.stringIdx, ev.fret, ev.midi, ev.alts, false, ev.info ? ev.info.name : '', false, ev.extraNotes);
       }
     }
   }
