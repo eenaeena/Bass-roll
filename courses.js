@@ -1589,12 +1589,10 @@ window.BASS_COURSES = (function () {
   ];
 
   // 3. Johann Pachelbel — Canon in D (25 Bars, D Major)
-  //   Bars 1-12  [Theme & Cascade]:  100% pure single-note melody (zero mud)
-  //   Bars 13-16 [Clear Arpeggios]:  Melody highlighted via dotted-quarter/quarter sustains + short arpeggio echoes
-  //                                  + 8th-rest breath at end of Bar 16 so the melody always stands out clearly!
-  //   Bars 17-25 [High 2-Note Climax]: Dotted-quarter 1st/2nd-string double-stops + light arpeggio echoes & finale!
+  //   Bars 1-16  [Theme & Cascade]:   100% pure authentic single-note melody (zero mud, complete iconic cascade!)
+  //   Bars 17-25 [High 2-Note Climax]: Melody-first dotted-quarter 1st/2nd-string double-stops + arpeggio finale!
   const SOLO_CANON_BARS = [
-    // --- Section 1 & Early Cascade (Bars 1-12): 100% Pure, crystal-clear single-note melody ---
+    // --- Section 1 & Complete Iconic Cascade (Bars 1-16): 100% Pure, authentic single-note melody ---
     [[54, 4]],                                                                                  // Bar 1  (D):    単音テーマ F#3~~~~
     [[52, 4]],                                                                                  // Bar 2  (A):    単音テーマ E3~~~~
     [[50, 4]],                                                                                  // Bar 3  (Bm):   単音テーマ D3~~~~
@@ -1607,12 +1605,10 @@ window.BASS_COURSES = (function () {
     [[57, 0.5], [45, 0.5], [47, 0.5], [49, 0.5], [50, 0.5], [52, 0.5], [54, 0.5], [55, 0.5]],   // Bar 10 (A):    単音カスケード A A B C# D E F# G
     [[54, 1], [50, 0.5], [52, 0.5], [54, 1], [42, 0.5], [43, 0.5]],                             // Bar 11 (Bm):   単音カスケード F# - D E - F# - F# G
     [[45, 0.5], [47, 0.5], [45, 0.5], [43, 0.5], [45, 0.5], [42, 0.5], [43, 0.5], [45, 0.5]],   // Bar 12 (F#m):  単音カスケード A B A G A F# G A
-
-    // --- Section 2 (Bars 13-16): Melody-First Arpeggios (Dotted-quarter/quarter melody + light echo + breath!) ---
-    [[55, 1.5], [50, 0.5], [54, 1], [50, 0.5], [47, 0.5]],                                      // Bar 13 (Gmaj7): 主音G3長音(1.5拍)→d→主音F#3(1拍)→d-b余白
-    [[54, 1.5], [50, 0.5], [50, 1], [52, 0.5], [54, 0.5]],                                      // Bar 14 (D):     主音F#3長音(1.5拍)→d→主音D3(1拍)→E-F#橋渡し
-    [[55, 1.5], [50, 0.5], [54, 1], [55, 0.5], [54, 0.5]],                                      // Bar 15 (Gmaj7): 主音G3長音(1.5拍)→d→主音F#3(1拍)→G-F#装飾
-    [[52, 1.5], [49, 0.5], [55, 0.5], [54, 0.5], [52, 0.5], [null, 0.5]],                       // Bar 16 (A7):    主音E3長音(1.5拍)→c#→G-F#-E＋8分休符の余白!
+    [[43, 1], [47, 0.5], [45, 0.5], [43, 1], [42, 0.5], [40, 0.5]],                             // Bar 13 (G):    単音カスケード G - B A - G - F# E
+    [[42, 0.5], [40, 0.5], [38, 0.5], [40, 0.5], [42, 0.5], [43, 0.5], [45, 0.5], [47, 0.5]],   // Bar 14 (D):    単音カスケード F# E D E F# G A B
+    [[43, 1], [47, 0.5], [45, 0.5], [47, 1], [49, 0.5], [50, 0.5]],                             // Bar 15 (G):    単音カスケード G - B A - B - C# D
+    [[45, 0.5], [47, 0.5], [49, 0.5], [50, 0.5], [52, 0.5], [50, 0.5], [49, 0.5], [52, 0.5]],   // Bar 16 (A):    単音カスケード A B C# D E D C# E
 
     // --- Section 3 (Bars 17-25): Melody-First 1st/2nd-String 2-Note Climax + Arpeggio Finale! ---
     [[[50, 54], 1.5], [50, 0.5], [[50, 54], 1], [57, 0.5], [54, 0.5]],                          // Bar 17 (D):     [D+F#]長音(1.5拍)→d→[D+F#](1拍)→A-F#
@@ -1627,7 +1623,7 @@ window.BASS_COURSES = (function () {
   ];
   const SOLO_CANON_CHORDS = [
     'D', 'A', 'Bm', 'F♯m', 'G', 'D', 'G', 'A',
-    'D', 'A', 'Bm', 'F♯m', 'Gmaj7', 'D', 'Gmaj7', 'A7',
+    'D', 'A', 'Bm', 'F♯m', 'G', 'D', 'G', 'A',
     'D', 'A', 'Bm', 'F♯m7', 'Gmaj7', 'D', 'Gmaj7', 'A7',
     'D',
   ];
@@ -4049,7 +4045,7 @@ window.BASS_COURSES = (function () {
           minDoubleStopFret: 6,
           doubleStopStrings: [0, 1],
           label: '3. パッヘルベル：カノン（単音→アルペジオ→ハイ2音・25小節）',
-          desc: 'Dメジャー（1〜12小節：澄んだ単音 ／ 13〜16小節：主音長音＋余白アルペジオ ／ 17〜25小節：1・2弦2音クライマックス）',
+          desc: 'Dメジャー（1〜16小節：原曲通りの澄んだ単音テーマ＆カスケード ／ 17〜25小節：1・2弦ハイポジション2音クライマックス＆分散終止）',
           fixedKeyId: 'D_maj',
           fixedKeyLabel: 'Dメジャー（原曲キー・固定）',
           maxFret: 21,
