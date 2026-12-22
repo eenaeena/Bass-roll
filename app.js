@@ -3257,7 +3257,7 @@ function updateContextControlsUI() {
   if (fixedScoreText && isFixed) {
     const mf = item.maxFret || 21;
     if (item.isPolyphonic) {
-      fixedScoreText.textContent = `1・2弦限定 2音ポリフォニー（3・4弦の濁り回避・${mf}F拡張）`;
+      fixedScoreText.textContent = `単音テーマ → ハイポジション・アルペジオ＆1・2弦2音展開（${mf}F拡張）`;
     } else {
       fixedScoreText.textContent = mf >= 24
         ? 'おまけ全曲版（24F拡張・最高音G4対応）'
