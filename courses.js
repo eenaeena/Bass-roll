@@ -1578,14 +1578,14 @@ window.BASS_COURSES = (function () {
     [[53, 4]],                                                                                                          // Bar 7  (Dm):        全音符単音 F3~~~~ (次小節頭へタイ!)
     [[53, 0.5, { tie: true }], [50, 0.5], [45, 0.5], [43, 0.5], [[45, 48], 0.5], [47, 0.5], [[50, 53], 0.5], [52, 0.5]], // Bar 8 (G7):       (F3) D3 A2 G2 [A2+C3] B2 [D3+F3] E3
     [[52, 3], [54, 0.5], [55, 0.5]],                                                                                    // Bar 9  (C → A7):    付点二分音符単音 E3~~~ F#3 G3
-    [[48, 1], [47, 0.5], [[41, 45], 0.5], [47, 1], [[41, 45], 0.5], [43, 0.5]],                                         // Bar 10 (F → G7):    [C_ B [F+A] B_ [F+A] G]
+    [[48, 1], [48, 1 / 3, { triplet: true }], [50, 1 / 3, { triplet: true }], [52, 1 / 3, { triplet: true }], [52, 0.5], [50, 1], [48, 0.5]], // Bar 10 (D7 → C): [C_ (CDE) E D_ C]
     [[47, 0.5], [45, 0.5], [45, 1 / 3, { triplet: true }], [47, 1 / 3, { triplet: true }], [48, 1 / 3, { triplet: true }], [47, 1], [45, 1]], // Bar 11 (G → D7): 原曲3連符カデンツ
     [[43, 0.5], [47, 0.5], [45, 0.5], [43, 0.5], [47, 0.5], [50, 0.5], [48, 0.5], [47, 0.5]],                           // Bar 12 (G):         8分音符 [G B A G B D C B]
   ];
   const SOLO_BACH_AIR_CHORDS = [
     'C', 'Am → D7', 'G → D7', 'G',
     'G7', 'E7', 'Dm', 'G7',
-    'C → A7', 'F → G7', 'G → D7', 'G',
+    'C → A7', 'D7 → C', 'G → D7', 'G',
   ];
 
   // 3. Johann Pachelbel — Canon in D (25 Bars, D Major)
@@ -4022,10 +4022,10 @@ window.BASS_COURSES = (function () {
           id: 'solo_bach_air',
           kind: 'fixed',
           isPolyphonic: true,
-          minDoubleStopFret: 2,
+          minDoubleStopFret: 5,
           doubleStopStrings: [0, 1],
           label: '2. G線上のアリア（単音テーマ→アルペジオ＆2音展開・12小節）',
-          desc: 'Cメジャー（1〜5・7・9小節：澄んだ単音 ／ 6・8・10小節：1・2弦3度下ダブルストップ ／ 12小節：[GBAGBDCB]）',
+          desc: 'Cメジャー（1〜5・7・9小節：澄んだ単音 ／ 6・8小節：1・2弦3度下ダブルストップ ／ 10小節：3連符 ／ 12小節：[GBAGBDCB]）',
           fixedKeyId: 'C_maj',
           fixedKeyLabel: 'Cメジャー（固定）',
           maxFret: 21,
