@@ -1427,7 +1427,7 @@ window.BASS_COURSES = (function () {
   const BACH_AIR_BARS = [
     [[47, 4]],                                                                                                                                    // Bar 1  (G):       B2~~~~ (4 beats, tied to Bar 2!)
     [[47, 1, { tie: true }], [52, 0.5], [48, 0.5], [45, 0.5], [43, 0.5], [42, 0.5], [43, 0.5]],                                                   // Bar 2  (Em→A7):   (B2) E3 C3 A2 G2 F#2 G2
-    [[42, 3], [40, 1]],                                                                                                                           // Bar 3  (D→A7):    F#2~~~ (3 beats) E2
+    [[42, 3], [42, 0.5, { tie: true }], [40, 0.5]],                                                                                               // Bar 3  (D→A7):    F#2~~~~ (3.5 beats tied) E2 (8th)
     [[38, 4]],                                                                                                                                    // Bar 4  (D):       D2~~~~ (full 2nd bar sustain before leap!)
     [[50, 4]],                                                                                                                                    // Bar 5  (D7/F#):   D3~~~~ (4 beats, tied to Bar 6!)
     [[50, 0.5, { tie: true }], [47, 0.5], [41, 0.5], [40, 0.5], [45, 0.5], [44, 0.5], [50, 0.5], [48, 0.5]],                                      // Bar 6  (B7):      (D3) B2 F2 E2 A2 G#2 D3 C3
@@ -1569,23 +1569,23 @@ window.BASS_COURSES = (function () {
     // --- Theme (Bars 1-4): Pure single-note singing melody ---
     [[52, 4]],                                                                                                          // Bar 1  (C):         単音テーマ E3~~~~
     [[52, 1, { tie: true }], [57, 0.5], [53, 0.5], [50, 0.5], [48, 0.5], [47, 0.5], [48, 0.5]],                         // Bar 2  (Am → D7):   単音テーマ (E3) A3 F3 D3 C3 B2 C3
-    [[47, 3], [45, 1]],                                                                                                 // Bar 3  (G → D7):    単音テーマ B2~~~ A2
+    [[47, 3], [47, 0.5, { tie: true }], [45, 0.5]],                                                                     // Bar 3  (G → D7):    単音テーマ B2~~~~ (3.5拍タイ) A2 (8分)
     [[43, 4]],                                                                                                          // Bar 4  (G):         単音テーマ G2~~~~
 
-    // --- Solo Ad-Lib Development (Bars 5-12): Pure long singing notes on 5/7/9 + subtle 1st/2nd-str accents + Bar 12 [GABAGFED] turnaround ---
+    // --- Solo Ad-Lib Development (Bars 5-12): Pure long singing notes on 5/7/9 + 1st/2nd-str 3rd double-stops + Bar 12 [GBAGBDCB] ---
     [[55, 4]],                                                                                                          // Bar 5  (G7):        全音符単音 G3~~~~ (次小節頭へタイ!)
-    [[55, 0.5, { tie: true }], [52, 0.5], [46, 0.5], [45, 0.5], [[47, 50], 0.5], [49, 0.5], [55, 0.5], [53, 0.5]],      // Bar 6  (E7):        (G3) E3 Bb2 A2 [B2+D3 2音] C#3 G3 F3
+    [[55, 0.5, { tie: true }], [52, 0.5], [46, 0.5], [45, 0.5], [[47, 50], 0.5], [49, 0.5], [[52, 55], 0.5], [53, 0.5]], // Bar 6 (E7):       (G3) E3 Bb2 A2 [B2+D3] C#3 [E3+G3] F3
     [[53, 4]],                                                                                                          // Bar 7  (Dm):        全音符単音 F3~~~~ (次小節頭へタイ!)
-    [[53, 0.5, { tie: true }], [50, 0.5], [45, 0.5], [43, 0.5], [48, 0.5], [47, 0.5], [53, 0.5], [52, 0.5]],            // Bar 8  (G7):        (F3) D3 A2 G2 C3 B2 F3 E3
+    [[53, 0.5, { tie: true }], [50, 0.5], [45, 0.5], [43, 0.5], [[45, 48], 0.5], [47, 0.5], [[50, 53], 0.5], [52, 0.5]], // Bar 8 (G7):       (F3) D3 A2 G2 [A2+C3] B2 [D3+F3] E3
     [[52, 3], [54, 0.5], [55, 0.5]],                                                                                    // Bar 9  (C → A7):    付点二分音符単音 E3~~~ F#3 G3
-    [[48, 0.5], [45, 0.5], [48, 0.5], [50, 0.5], [[48, 52], 1], [50, 0.5], [48, 0.5]],                                  // Bar 10 (D7 → C):    C-a-C-D → [C3+E3 2音] D C
+    [[48, 1], [47, 0.5], [[41, 45], 0.5], [47, 1], [[41, 45], 0.5], [43, 0.5]],                                         // Bar 10 (F → G7):    [C_ B [F+A] B_ [F+A] G]
     [[47, 0.5], [45, 0.5], [45, 1 / 3, { triplet: true }], [47, 1 / 3, { triplet: true }], [48, 1 / 3, { triplet: true }], [47, 1], [45, 1]], // Bar 11 (G → D7): 原曲3連符カデンツ
-    [[43, 0.5], [45, 0.5], [47, 0.5], [48, 0.5], [47, 0.5], [45, 0.5], [43, 0.5], [41, 0.5]],                           // Bar 12 (G → G7):    8分音符 [G A B C B A G F] ターンアラウンド!
+    [[43, 0.5], [47, 0.5], [45, 0.5], [43, 0.5], [47, 0.5], [50, 0.5], [48, 0.5], [47, 0.5]],                           // Bar 12 (G):         8分音符 [G B A G B D C B]
   ];
   const SOLO_BACH_AIR_CHORDS = [
     'C', 'Am → D7', 'G → D7', 'G',
     'G7', 'E7', 'Dm', 'G7',
-    'C → A7', 'D7 → C', 'G → D7', 'G → G7',
+    'C → A7', 'F → G7', 'G → D7', 'G',
   ];
 
   // 3. Johann Pachelbel — Canon in D (25 Bars, D Major)
@@ -4022,14 +4022,14 @@ window.BASS_COURSES = (function () {
           id: 'solo_bach_air',
           kind: 'fixed',
           isPolyphonic: true,
-          minDoubleStopFret: 6,
+          minDoubleStopFret: 2,
           doubleStopStrings: [0, 1],
           label: '2. G線上のアリア（単音テーマ→アルペジオ＆2音展開・12小節）',
-          desc: 'Cメジャー（1〜5・7・9小節：澄んだ単音 ／ 6・10小節：1・2弦2音アクセント ／ 12小節：[GABCBAGF]ターンアラウンド）',
+          desc: 'Cメジャー（1〜5・7・9小節：澄んだ単音 ／ 6・8・10小節：1・2弦3度下ダブルストップ ／ 12小節：[GBAGBDCB]）',
           fixedKeyId: 'C_maj',
           fixedKeyLabel: 'Cメジャー（固定）',
           maxFret: 21,
-          fretRange: [7, 17],
+          fretRange: [2, 16],
           bars: SOLO_BACH_AIR_BARS,
           chords: SOLO_BACH_AIR_CHORDS,
           defaultBpm: 66,
