@@ -3222,7 +3222,10 @@ function tick(now) {
             playBassMute();
             triggerDotMove(ev.stringIdx, ev.fret, ev.midi, ev.alts, false, '×', true);
           } else if (ev.tieFromPrev && prevTriggered === evIdx - 1 && activeBassVoice) {
-            // Seamless tie across barline (single note OR full tied double-stop): keep ringing without re-plucking!
+            // Seamless tie: keep melody ringing without re-plucking; release companion dot if lower note ended (e.g. 8th-note bass under sustained melody!)
+            if (!ev.extraNotes || ev.extraNotes.length === 0) {
+              state.extraDots = [];
+            }
           } else {
             playEventAudio(ev, beatsPerSec, { isSequentialTie: prevTriggered === evIdx - 1 });
             triggerDotMove(ev.stringIdx, ev.fret, ev.midi, ev.alts, false, ev.info ? ev.info.name : '', false, ev.extraNotes);
