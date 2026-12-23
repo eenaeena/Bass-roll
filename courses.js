@@ -4013,7 +4013,7 @@ window.BASS_COURSES = (function () {
     },
     {
       id: 'solo',
-      label: 'ソロ課題曲',
+      label: 'ソロ課題曲（工事中）',
       items: [
         {
           id: 'solo_ode_to_joy',

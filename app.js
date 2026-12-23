@@ -354,7 +354,7 @@ function updateMobileStatusBar(activeRoundIdx = 0) {
 
   const shortCourse = course.id === 'method'
     ? '基本'
-    : (course.id === 'jazz' ? 'ジャズ' : (course.id === 'solo' ? 'ソロ' : 'クラシック'));
+    : (course.id === 'jazz' ? 'ジャズ' : (course.id === 'solo' ? 'ソロ(工事中)' : 'クラシック'));
   elCourseItem.textContent = `${shortCourse}・${item.label}`;
   if (elDiff) {
     elDiff.classList.toggle('hidden', item.kind === 'fixed');
@@ -3277,7 +3277,7 @@ function updateContextControlsUI() {
   if (fixedScoreText && isFixed) {
     const mf = item.maxFret || 21;
     if (item.isPolyphonic) {
-      fixedScoreText.textContent = `単音テーマ → ハイポジション・アルペジオ＆1・2弦2音展開（${mf}F拡張）`;
+      fixedScoreText.textContent = `【工事中】9F以上ダブルストップ検討中・試作ソロ（${mf}F拡張）`;
     } else {
       fixedScoreText.textContent = mf >= 24
         ? 'おまけ全曲版（24F拡張・最高音G4対応）'
