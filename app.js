@@ -1694,29 +1694,46 @@ function renderStaff() {
       }
     }
 
-    // Tie slur arc (タイ) connecting previous melody notehead seamlessly to this tied note (supports both tieFromPrev & melodyTie)
+    // Tie slur arc (タイ) connecting previous notehead(s) seamlessly (supports single-note tie, melodyTie, and full double-stop tie!)
     if ((ev.tieFromPrev || ev.melodyTie) && i > 0 && !state.events[i - 1].isRest) {
       const prevEv = state.events[i - 1];
       const prevX = beatToX(prevEv.startBeat, layout);
-      const curveDir = isPoly ? -1 : (ev.info.staffStep >= 4 ? -1 : 1); // curve above upper voice on polyphony!
       const startX = prevX + noteRx + 1.2;
       const endX = x - noteRx - 1.2;
-      const baseY = y + curveDir * (noteRy + 2.2);
       const midX = (startX + endX) * 0.5;
-      const ctrlY = baseY + curveDir * Math.min(16, Math.max(8, (endX - startX) * 0.16));
-      staffCtx.save();
-      staffCtx.strokeStyle = noteColor;
-      staffCtx.lineWidth = 1.8;
-      staffCtx.lineCap = 'round';
-      staffCtx.beginPath();
-      staffCtx.moveTo(startX, baseY);
-      staffCtx.quadraticCurveTo(midX, ctrlY, endX, baseY);
-      staffCtx.stroke();
-      staffCtx.restore();
+      const arcDrop = Math.min(16, Math.max(8, (endX - startX) * 0.16));
+
+      const drawTieArc = (ny, curveDir, col) => {
+        const baseY = ny + curveDir * (noteRy + 2.2);
+        const ctrlY = baseY + curveDir * arcDrop;
+        staffCtx.save();
+        staffCtx.strokeStyle = col;
+        staffCtx.lineWidth = 1.8;
+        staffCtx.lineCap = 'round';
+        staffCtx.beginPath();
+        staffCtx.moveTo(startX, baseY);
+        staffCtx.quadraticCurveTo(midX, ctrlY, endX, baseY);
+        staffCtx.stroke();
+        staffCtx.restore();
+      };
+
+      const upperDir = isPoly ? -1 : (ev.info.staffStep >= 4 ? -1 : 1);
+      drawTieArc(y, upperDir, noteColor);
+
+      // If entire double-stop is tied (tieFromPrev on polyphony), also draw lower tie arc curving downward!
+      if (isPoly && ev.tieFromPrev && prevEv.extraNotes) {
+        for (const ex of ev.extraNotes) {
+          if (prevEv.extraNotes.some(pex => pex.midi === ex.midi)) {
+            const exY = stepToY(ex.info.staffStep, layout);
+            const exCol = isCurrent ? STRINGS[ex.stringIdx].color : (isPast ? theme.muted : theme.fg);
+            drawTieArc(exY, 1, exCol);
+          }
+        }
+      }
     }
 
-    // Note Name Label below the staff (stacked 2-row melody/bass labels for double-stops!)
-    if (isPoly) {
+    // Note Name Label below the staff (stacked 2-row melody/bass labels for double-stops; skip full-chord tied continuation!)
+    if (isPoly && !ev.tieFromPrev) {
       const bassNote = ev.extraNotes[0];
       const bStrObj = STRINGS[bassNote.stringIdx];
       const bTextColor = theme.isLight ? bStrObj.lightText : bStrObj.color;
@@ -3204,8 +3221,8 @@ function tick(now) {
           } else if (ev.isMute) {
             playBassMute();
             triggerDotMove(ev.stringIdx, ev.fret, ev.midi, ev.alts, false, '×', true);
-          } else if (ev.tieFromPrev && !ev.extraNotes && prevTriggered === evIdx - 1 && activeBassVoice) {
-            // Seamless single-note tie across barline: keep current note singing without re-plucking!
+          } else if (ev.tieFromPrev && prevTriggered === evIdx - 1 && activeBassVoice) {
+            // Seamless tie across barline (single note OR full tied double-stop): keep ringing without re-plucking!
           } else {
             playEventAudio(ev, beatsPerSec, { isSequentialTie: prevTriggered === evIdx - 1 });
             triggerDotMove(ev.stringIdx, ev.fret, ev.midi, ev.alts, false, ev.info ? ev.info.name : '', false, ev.extraNotes);

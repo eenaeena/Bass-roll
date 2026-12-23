@@ -1343,6 +1343,23 @@ window.BASS_COURSES = (function () {
         j++;
       }
       ev.sustainBeats = totalSustain;
+      if (ev.extraNotes && ev.extraNotes.length > 0) {
+        for (const ex of ev.extraNotes) {
+          let exSustain = ex.sustainBeats || ev.duration;
+          let k = i + 1;
+          while (
+            k < events.length
+            && !events[k].isRest
+            && events[k].tieFromPrev
+            && events[k].extraNotes
+            && events[k].extraNotes.some(nex => nex.midi === ex.midi)
+          ) {
+            exSustain += events[k].duration;
+            k++;
+          }
+          ex.sustainBeats = exSustain;
+        }
+      }
     }
     return events;
   }
@@ -1575,10 +1592,10 @@ window.BASS_COURSES = (function () {
     // --- Solo Ad-Lib Development (Bars 5-12): Pure long singing notes on 5/7/9 + 1st/2nd-str 3rd double-stops + Bar 12 [GBAGBDCB] ---
     [[55, 4]],                                                                                                          // Bar 5  (G7):        全音符単音 G3~~~~ (次小節頭へタイ!)
     [[55, 0.5, { tie: true }], [52, 0.5], [46, 0.5], [45, 0.5], [[47, 50], 0.5], [49, 0.5], [[52, 55], 0.5], [53, 0.5]], // Bar 6 (E7):       (G3) E3 Bb2 A2 [B2+D3] C#3 [E3+G3] F3
-    [[53, 4]],                                                                                                          // Bar 7  (Dm):        全音符単音 F3~~~~ (次小節頭へタイ!)
-    [[53, 0.5, { tie: true }], [50, 0.5], [45, 0.5], [43, 0.5], [[45, 48], 0.5], [47, 0.5], [[50, 53], 0.5], [52, 0.5]], // Bar 8 (G7):       (F3) D3 A2 G2 [A2+C3] B2 [D3+F3] E3
-    [[52, 3], [54, 0.5], [55, 0.5]],                                                                                    // Bar 9  (C → A7):    付点二分音符単音 E3~~~ F#3 G3
-    [[48, 1], [48, 1 / 3, { triplet: true }], [50, 1 / 3, { triplet: true }], [52, 1 / 3, { triplet: true }], [52, 0.5], [50, 1], [48, 0.5]], // Bar 10 (D7 → C): [C_ (CDE) E D_ C]
+    [[[50, 53], 4]],                                                                                                    // Bar 7  (Dm):        全音符2音 [D3+F3]~~~~ (次小節頭へタイ!)
+    [[[50, 53], 0.5, { tie: true }], [50, 0.5], [45, 0.5], [43, 0.5], [[45, 48], 0.5], [47, 0.5], [[50, 53], 0.5], [52, 0.5]], // Bar 8 (G7): ([D3+F3]) D3 A2 G2 [A2+C3] B2 [D3+F3] E3
+    [[[48, 52], 3], [54, 0.5], [55, 0.5]],                                                                              // Bar 9  (C → A7):    付点二分音符2音 [C3+E3]~~~ F#3 G3
+    [[48, 1], [48, 1 / 3, { triplet: true }], [50, 1 / 3, { triplet: true }], [52, 1 / 3, { triplet: true }], [52, 0.5], [50, 0.5], [[47, 50], 0.5], [48, 0.5]], // Bar 10 (D7 → C): [C_ (CDE) E D [B+D] C]
     [[47, 0.5], [45, 0.5], [45, 1 / 3, { triplet: true }], [47, 1 / 3, { triplet: true }], [48, 1 / 3, { triplet: true }], [47, 1], [45, 1]], // Bar 11 (G → D7): 原曲3連符カデンツ
     [[43, 0.5], [47, 0.5], [45, 0.5], [43, 0.5], [47, 0.5], [50, 0.5], [48, 0.5], [47, 0.5]],                           // Bar 12 (G):         8分音符 [G B A G B D C B]
   ];
@@ -4025,7 +4042,7 @@ window.BASS_COURSES = (function () {
           minDoubleStopFret: 5,
           doubleStopStrings: [0, 1],
           label: '2. G線上のアリア（単音テーマ→アルペジオ＆2音展開・12小節）',
-          desc: 'Cメジャー（1〜5・7・9小節：澄んだ単音 ／ 6・8小節：1・2弦3度下ダブルストップ ／ 10小節：3連符 ／ 12小節：[GBAGBDCB]）',
+          desc: 'Cメジャー（1〜5小節：単音 ／ 6〜10小節：1・2弦3度下ダブルストップ＆3連符 ／ 12小節：[GBAGBDCB]）',
           fixedKeyId: 'C_maj',
           fixedKeyLabel: 'Cメジャー（固定）',
           maxFret: 21,
