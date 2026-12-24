@@ -501,9 +501,7 @@ function updateMobileStatusBar(activeRoundIdx = 0) {
   const elPat = document.getElementById('msPattern');
   if (!elCourseItem) return;
 
-  const shortCourse = course.id === 'method'
-    ? '基本'
-    : (course.id === 'jazz' ? 'ジャズ' : (course.id === 'solo' ? 'ソロ(工事中)' : 'クラシック'));
+  const shortCourse = course.id === 'method' ? '基本' : (course.id === 'jazz' ? 'ジャズ' : 'クラシック');
   elCourseItem.textContent = `${shortCourse}・${item.label}`;
   if (elDiff) {
     elDiff.classList.toggle('hidden', item.kind === 'fixed');
@@ -3628,13 +3626,9 @@ function updateContextControlsUI() {
   const fixedScoreText = document.getElementById('fixedScoreText');
   if (fixedScoreText && isFixed) {
     const mf = item.maxFret || 21;
-    if (item.isPolyphonic) {
-      fixedScoreText.textContent = `【工事中】9F以上ダブルストップ検討中・試作ソロ（${mf}F拡張）`;
-    } else {
-      fixedScoreText.textContent = mf >= 24
-        ? 'おまけ全曲版（24F拡張・最高音G4対応）'
-        : `原曲ソロ版（${mf}F拡張・最適運指）`;
-    }
+    fixedScoreText.textContent = mf >= 24
+      ? 'おまけ全曲版（24F拡張・最高音G4対応）'
+      : `原曲ソロ版（${mf}F拡張・最適運指）`;
   }
 
   const keySel = document.getElementById('keySelect');
