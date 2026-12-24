@@ -787,6 +787,21 @@ body {
   pointer-events: none;
 }
 
+.step-adv-select {
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 1px 4px;
+  background: var(--card);
+  color: var(--fg);
+  font-size: 11.5px;
+  font-weight: 700;
+  margin-left: -3px;
+}
+
+.step-adv-select.is-muted {
+  opacity: 0.55;
+}
+
 .step-nav-group {
   gap: 5px;
   padding: 4px 8px;

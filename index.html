@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Bass-roll — 4弦ベース 楽譜×指板 動的ビジュアライザー</title>
-  <link rel="stylesheet" href="style.css?v=30" />
+  <link rel="stylesheet" href="style.css?v=31" />
 </head>
 <body>
   <div class="container">
@@ -255,10 +255,15 @@
               <input id="radStepLoop" type="radio" name="stepAdvance" value="loop" checked />
               <span>区間ループ</span>
             </label>
-            <label class="checkbox-label" title="1区間を終えたら次の区間へどんどん自動進行します（1小節3周→2小節3周→…）">
+            <label class="checkbox-label" title="選んだ回数（1〜3回）セットを繰り返したら次の区間へ自動進行します">
               <input id="radStepAdvance" type="radio" name="stepAdvance" value="advance" />
               <span>自動進行</span>
             </label>
+            <select id="stepAdvanceCountSelect" class="select-input step-adv-select" aria-label="自動進行までの反復回数" title="自動進行で次の区間へ進む前に繰り返す回数（1〜3回）">
+              <option value="1" selected>1回</option>
+              <option value="2">2回</option>
+              <option value="3">3回</option>
+            </select>
             <label class="checkbox-label" title="選んだ区間を1セット（3周／2周）終えたら小節線で停止します">
               <input id="radStepOnce" type="radio" name="stepAdvance" value="once" />
               <span>1セット停止</span>
@@ -321,7 +326,7 @@
     </div>
   </div>
 
-  <script src="courses.js?v=69"></script>
-  <script src="app.js?v=69"></script>
+  <script src="courses.js?v=70"></script>
+  <script src="app.js?v=70"></script>
 </body>
 </html>

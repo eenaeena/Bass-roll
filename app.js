@@ -241,6 +241,7 @@ const state = {
   stepMode: 'off',       // 'off' | '3step' | '2fret' | '2read'
   stepBars: 1,           // 1 | 2 | 4 measures per step unit
   stepAdvance: 'loop',   // 'loop' (区間ループ) | 'advance' (自動進行) | 'once' (1セット停止)
+  stepAdvanceSets: 1,    // Number of full sets (1, 2, or 3) before advancing to next block in 'advance' mode
   stepStartMeasure: 0,   // Starting measure index (0-based) of active step block
   stepPhaseIdx: 0,       // Current phase index within active sequence
   stepSetCount: 1,       // Current set count in 'loop' mode (safety stop at 8 sets)
@@ -401,6 +402,12 @@ function updateStepPracticeUI() {
     const el = document.getElementById(id);
     if (el) el.checked = (state.stepAdvance === k);
   });
+  const advSel = document.getElementById('stepAdvanceCountSelect');
+  if (advSel) {
+    advSel.value = String(state.stepAdvanceSets);
+    advSel.disabled = !active;
+    advSel.classList.toggle('is-muted', state.stepAdvance !== 'advance');
+  }
 
   const optsWrap = document.getElementById('stepOptionsWrap');
   if (optsWrap) optsWrap.classList.toggle('is-inactive', !active);
@@ -428,9 +435,13 @@ function updateStepPracticeUI() {
       if (stepEl) stepEl.textContent = `${state.stepPhaseIdx + 1}/${seq.length}`;
       if (lblEl) lblEl.textContent = phase.badge;
       if (barEl) {
-        barEl.textContent = state.stepAdvance === 'loop'
-          ? `${rangeText} (${state.stepSetCount}/${state.stepLoopMax})`
-          : rangeText;
+        if (state.stepAdvance === 'loop') {
+          barEl.textContent = `${rangeText} (${state.stepSetCount}/${state.stepLoopMax})`;
+        } else if (state.stepAdvance === 'advance' && state.stepAdvanceSets > 1) {
+          barEl.textContent = `${rangeText} (${state.stepSetCount}/${state.stepAdvanceSets})`;
+        } else {
+          barEl.textContent = rangeText;
+        }
       }
     }
     syncNeonRightCluster();
@@ -3436,8 +3447,18 @@ function tick(now) {
             state.extraDots = [];
             updateStepPracticeUI();
           } else if (state.stepAdvance === 'advance') {
-            // Auto-advance to the next 1/2/4-measure block until end of piece
-            if (bounds.endM < state.totalMeasures) {
+            // Auto-advance: repeat current block stepAdvanceSets (1/2/3) times before moving to the next block!
+            if (state.stepSetCount < state.stepAdvanceSets) {
+              state.stepSetCount += 1;
+              state.stepPhaseIdx = 0;
+              beat = bounds.startBeat + overshoot;
+              state.playStartAudioTime = clockNow;
+              state.playOffsetBeats = beat;
+              state.lastTriggeredIndex = -1;
+              state.lastClickBeat = -1;
+              state.extraDots = [];
+              updateStepPracticeUI();
+            } else if (bounds.endM < state.totalMeasures) {
               state.stepStartMeasure = bounds.endM;
               state.stepPhaseIdx = 0;
               state.stepSetCount = 1;
@@ -4112,6 +4133,17 @@ function handleStepAdvanceChange(adv) {
   updateStepPracticeUI();
 }
 
+function handleStepAdvanceSetsChange(count) {
+  const n = Number(count);
+  state.stepAdvanceSets = (n === 2 || n === 3) ? n : 1;
+  if (state.stepAdvance !== 'advance') {
+    state.stepAdvance = 'advance';
+  }
+  state.stepSetCount = 1;
+  state.loopCompleted = false;
+  updateStepPracticeUI();
+}
+
 function stepMoveBlock(delta) {
   if (!isStepPracticeActive()) return;
   const maxStart = Math.max(0, state.totalMeasures - 1);
@@ -4153,6 +4185,11 @@ function stepMoveBlock(delta) {
   const el = document.getElementById(id);
   if (el) el.addEventListener('change', (e) => { if (e.target.checked) handleStepAdvanceChange(adv); });
 });
+
+const stepAdvSel = document.getElementById('stepAdvanceCountSelect');
+if (stepAdvSel) {
+  stepAdvSel.addEventListener('change', (e) => handleStepAdvanceSetsChange(e.target.value));
+}
 
 const btnStepPrev = document.getElementById('btnStepPrev');
 if (btnStepPrev) btnStepPrev.addEventListener('click', () => stepMoveBlock(-1));
