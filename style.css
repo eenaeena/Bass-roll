@@ -377,6 +377,57 @@ body {
   background: rgba(37, 99, 235, 0.28);
 }
 
+/* Step Practice Phase Pill (Always visible in neon bar right cluster when Step Practice is ON) */
+.step-phase-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  border: 1.5px solid #fbbf24;
+  background: rgba(251, 191, 36, 0.16);
+  color: #fde68a;
+  user-select: none;
+}
+
+.step-phase-pill.phase-read {
+  border-color: #fbbf24;
+  background: rgba(251, 191, 36, 0.18);
+  color: #fde68a;
+}
+
+.step-phase-pill.phase-fret {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.20);
+  color: #bae6fd;
+}
+
+.step-phase-pill.phase-audio {
+  border-color: #34d399;
+  background: rgba(52, 211, 153, 0.20);
+  color: #a7f3d0;
+}
+
+.step-phase-step {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.55);
+  color: #f8fafc;
+}
+
+.step-phase-bar {
+  font-size: 11px;
+  opacity: 0.9;
+  padding-left: 5px;
+  border-left: 1px solid rgba(255, 255, 255, 0.25);
+}
+
 .neon-right-cluster .countin-label {
   color: #cbd5e1;
 }
@@ -714,6 +765,68 @@ body {
   gap: 9px;
   padding-top: 9px;
   border-top: 1.5px solid var(--border);
+}
+
+.dock-step {
+  justify-content: flex-start;
+  gap: 9px;
+  padding-top: 9px;
+  border-top: 1.5px dashed var(--border);
+}
+
+.step-options-wrap {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  transition: opacity 0.15s ease;
+}
+
+.step-options-wrap.is-inactive {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.step-nav-group {
+  gap: 5px;
+  padding: 4px 8px;
+}
+
+.step-nav-btn {
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--card);
+  color: var(--fg);
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 7px;
+  cursor: pointer;
+  line-height: 1.2;
+}
+
+.step-nav-btn:hover:not(:disabled) {
+  background: var(--primary);
+  color: var(--primary-fg);
+  border-color: var(--primary);
+}
+
+.step-nav-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.step-range-label {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--fg);
+  min-width: 52px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.mini-group.is-step-overridden {
+  opacity: 0.45;
+  pointer-events: none;
 }
 
 .preset-buttons {

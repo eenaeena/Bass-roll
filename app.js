@@ -210,6 +210,19 @@ const {
 
 const DEGREE_LABELS = ['R', '♭2', '2', '♭3', '3', '4', '♭5', '5', '♭6', '6', '♭7', '7'];
 
+const STEP_PRACTICE_SEQUENCES = {
+  off: null,
+  '3step': ['read', 'fret', 'audio'], // ①譜面のみ → ①+②指板 → ①+②+③発音
+  '2fret': ['fret', 'audio'],         // ①+②指板 → ①+②+③発音
+  '2read': ['read', 'audio'],         // ①譜面のみ → ①+②+③発音
+};
+
+const STEP_PHASE_META = {
+  read:  { badge: '① 譜面のみ',           short: '①譜面',      showFret: false, playAudio: false, cls: 'phase-read',  tint: 'rgba(251, 191, 36, 0.14)', border: '#fbbf24' },
+  fret:  { badge: '①譜面＋②指板',         short: '①+②指板',   showFret: true,  playAudio: false, cls: 'phase-fret',  tint: 'rgba(56, 189, 248, 0.14)', border: '#38bdf8' },
+  audio: { badge: '①譜面＋②指板＋③発音', short: '①+②+③発音', showFret: true,  playAudio: true,  cls: 'phase-audio', tint: 'rgba(52, 211, 153, 0.14)', border: '#34d399' },
+};
+
 const state = {
   courseId: 'method',
   itemId: 'prog_4',
@@ -225,6 +238,13 @@ const state = {
   loopCompleted: false,
   metronome: true,
   metroMode: 'all', // 'all' (1・2・3・4) | '13' (1拍・3拍) | '24' (2拍・4拍 ジャズ裏クリック)
+  stepMode: 'off',       // 'off' | '3step' | '2fret' | '2read'
+  stepBars: 1,           // 1 | 2 | 4 measures per step unit
+  stepAdvance: 'loop',   // 'loop' (区間ループ) | 'advance' (自動進行) | 'once' (1セット停止)
+  stepStartMeasure: 0,   // Starting measure index (0-based) of active step block
+  stepPhaseIdx: 0,       // Current phase index within active sequence
+  stepSetCount: 1,       // Current set count in 'loop' mode (safety stop at 8 sets)
+  stepLoopMax: 8,
   showLookahead: true,
   showAllNotes: true, // Chord Tones (Triangle/Quad polygon + +5F thicker-string mirror)
   showScaleTones: true, // Subtle background Scale Tones (7 notes of active key)
@@ -304,7 +324,121 @@ function getActiveMaxFret() {
   return (item && item.maxFret) ? item.maxFret : MAX_FRET;
 }
 
+function isStepPracticeActive() {
+  return Boolean(STEP_PRACTICE_SEQUENCES[state.stepMode]);
+}
+
+function getStepSequence() {
+  return STEP_PRACTICE_SEQUENCES[state.stepMode] || ['audio'];
+}
+
+function getActiveStepPhaseKey() {
+  if (!isStepPracticeActive()) return 'audio';
+  const seq = getStepSequence();
+  return seq[Math.max(0, Math.min(seq.length - 1, state.stepPhaseIdx))] || seq[0];
+}
+
+function getActiveStepPhase() {
+  return STEP_PHASE_META[getActiveStepPhaseKey()] || STEP_PHASE_META.audio;
+}
+
+function getStepBlockBounds() {
+  const totalM = Math.max(1, state.totalMeasures || 1);
+  const startM = Math.max(0, Math.min(totalM - 1, state.stepStartMeasure || 0));
+  const bars = Math.max(1, state.stepBars || 1);
+  const endM = Math.min(totalM, startM + bars);
+  return {
+    startM,
+    endM,
+    startBeat: startM * 4,
+    endBeat: endM * 4,
+    barCount: endM - startM,
+  };
+}
+
+function shouldShowStepFretboard() {
+  if (!isStepPracticeActive()) return true;
+  return getActiveStepPhase().showFret;
+}
+
+function shouldPlayStepAudio() {
+  if (!isStepPracticeActive()) return true;
+  return getActiveStepPhase().playAudio;
+}
+
+function formatStepRangeText(bounds = getStepBlockBounds()) {
+  if (bounds.endM - bounds.startM <= 1) {
+    return `小節 ${bounds.startM + 1}`;
+  }
+  return `小節 ${bounds.startM + 1}〜${bounds.endM}`;
+}
+
+function updateStepPracticeUI() {
+  const active = isStepPracticeActive();
+  const bounds = getStepBlockBounds();
+  const seq = getStepSequence();
+  const phase = getActiveStepPhase();
+  const rangeText = formatStepRangeText(bounds);
+
+  // Sync radio inputs
+  const modeMap = {
+    off: 'radStepOff',
+    '3step': 'radStep3',
+    '2fret': 'radStep2Fret',
+    '2read': 'radStep2Read',
+  };
+  Object.entries(modeMap).forEach(([k, id]) => {
+    const el = document.getElementById(id);
+    if (el) el.checked = (state.stepMode === k);
+  });
+  const barMap = { 1: 'radStepBar1', 2: 'radStepBar2', 4: 'radStepBar4' };
+  Object.entries(barMap).forEach(([k, id]) => {
+    const el = document.getElementById(id);
+    if (el) el.checked = (Number(k) === state.stepBars);
+  });
+  const advMap = { loop: 'radStepLoop', advance: 'radStepAdvance', once: 'radStepOnce' };
+  Object.entries(advMap).forEach(([k, id]) => {
+    const el = document.getElementById(id);
+    if (el) el.checked = (state.stepAdvance === k);
+  });
+
+  const optsWrap = document.getElementById('stepOptionsWrap');
+  if (optsWrap) optsWrap.classList.toggle('is-inactive', !active);
+
+  const loopGrp = document.getElementById('loopGroup');
+  if (loopGrp) loopGrp.classList.toggle('is-step-overridden', active);
+
+  const rangeLbl = document.getElementById('stepRangeLabel');
+  if (rangeLbl) rangeLbl.textContent = rangeText;
+  const btnPrev = document.getElementById('btnStepPrev');
+  const btnNext = document.getElementById('btnStepNext');
+  if (btnPrev) btnPrev.disabled = !active || bounds.startM <= 0;
+  if (btnNext) btnNext.disabled = !active || bounds.endM >= state.totalMeasures;
+
+  // Sync always-visible Neon Bar Right-Cluster Step Phase Pill
+  const pill = document.getElementById('stepPhasePill');
+  if (pill) {
+    pill.classList.toggle('hidden', !active);
+    pill.classList.remove('phase-read', 'phase-fret', 'phase-audio');
+    if (active) {
+      pill.classList.add(phase.cls);
+      const stepEl = document.getElementById('stepPhaseStep');
+      const lblEl = document.getElementById('stepPhaseLabel');
+      const barEl = document.getElementById('stepPhaseBar');
+      if (stepEl) stepEl.textContent = `${state.stepPhaseIdx + 1}/${seq.length}`;
+      if (lblEl) lblEl.textContent = phase.badge;
+      if (barEl) {
+        barEl.textContent = state.stepAdvance === 'loop'
+          ? `${rangeText} (${state.stepSetCount}/${state.stepLoopMax})`
+          : rangeText;
+      }
+    }
+    syncNeonRightCluster();
+  }
+}
+
 function isRegenLoopActive() {
+  if (isStepPracticeActive()) return false;
   return Boolean(state.loopMode === 'regen' && getCurrentItem().kind !== 'fixed');
 }
 
@@ -334,6 +468,10 @@ function getVisibleBarCount(canvasW) {
 function getTargetViewStartMeasure(beat) {
   const visible = getVisibleBarCount();
   if (state.totalMeasures <= visible) return 0;
+  if (isStepPracticeActive()) {
+    const bounds = getStepBlockBounds();
+    return Math.max(0, Math.min(state.totalMeasures - visible, bounds.startM));
+  }
   const curM = Math.max(0, Math.floor(Math.max(0, beat) / 4));
   if (visible <= 2) {
     // On narrow mobile (2-bar view), keep current bar on left so the upcoming bar is always visible on the right
@@ -373,8 +511,12 @@ function updateMobileStatusBar(activeRoundIdx = 0) {
     }
   }
   if (elLoop) {
-    const effMode = (state.loopMode === 'regen' && item.kind === 'fixed') ? 'same' : state.loopMode;
-    elLoop.textContent = effMode === 'none' ? 'ループ無し' : (effMode === 'regen' ? '新譜ループ' : 'ループ');
+    if (isStepPracticeActive()) {
+      elLoop.textContent = `ステップ ${state.stepBars}小節`;
+    } else {
+      const effMode = (state.loopMode === 'regen' && item.kind === 'fixed') ? 'same' : state.loopMode;
+      elLoop.textContent = effMode === 'none' ? 'ループ無し' : (effMode === 'regen' ? '新譜ループ' : 'ループ');
+    }
   }
   if (elPat) {
     const sub = (state.roundSubtitles && state.roundSubtitles[activeRoundIdx]) || state.dynamicSubtitle || '';
@@ -403,10 +545,21 @@ function enrichEvents(rawEvents, fretRange, keySig = 0, preferFlat = false, fing
   return rawEvents;
 }
 
-function resetToStart() {
+function resetToStart(options = {}) {
+  const { keepStepMeasure = false } = options;
   state.inStandby = true;
-  state.viewStartMeasure = 0;
-  const sb = getCurrentStandbyBeat();
+  if (!keepStepMeasure) {
+    state.stepStartMeasure = 0;
+  } else {
+    state.stepStartMeasure = Math.max(0, Math.min(Math.max(0, state.totalMeasures - 1), state.stepStartMeasure || 0));
+  }
+  state.stepPhaseIdx = 0;
+  state.stepSetCount = 1;
+
+  const stepActive = isStepPracticeActive();
+  const bounds = getStepBlockBounds();
+  state.viewStartMeasure = stepActive ? getTargetViewStartMeasure(bounds.startBeat) : 0;
+  const sb = (stepActive && bounds.startM > 0) ? bounds.startBeat : getCurrentStandbyBeat();
   state.currentBeat = sb;
   state.playOffsetBeats = sb;
   state.lastTriggeredIndex = -1;
@@ -417,8 +570,12 @@ function resetToStart() {
   state.previewNote = null;
   state.extraDots = [];
 
-  const firstEvent = state.events[0];
-  const firstNote = state.events.find(e => !e.isRest);
+  const firstEvent = stepActive
+    ? (state.events.find(e => e.startBeat >= bounds.startBeat - 0.001) || state.events[0])
+    : state.events[0];
+  const firstNote = stepActive
+    ? (state.events.find(e => !e.isRest && e.startBeat >= bounds.startBeat - 0.001) || state.events.find(e => !e.isRest))
+    : state.events.find(e => !e.isRest);
   if (firstNote) {
     const pt = getFretXY(firstNote.stringIdx, firstNote.fret);
     state.dot.visible = true;
@@ -453,8 +610,9 @@ function resetToStart() {
       });
     }
   }
-  updateBeatIndicator(0);
-  updateMeasureProgressUI(0, true);
+  updateStepPracticeUI();
+  updateBeatIndicator(stepActive ? bounds.startBeat : 0);
+  updateMeasureProgressUI(stepActive ? bounds.startM : 0, true);
 }
 
 function updateKeyScaleBadge(item, activeKeyScale) {
@@ -1396,11 +1554,21 @@ function renderStaff() {
   const activeMeasure = Math.max(0, Math.min(state.totalMeasures - 1, Math.floor(Math.max(0, state.currentBeat) / 4)));
 
   // Measure shading, focus tint, beat ticks, barlines, numbers & chord symbols
+  const stepActive = isStepPracticeActive();
+  const stepBounds = stepActive ? getStepBlockBounds() : null;
+  const stepPhase = stepActive ? getActiveStepPhase() : null;
   for (let m = mMin; m <= mMax; m++) {
     const mLeft = musicStartX + (m - state.viewStartMeasure) * measureW;
+    const inStepBlock = Boolean(stepActive && m >= stepBounds.startM && m < stepBounds.endM);
     const isFocus = state.totalMeasures > 4 && m === activeMeasure;
 
-    if (isFocus) {
+    if (inStepBlock) {
+      staffCtx.fillStyle = stepPhase.tint;
+      staffCtx.fillRect(mLeft, topLineY - 22, measureW, lineGap * 4 + 44);
+      // Crisp top accent stripe along active step practice measures
+      staffCtx.fillStyle = stepPhase.border;
+      staffCtx.fillRect(mLeft, topLineY - 23, measureW, 3);
+    } else if (isFocus) {
       staffCtx.fillStyle = theme.focusMeasureBg;
       staffCtx.fillRect(mLeft, topLineY - 22, measureW, lineGap * 4 + 44);
     } else if (m % 2 === 1) {
@@ -1927,9 +2095,13 @@ function renderStaff() {
   }
 
   // DTM Vertical Playhead (unclipped so standby line between 4/4 and Bar 1 is always clear)
-  const playX = ((!state.isPlaying && state.inStandby) || (state.isCountingIn && state.countInTargetBeat <= 0))
+  const stepStandbyActive = isStepPracticeActive() && getStepBlockBounds().startM > 0;
+  const isAtBar0Standby = ((!state.isPlaying && state.inStandby && !stepStandbyActive) || (state.isCountingIn && state.countInTargetBeat <= 0));
+  const playX = isAtBar0Standby
     ? layout.standbyX
-    : beatToX(state.currentBeat, layout);
+    : (state.isCountingIn
+      ? Math.max(layout.musicStartX, beatToX(state.countInTargetBeat, layout) - 8)
+      : beatToX(state.currentBeat, layout));
   staffCtx.save();
   const grad = staffCtx.createLinearGradient(playX - 18, 0, playX + 6, 0);
   grad.addColorStop(0, 'rgba(239,68,68,0)');
@@ -2545,8 +2717,14 @@ function renderFretboard(now) {
     }
   }
 
-  // 1) Visited history arcs & fading rings
-  if (state.showTrail) {
+  const stepActiveFret = isStepPracticeActive();
+  const showFretGuide = shouldShowStepFretboard();
+  if (!showFretGuide) {
+    state.stringVib[0] = 0; state.stringVib[1] = 0; state.stringVib[2] = 0; state.stringVib[3] = 0;
+  }
+
+  // 1) Visited history arcs & fading rings (hidden during Step Practice Phase ① 譜面のみ)
+  if (state.showTrail && showFretGuide) {
     state.visitedHistory = state.visitedHistory.filter(v => now - v.createdAt < v.ttl);
     for (const v of state.visitedHistory) {
       const life = 1 - (now - v.createdAt) / v.ttl;
@@ -2587,21 +2765,23 @@ function renderFretboard(now) {
     }
   }
 
-  // 3) Lookahead Next-Note Cue (初心者向け・ちょい前先読み — skips tied continuations & mutes)
+  // 3) Lookahead Next-Note Cue (初心者向け・ちょい前先読み — hidden in Step Phase ① 譜面のみ)
   const activeDotText = state.dot.isMute ? '×' : formatFretLabel(state.dot.midi, state.dot.name).label;
-  if (state.showLookahead && state.isPlaying && !state.isCountingIn && state.events.length > 0) {
+  if (showFretGuide && state.showLookahead && state.isPlaying && !state.isCountingIn && state.events.length > 0) {
     const lookaheadBeats = 0.85;
+    const sbLook = stepActiveFret ? getStepBlockBounds() : null;
     let upcoming = null;
     let beatsUntil = Infinity;
     for (const ev of state.events) {
       if (ev.isRest || ev.tieFromPrev || ev.isMute) continue;
+      if (sbLook && (ev.startBeat < sbLook.startBeat - 0.001 || ev.startBeat >= sbLook.endBeat - 0.001)) continue;
       const diff = ev.startBeat - state.currentBeat;
       if (diff > 0.02 && diff < beatsUntil) {
         beatsUntil = diff;
         upcoming = ev;
       }
     }
-    if ((!upcoming || beatsUntil > lookaheadBeats) && state.loopMode === 'same') {
+    if ((!upcoming || beatsUntil > lookaheadBeats) && !stepActiveFret && state.loopMode === 'same') {
       const firstNote = state.events.find(e => !e.isRest && !e.tieFromPrev && !e.isMute);
       if (firstNote) {
         const wrapDiff = (state.totalBeats - state.currentBeat) + firstNote.startBeat;
@@ -2664,23 +2844,25 @@ function renderFretboard(now) {
     }
   }
 
-  // 4) Attack ripples
+  // 4) Attack ripples (hidden during Step Phase ① 譜面のみ)
   state.ripples = state.ripples.filter(r => now - r.createdAt < r.ttl);
-  for (const r of state.ripples) {
-    const progress = (now - r.createdAt) / r.ttl;
-    const radius = 14 + progress * 24;
-    const alpha = (1 - progress) * 0.7;
-    fretCtx.save();
-    fretCtx.beginPath();
-    fretCtx.arc(r.x, r.y, radius, 0, Math.PI * 2);
-    fretCtx.strokeStyle = hexAlpha(r.color, alpha);
-    fretCtx.lineWidth = 2.5 * (1 - progress) + 0.5;
-    fretCtx.stroke();
-    fretCtx.restore();
+  if (showFretGuide) {
+    for (const r of state.ripples) {
+      const progress = (now - r.createdAt) / r.ttl;
+      const radius = 14 + progress * 24;
+      const alpha = (1 - progress) * 0.7;
+      fretCtx.save();
+      fretCtx.beginPath();
+      fretCtx.arc(r.x, r.y, radius, 0, Math.PI * 2);
+      fretCtx.strokeStyle = hexAlpha(r.color, alpha);
+      fretCtx.lineWidth = 2.5 * (1 - progress) + 0.5;
+      fretCtx.stroke();
+      fretCtx.restore();
+    }
   }
 
-  // 5) Main Moving Dot (● — displays Note Name, Chord Degree, or "×" for Ghost/Mute)
-  if (state.dot.visible) {
+  // 5) Main Moving Dot (● — hidden during Step Phase ① 譜面のみ!)
+  if (showFretGuide && state.dot.visible) {
     const attackElapsed = now - state.dot.attackTime;
     const bounce = attackElapsed < 140 ? 1 + 0.22 * Math.sin((attackElapsed / 140) * Math.PI) : 1;
     const dotBaseR = Math.max(9.5, 14.5 * Math.max(0.74, fretScale));
@@ -2770,6 +2952,62 @@ function renderFretboard(now) {
     }
     fretCtx.restore();
   }
+
+  // 6) Step Practice Visual Overlay on Fretboard (clearly signals Phase ① Read-Only vs ② Fret-Guide vs ③ Audio-Check!)
+  if (stepActiveFret) {
+    const phase = getActiveStepPhase();
+    const seq = getStepSequence();
+    const phaseNum = `${state.stepPhaseIdx + 1}/${seq.length}`;
+    if (!showFretGuide) {
+      // Phase ① (譜面のみ): subtle translucent banner over center of neck
+      const msg = `[${phaseNum}] ① 譜面を読む周回（指板・発音 OFF）`;
+      fretCtx.save();
+      fretCtx.font = '800 13px system-ui, sans-serif';
+      const tw = fretCtx.measureText ? fretCtx.measureText(msg).width : 260;
+      const bw = Math.min(w - 28, tw + 28);
+      const bh = 30;
+      const bx = (w - bw) * 0.5;
+      const by = (h - bh) * 0.45;
+      fretCtx.fillStyle = theme.isLight ? 'rgba(255, 251, 235, 0.92)' : 'rgba(15, 23, 42, 0.88)';
+      fretCtx.strokeStyle = '#fbbf24';
+      fretCtx.lineWidth = 1.8;
+      fretCtx.beginPath();
+      if (fretCtx.roundRect) fretCtx.roundRect(bx, by, bw, bh, 999);
+      else fretCtx.rect(bx, by, bw, bh);
+      fretCtx.fill();
+      fretCtx.stroke();
+      fretCtx.fillStyle = theme.isLight ? '#92400e' : '#fde68a';
+      fretCtx.textAlign = 'center';
+      fretCtx.textBaseline = 'middle';
+      fretCtx.fillText(msg, w * 0.5, by + bh * 0.5 + 0.5);
+      fretCtx.restore();
+    } else {
+      // Phase ② (指板ガイド) or Phase ③ (発音確認): unobtrusive corner chip
+      const msg = phase.playAudio
+        ? `[${phaseNum}] ③ 発音して答え合わせ`
+        : `[${phaseNum}] ② 指板ガイド（発音 OFF）`;
+      fretCtx.save();
+      fretCtx.font = '800 11px system-ui, sans-serif';
+      const tw = fretCtx.measureText ? fretCtx.measureText(msg).width : 170;
+      const bw = tw + 18;
+      const bh = 21;
+      const bx = Math.max(8, w - bw - 10);
+      const by = 6;
+      fretCtx.fillStyle = theme.isLight ? 'rgba(255, 255, 255, 0.90)' : 'rgba(15, 23, 42, 0.84)';
+      fretCtx.strokeStyle = phase.border;
+      fretCtx.lineWidth = 1.4;
+      fretCtx.beginPath();
+      if (fretCtx.roundRect) fretCtx.roundRect(bx, by, bw, bh, 999);
+      else fretCtx.rect(bx, by, bw, bh);
+      fretCtx.fill();
+      fretCtx.stroke();
+      fretCtx.fillStyle = theme.isLight ? '#0f172a' : '#f8fafc';
+      fretCtx.textAlign = 'center';
+      fretCtx.textBaseline = 'middle';
+      fretCtx.fillText(msg, bx + bw * 0.5, by + bh * 0.5 + 0.5);
+      fretCtx.restore();
+    }
+  }
 }
 
 function getActiveMeasureChord() {
@@ -2829,9 +3067,23 @@ function startPlayback(options = {}) {
     generateScore();
   }
 
-  const targetBeat = (state.inStandby || state.currentBeat >= state.totalBeats - 0.05)
-    ? 0
-    : state.currentBeat;
+  const stepActive = isStepPracticeActive();
+  const bounds = stepActive ? getStepBlockBounds() : null;
+  let targetBeat;
+  if (stepActive) {
+    if (state.inStandby || state.currentBeat < bounds.startBeat - 0.05 || state.currentBeat >= bounds.endBeat - 0.05) {
+      state.stepPhaseIdx = 0;
+      if (state.loopCompleted || state.inStandby) state.stepSetCount = 1;
+      targetBeat = bounds.startBeat;
+    } else {
+      targetBeat = state.currentBeat;
+    }
+    updateStepPracticeUI();
+  } else {
+    targetBeat = (state.inStandby || state.currentBeat >= state.totalBeats - 0.05)
+      ? 0
+      : state.currentBeat;
+  }
 
   state.isPlaying = true;
   state.previewNote = null;
@@ -2853,7 +3105,7 @@ function startPlayback(options = {}) {
     updateCountInUI(false);
     state.playStartAudioTime = clockNow;
     if (state.inStandby) {
-      const sb = getCurrentStandbyBeat();
+      const sb = stepActive ? targetBeat : getCurrentStandbyBeat();
       state.inStandby = false;
       state.currentBeat = sb;
       state.playOffsetBeats = sb;
@@ -2877,10 +3129,13 @@ function startPlayback(options = {}) {
 
 function syncNeonRightCluster() {
   const cluster = document.getElementById('neonRightCluster');
+  const sp = document.getElementById('stepPhasePill');
   const ci = document.getElementById('countInPill');
   const mp = document.getElementById('measureProgressWrap');
   if (!cluster) return;
-  const hasVisible = (ci && !ci.classList.contains('hidden')) || (mp && !mp.classList.contains('hidden'));
+  const hasVisible = (sp && !sp.classList.contains('hidden'))
+    || (ci && !ci.classList.contains('hidden'))
+    || (mp && !mp.classList.contains('hidden'));
   const wasHidden = cluster.classList.contains('hidden');
   cluster.classList.toggle('hidden', !hasVisible);
   if (wasHidden !== !hasVisible) {
@@ -2904,7 +3159,9 @@ function updateCountInUI(active, countNum = 1) {
 
   const lbl = document.getElementById('countInLabel');
   if (lbl) {
-    if (state.loopMode === 'none') {
+    if (isStepPracticeActive()) {
+      lbl.textContent = `ステップ ${getActiveStepPhase().short}`;
+    } else if (state.loopMode === 'none') {
       lbl.textContent = 'カウント';
     } else {
       const modeLabel = isRegenLoopActive() ? '新譜' : 'ループ';
@@ -2941,7 +3198,7 @@ function pausePlayback() {
 }
 
 function stopPlayback(options = {}) {
-  const { keepCompletedBanner = false } = options;
+  const { keepCompletedBanner = false, keepStepMeasure = false } = options;
   state.isPlaying = false;
   state.isCountingIn = false;
   state.countInIsNextScore = false;
@@ -2950,7 +3207,7 @@ function stopPlayback(options = {}) {
     state.loopCompleted = false;
   }
   stopActiveBassVoice();
-  resetToStart();
+  resetToStart({ keepStepMeasure });
   updatePlayButton();
   refreshNeonLoopStatus(Boolean(keepCompletedBanner));
 }
@@ -2958,11 +3215,14 @@ function stopPlayback(options = {}) {
 function rewindToStart() {
   const wasPlaying = state.isPlaying;
   resetLoopProgress();
+  state.stepStartMeasure = 0;
+  state.stepPhaseIdx = 0;
+  state.stepSetCount = 1;
   state.isCountingIn = false;
   state.countInIsNextScore = false;
   updateCountInUI(false);
   stopActiveBassVoice();
-  resetToStart();
+  resetToStart({ keepStepMeasure: false });
   if (wasPlaying) {
     startPlayback({ useCountIn: true });
   }
@@ -2972,13 +3232,21 @@ function togglePlayback() {
   if (state.isPlaying) {
     pausePlayback();
   } else {
-    const isFreshStart = state.inStandby || state.currentBeat >= state.totalBeats - 0.05;
+    const stepEnd = isStepPracticeActive() ? getStepBlockBounds().endBeat : state.totalBeats;
+    const isFreshStart = state.inStandby || state.currentBeat >= stepEnd - 0.05;
     startPlayback({ useCountIn: isFreshStart });
   }
 }
 
 function jumpToMeasure(m) {
-  const targetBeat = Math.max(0, Math.min(state.totalMeasures - 1, m)) * 4;
+  const clampedM = Math.max(0, Math.min(state.totalMeasures - 1, m));
+  const targetBeat = clampedM * 4;
+  if (isStepPracticeActive()) {
+    state.stepStartMeasure = clampedM;
+    state.stepPhaseIdx = 0;
+    state.stepSetCount = 1;
+    updateStepPracticeUI();
+  }
   state.inStandby = false;
   state.isCountingIn = false;
   state.countInIsNextScore = false;
@@ -2993,7 +3261,7 @@ function jumpToMeasure(m) {
     state.lastClickBeat = -1;
   } else {
     updateBeatIndicator(targetBeat);
-    updateMeasureProgressUI(m, true);
+    updateMeasureProgressUI(clampedM, true);
     const idx = findEventIndexAtBeat(targetBeat);
     if (idx !== -1) {
       const ev = state.events[idx];
@@ -3150,7 +3418,63 @@ function tick(now) {
         }
       }
 
-      if (beat >= state.totalBeats) {
+      // Step Practice Block Boundary Engine (① 譜面のみ → ①+② 指板 → ①+②+③ 発音)
+      if (isStepPracticeActive()) {
+        const bounds = getStepBlockBounds();
+        if (beat >= bounds.endBeat) {
+          stopActiveBassVoice();
+          const overshoot = Math.max(0, beat - bounds.endBeat);
+          const seq = getStepSequence();
+          if (state.stepPhaseIdx + 1 < seq.length) {
+            // Advance seamlessly to next phase within the same measure block
+            state.stepPhaseIdx += 1;
+            beat = bounds.startBeat + overshoot;
+            state.playStartAudioTime = clockNow;
+            state.playOffsetBeats = beat;
+            state.lastTriggeredIndex = -1;
+            state.lastClickBeat = -1;
+            state.extraDots = [];
+            updateStepPracticeUI();
+          } else if (state.stepAdvance === 'advance') {
+            // Auto-advance to the next 1/2/4-measure block until end of piece
+            if (bounds.endM < state.totalMeasures) {
+              state.stepStartMeasure = bounds.endM;
+              state.stepPhaseIdx = 0;
+              state.stepSetCount = 1;
+              const nextBounds = getStepBlockBounds();
+              beat = nextBounds.startBeat + overshoot;
+              state.playStartAudioTime = clockNow;
+              state.playOffsetBeats = beat;
+              state.lastTriggeredIndex = -1;
+              state.lastClickBeat = -1;
+              state.extraDots = [];
+              updateStepPracticeUI();
+            } else {
+              state.loopCompleted = true;
+              stopPlayback({ keepCompletedBanner: true, keepStepMeasure: false });
+            }
+          } else if (state.stepAdvance === 'loop') {
+            // Repeat the same measure block (safety stop at 8 sets)
+            if (state.stepSetCount < state.stepLoopMax) {
+              state.stepSetCount += 1;
+              state.stepPhaseIdx = 0;
+              beat = bounds.startBeat + overshoot;
+              state.playStartAudioTime = clockNow;
+              state.playOffsetBeats = beat;
+              state.lastTriggeredIndex = -1;
+              state.lastClickBeat = -1;
+              state.extraDots = [];
+              updateStepPracticeUI();
+            } else {
+              state.loopCompleted = true;
+              stopPlayback({ keepCompletedBanner: true, keepStepMeasure: true });
+            }
+          } else {
+            // 'once': stop cleanly right at the barline after 1 complete set!
+            stopPlayback({ keepStepMeasure: true });
+          }
+        }
+      } else if (beat >= state.totalBeats) {
         if (state.loopMode === 'none') {
           stopPlayback();
         } else if (isRegenLoopActive()) {
@@ -3215,20 +3539,27 @@ function tick(now) {
           const prevTriggered = state.lastTriggeredIndex;
           state.lastTriggeredIndex = evIdx;
           const ev = state.events[evIdx];
+          const allowFret = shouldShowStepFretboard();
+          const allowAudio = shouldPlayStepAudio();
           if (ev.isRest) {
             stopActiveBassVoice();
-            triggerDotMove(0, 0, null, [], true);
+            if (allowFret) triggerDotMove(0, 0, null, [], true);
+            else state.extraDots = [];
           } else if (ev.isMute) {
-            playBassMute();
-            triggerDotMove(ev.stringIdx, ev.fret, ev.midi, ev.alts, false, '×', true);
-          } else if (ev.tieFromPrev && prevTriggered === evIdx - 1 && activeBassVoice) {
-            // Seamless tie: keep melody ringing without re-plucking; release companion dot if lower note ended (e.g. 8th-note bass under sustained melody!)
+            if (allowAudio) playBassMute();
+            else stopActiveBassVoice();
+            if (allowFret) triggerDotMove(ev.stringIdx, ev.fret, ev.midi, ev.alts, false, '×', true);
+            else state.extraDots = [];
+          } else if (ev.tieFromPrev && prevTriggered === evIdx - 1 && (activeBassVoice || !allowAudio)) {
+            // Seamless tie: keep melody ringing without re-plucking; release companion dot if lower note ended
             if (!ev.extraNotes || ev.extraNotes.length === 0) {
               state.extraDots = [];
             }
           } else {
-            playEventAudio(ev, beatsPerSec, { isSequentialTie: prevTriggered === evIdx - 1 });
-            triggerDotMove(ev.stringIdx, ev.fret, ev.midi, ev.alts, false, ev.info ? ev.info.name : '', false, ev.extraNotes);
+            if (allowAudio) playEventAudio(ev, beatsPerSec, { isSequentialTie: prevTriggered === evIdx - 1 });
+            else stopActiveBassVoice();
+            if (allowFret) triggerDotMove(ev.stringIdx, ev.fret, ev.midi, ev.alts, false, ev.info ? ev.info.name : '', false, ev.extraNotes);
+            else state.extraDots = [];
           }
         }
       }
@@ -3521,6 +3852,12 @@ staffCanvas.addEventListener('click', (e) => {
   if (idx !== -1) {
     const ev = state.events[idx];
     const m = Math.floor(ev.startBeat / 4);
+    if (isStepPracticeActive()) {
+      state.stepStartMeasure = m;
+      state.stepPhaseIdx = 0;
+      state.stepSetCount = 1;
+      updateStepPracticeUI();
+    }
     state.inStandby = false;
     state.isCountingIn = false;
     state.countInIsNextScore = false;
@@ -3739,6 +4076,89 @@ document.getElementById('radLoopRegen').addEventListener('change', (e) => {
   if (e.target.checked) handleLoopModeChange('regen');
 });
 
+// Universal Step Practice Controls (works across ALL courses & ALL items!)
+function handleStepModeChange(mode) {
+  state.stepMode = (mode in STEP_PRACTICE_SEQUENCES) ? mode : 'off';
+  state.stepPhaseIdx = 0;
+  state.stepSetCount = 1;
+  state.loopCompleted = false;
+  if (isStepPracticeActive()) {
+    trimToSingleRound();
+  } else if (isRegenLoopActive() && state.appendedRounds < 2) {
+    appendNextScoreChunk();
+  }
+  stopActiveBassVoice();
+  resetToStart({ keepStepMeasure: isStepPracticeActive() });
+  updateMobileStatusBar(0);
+  if (state.isPlaying) startPlayback({ useCountIn: true });
+}
+
+function handleStepBarsChange(bars) {
+  const n = Number(bars);
+  state.stepBars = (n === 2 || n === 4) ? n : 1;
+  state.stepPhaseIdx = 0;
+  state.stepSetCount = 1;
+  state.loopCompleted = false;
+  stopActiveBassVoice();
+  resetToStart({ keepStepMeasure: true });
+  updateMobileStatusBar(0);
+  if (state.isPlaying) startPlayback({ useCountIn: true });
+}
+
+function handleStepAdvanceChange(adv) {
+  state.stepAdvance = (adv === 'advance' || adv === 'once') ? adv : 'loop';
+  state.stepSetCount = 1;
+  state.loopCompleted = false;
+  updateStepPracticeUI();
+}
+
+function stepMoveBlock(delta) {
+  if (!isStepPracticeActive()) return;
+  const maxStart = Math.max(0, state.totalMeasures - 1);
+  const nextM = Math.max(0, Math.min(maxStart, state.stepStartMeasure + delta * state.stepBars));
+  if (nextM === state.stepStartMeasure) return;
+  state.stepStartMeasure = nextM;
+  state.stepPhaseIdx = 0;
+  state.stepSetCount = 1;
+  state.loopCompleted = false;
+  stopActiveBassVoice();
+  resetToStart({ keepStepMeasure: true });
+  if (state.isPlaying) startPlayback({ useCountIn: true });
+}
+
+[
+  ['radStepOff', 'off'],
+  ['radStep3', '3step'],
+  ['radStep2Fret', '2fret'],
+  ['radStep2Read', '2read'],
+].forEach(([id, mode]) => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener('change', (e) => { if (e.target.checked) handleStepModeChange(mode); });
+});
+
+[
+  ['radStepBar1', 1],
+  ['radStepBar2', 2],
+  ['radStepBar4', 4],
+].forEach(([id, bars]) => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener('change', (e) => { if (e.target.checked) handleStepBarsChange(bars); });
+});
+
+[
+  ['radStepLoop', 'loop'],
+  ['radStepAdvance', 'advance'],
+  ['radStepOnce', 'once'],
+].forEach(([id, adv]) => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener('change', (e) => { if (e.target.checked) handleStepAdvanceChange(adv); });
+});
+
+const btnStepPrev = document.getElementById('btnStepPrev');
+if (btnStepPrev) btnStepPrev.addEventListener('click', () => stepMoveBlock(-1));
+const btnStepNext = document.getElementById('btnStepNext');
+if (btnStepNext) btnStepNext.addEventListener('click', () => stepMoveBlock(1));
+
 // Mobile quick navigation between stage and consolidated settings dock
 function scrollToSettingsDock() {
   const dock = document.getElementById('settingsDock');
@@ -3794,6 +4214,7 @@ updateDifficultyButtons();
 updateMetroRadioUI();
 updateMotifButtons();
 updateFretLabelRadioUI();
+updateStepPracticeUI();
 updateContextControlsUI();
 generateScore();
 if (typeof setTimeout === 'function') setTimeout(updateNeonTickerMarquee, 80);
