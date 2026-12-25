@@ -1801,29 +1801,29 @@ window.BASS_COURSES = (function () {
     '♭VII': { offset: 10, qual: '',  qual7: '7' },
   };
 
-  // Musically coherent diatonic chord progressions: 4-bar / 8-bar / 12-bar (8+4) / 16-bar (8+8')
+  // Musically coherent diatonic chord progressions (ALL degree flows expressed in Roman numerals!)
   const ROMAN_TEMPLATES = {
     major: {
       bar4: [
-        { name: '1-5-6-4 王道',     romans: ['I', 'V', 'VIm', 'IV'] },
-        { name: '1-6-4-5 循環',     romans: ['I', 'VIm', 'IV', 'V'] },
-        { name: '2-5-1-6 ジャズ系', romans: ['IIm', 'V', 'I', 'VIm'] },
-        { name: '4-5-3-6 J-POP定番', romans: ['IV', 'V', 'IIIm', 'VIm'] },
-        { name: '1-4-5-1 基本終止', romans: ['I', 'IV', 'V', 'I'] },
-        { name: '6-4-1-5 エモ系',   romans: ['VIm', 'IV', 'I', 'V'] },
-        { name: '1-3-4-5 上行',     romans: ['I', 'IIIm', 'IV', 'V'] },
+        { name: 'I-V-VIm-IV 王道',       romans: ['I', 'V', 'VIm', 'IV'] },
+        { name: 'I-VIm-IV-V 循環',       romans: ['I', 'VIm', 'IV', 'V'] },
+        { name: 'IIm-V-I-VIm ジャズ系',  romans: ['IIm', 'V', 'I', 'VIm'] },
+        { name: 'IV-V-IIIm-VIm J-POP定番', romans: ['IV', 'V', 'IIIm', 'VIm'] },
+        { name: 'I-IV-V-I 基本終止',     romans: ['I', 'IV', 'V', 'I'] },
+        { name: 'VIm-IV-I-V エモ系',     romans: ['VIm', 'IV', 'I', 'V'] },
+        { name: 'I-IIIm-IV-V 上行',      romans: ['I', 'IIIm', 'IV', 'V'] },
       ],
       bar8: [
-        { name: 'カノン進行 (8小節)',       romans: ['I', 'V', 'VIm', 'IIIm', 'IV', 'I', 'IV', 'V'] },
-        { name: '王道ポップ (8小節)',       romans: ['I', 'V', 'VIm', 'IV', 'I', 'V', 'IV', 'V'] },
-        { name: '循環 4+4 (8小節)',         romans: ['I', 'VIm', 'IIm', 'V', 'IIIm', 'VIm', 'IIm', 'V'] },
-        { name: '4536→2511 (8小節)',        romans: ['IV', 'V', 'IIIm', 'VIm', 'IIm', 'V', 'I', 'I'] },
-        { name: '定番 4+4 (1564→2515)',     romans: ['I', 'V', 'VIm', 'IV', 'IIm', 'V', 'I', 'V'] },
-        { name: '定番 4+4 (1645×2変奏)',    romans: ['I', 'VIm', 'IV', 'V', 'I', 'VIm', 'IIm', 'V'] },
+        { name: 'I-V-VIm-IIIm-IV-I-IV-V カノン進行',     romans: ['I', 'V', 'VIm', 'IIIm', 'IV', 'I', 'IV', 'V'] },
+        { name: 'I-V-VIm-IV → I-V-IV-V 王道ポップ',     romans: ['I', 'V', 'VIm', 'IV', 'I', 'V', 'IV', 'V'] },
+        { name: 'I-VIm-IIm-V → IIIm-VIm-IIm-V 循環',    romans: ['I', 'VIm', 'IIm', 'V', 'IIIm', 'VIm', 'IIm', 'V'] },
+        { name: 'IV-V-IIIm-VIm → IIm-V-I-I 展開',       romans: ['IV', 'V', 'IIIm', 'VIm', 'IIm', 'V', 'I', 'I'] },
+        { name: 'I-V-VIm-IV → IIm-V-I-V 問答4+4',       romans: ['I', 'V', 'VIm', 'IV', 'IIm', 'V', 'I', 'V'] },
+        { name: 'I-VIm-IV-V → I-VIm-IIm-V 循環変奏',    romans: ['I', 'VIm', 'IV', 'V', 'I', 'VIm', 'IIm', 'V'] },
       ],
       bar12: [
         {
-          name: '4+4+4 起・承・結（王道ポップ）',
+          name: 'I-V-VIm-IV → IV-V-I-I 起・承・結（王道ポップ）',
           romans: [
             'I', 'V', 'VIm', 'IV',
             'I', 'V', 'IV', 'V',
@@ -1831,7 +1831,7 @@ window.BASS_COURSES = (function () {
           ],
         },
         {
-          name: '4+4+4 起・承・結（J-POP 4536）',
+          name: 'IV-V-IIIm-VIm → IIm-V-I-I 起・承・結（J-POP）',
           romans: [
             'IV', 'V', 'IIIm', 'VIm',
             'IV', 'V', 'IIIm', 'VIm',
@@ -1839,7 +1839,7 @@ window.BASS_COURSES = (function () {
           ],
         },
         {
-          name: '4+4+4 起・承・結（循環展開）',
+          name: 'I-VIm-IIm-V → IV-V-I-I 起・承・結（循環展開）',
           romans: [
             'I', 'VIm', 'IIm', 'V',
             'IIIm', 'VIm', 'IIm', 'V',
@@ -1848,35 +1848,35 @@ window.BASS_COURSES = (function () {
         },
       ],
       tail4: [
-        { name: '4-5-1-1 終止',     romans: ['IV', 'V', 'I', 'I'] },
-        { name: '2-5-1-5 折返し',   romans: ['IIm', 'V', 'I', 'V'] },
-        { name: '4-5-3-6 展開',     romans: ['IV', 'V', 'IIIm', 'VIm'] },
-        { name: '2-5-1-1 解決',     romans: ['IIm', 'V', 'I', 'I'] },
+        { name: 'IV-V-I-I 終止',      romans: ['IV', 'V', 'I', 'I'] },
+        { name: 'IIm-V-I-V 折返し',   romans: ['IIm', 'V', 'I', 'V'] },
+        { name: 'IV-V-IIIm-VIm 展開', romans: ['IV', 'V', 'IIIm', 'VIm'] },
+        { name: 'IIm-V-I-I 解決',     romans: ['IIm', 'V', 'I', 'I'] },
       ],
       bar16: [
         {
-          name: "ABAC / 4+4 + 4+4'（カノン系）",
+          name: 'ABAC（I-V-VIm-IIIm カノン系）',
           romans: [
             'I', 'V', 'VIm', 'IIIm', 'IV', 'I', 'IV', 'V',
             'I', 'V', 'VIm', 'IIIm', 'IV', 'V', 'I', 'I',
           ],
         },
         {
-          name: "ABAC / 4+4 + 4+4'（王道ポップ）",
+          name: 'ABAC（I-V-VIm-IV 王道ポップ）',
           romans: [
             'I', 'V', 'VIm', 'IV', 'I', 'V', 'IV', 'V',
             'I', 'V', 'VIm', 'IV', 'IIm', 'V', 'I', 'I',
           ],
         },
         {
-          name: "ABAC / 4+4 + 4+4'（循環スタンダード）",
+          name: 'ABAC（I-VIm-IIm-V 循環スタンダード）',
           romans: [
             'I', 'VIm', 'IIm', 'V', 'IIIm', 'VIm', 'IIm', 'V',
             'I', 'VIm', 'IV', 'V', 'IIm', 'V', 'I', 'I',
           ],
         },
         {
-          name: "ABAC / 4+4 + 4+4'（J-POP 4536）",
+          name: 'ABAC（IV-V-IIIm-VIm J-POP）',
           romans: [
             'IV', 'V', 'IIIm', 'VIm', 'IIm', 'V', 'I', 'V',
             'IV', 'V', 'IIIm', 'VIm', 'IIm', 'V', 'I', 'I',
@@ -1885,7 +1885,7 @@ window.BASS_COURSES = (function () {
       ],
       bar32: [
         {
-          name: 'AABA / 8+8+8+8（王道ポップ・スタンダード）',
+          name: 'AABA（I-V-VIm-IV 王道ポップ）',
           romans: [
             'I', 'V', 'VIm', 'IV', 'I', 'V', 'IV', 'V',
             'I', 'V', 'VIm', 'IV', 'IIm', 'V', 'I', 'I',
@@ -1894,7 +1894,7 @@ window.BASS_COURSES = (function () {
           ],
         },
         {
-          name: 'AABA / 8+8+8+8（カノン系フルコーラス）',
+          name: 'AABA（I-V-VIm-IIIm カノン系）',
           romans: [
             'I', 'V', 'VIm', 'IIIm', 'IV', 'I', 'IV', 'V',
             'I', 'V', 'VIm', 'IIIm', 'IV', 'V', 'I', 'I',
@@ -1903,7 +1903,7 @@ window.BASS_COURSES = (function () {
           ],
         },
         {
-          name: 'AABA / 8+8+8+8（循環スタンダード）',
+          name: 'AABA（I-VIm-IIm-V 循環スタンダード）',
           romans: [
             'I', 'VIm', 'IIm', 'V', 'IIIm', 'VIm', 'IIm', 'V',
             'I', 'VIm', 'IIm', 'V', 'IIm', 'V', 'I', 'I',
@@ -1915,22 +1915,22 @@ window.BASS_COURSES = (function () {
     },
     minor: {
       bar4: [
-        { name: '1m-♭6-♭3-♭7 王道',   romans: ['Im', '♭VI', '♭III', '♭VII'] },
-        { name: '1m-4m-♭7-♭3 循環',   romans: ['Im', 'IVm', '♭VII', '♭III'] },
-        { name: '1m-♭7-♭6-5m 下降',   romans: ['Im', '♭VII', '♭VI', 'Vm'] },
-        { name: '1m-4m-5m-1m 基本',   romans: ['Im', 'IVm', 'Vm', 'Im'] },
-        { name: '♭6-♭7-1m-1m 解決',   romans: ['♭VI', '♭VII', 'Im', 'Im'] },
-        { name: '1m-♭7-♭6-♭7 往復',   romans: ['Im', '♭VII', '♭VI', '♭VII'] },
+        { name: 'Im-♭VI-♭III-♭VII 王道',   romans: ['Im', '♭VI', '♭III', '♭VII'] },
+        { name: 'Im-IVm-♭VII-♭III 循環',   romans: ['Im', 'IVm', '♭VII', '♭III'] },
+        { name: 'Im-♭VII-♭VI-Vm 下降',     romans: ['Im', '♭VII', '♭VI', 'Vm'] },
+        { name: 'Im-IVm-Vm-Im 基本',       romans: ['Im', 'IVm', 'Vm', 'Im'] },
+        { name: '♭VI-♭VII-Im-Im 解決',     romans: ['♭VI', '♭VII', 'Im', 'Im'] },
+        { name: 'Im-♭VII-♭VI-♭VII 往復',   romans: ['Im', '♭VII', '♭VI', '♭VII'] },
       ],
       bar8: [
-        { name: '哀愁ポップ (8小節)',       romans: ['Im', '♭VI', '♭III', '♭VII', 'Im', '♭VI', '♭VII', 'Im'] },
-        { name: 'マイナー循環 (8小節)',     romans: ['Im', 'IVm', '♭VII', '♭III', '♭VI', 'IVm', 'Vm', 'Im'] },
-        { name: '下降ライン (8小節)',       romans: ['Im', '♭VII', '♭VI', '♭VII', 'Im', '♭VII', '♭VI', 'Vm'] },
-        { name: 'マイナー 4+4 (8小節)',     romans: ['Im', 'IVm', 'Vm', 'Im', '♭VI', '♭VII', 'Im', 'Vm'] },
+        { name: 'Im-♭VI-♭III-♭VII → Im-♭VI-♭VII-Im 哀愁ポップ', romans: ['Im', '♭VI', '♭III', '♭VII', 'Im', '♭VI', '♭VII', 'Im'] },
+        { name: 'Im-IVm-♭VII-♭III → ♭VI-IVm-Vm-Im マイナー循環', romans: ['Im', 'IVm', '♭VII', '♭III', '♭VI', 'IVm', 'Vm', 'Im'] },
+        { name: 'Im-♭VII-♭VI-♭VII → Im-♭VII-♭VI-Vm 下降ライン', romans: ['Im', '♭VII', '♭VI', '♭VII', 'Im', '♭VII', '♭VI', 'Vm'] },
+        { name: 'Im-IVm-Vm-Im → ♭VI-♭VII-Im-Vm マイナー問答',   romans: ['Im', 'IVm', 'Vm', 'Im', '♭VI', '♭VII', 'Im', 'Vm'] },
       ],
       bar12: [
         {
-          name: '4+4+4 起・承・結（哀愁ポップ）',
+          name: 'Im-♭VI-♭III-♭VII → ♭VI-♭VII-Im-Im 起・承・結（哀愁ポップ）',
           romans: [
             'Im', '♭VI', '♭III', '♭VII',
             'Im', '♭VI', '♭VII', 'Vm',
@@ -1938,7 +1938,7 @@ window.BASS_COURSES = (function () {
           ],
         },
         {
-          name: '4+4+4 起・承・結（マイナー循環）',
+          name: 'Im-IVm-♭VII-♭III → ♭VI-♭VII-Im-Im 起・承・結（マイナー循環）',
           romans: [
             'Im', 'IVm', '♭VII', '♭III',
             '♭VI', 'IVm', 'Vm', 'Vm',
@@ -1947,27 +1947,27 @@ window.BASS_COURSES = (function () {
         },
       ],
       tail4: [
-        { name: '♭6-♭7-1m-1m 終止',   romans: ['♭VI', '♭VII', 'Im', 'Im'] },
-        { name: '4m-5m-1m-5m 折返し', romans: ['IVm', 'Vm', 'Im', 'Vm'] },
-        { name: '4m-♭7-♭3-♭7 展開',   romans: ['IVm', '♭VII', '♭III', '♭VII'] },
+        { name: '♭VI-♭VII-Im-Im 終止',   romans: ['♭VI', '♭VII', 'Im', 'Im'] },
+        { name: 'IVm-Vm-Im-Vm 折返し',   romans: ['IVm', 'Vm', 'Im', 'Vm'] },
+        { name: 'IVm-♭VII-♭III-♭VII 展開', romans: ['IVm', '♭VII', '♭III', '♭VII'] },
       ],
       bar16: [
         {
-          name: "ABAC / 4+4 + 4+4'（哀愁ポップ）",
+          name: 'ABAC（Im-♭VI-♭III-♭VII 哀愁ポップ）',
           romans: [
             'Im', '♭VI', '♭III', '♭VII', 'Im', '♭VI', '♭VII', 'Vm',
             'Im', '♭VI', '♭III', '♭VII', '♭VI', '♭VII', 'Im', 'Im',
           ],
         },
         {
-          name: "ABAC / 4+4 + 4+4'（マイナー循環）",
+          name: 'ABAC（Im-IVm-♭VII-♭III マイナー循環）',
           romans: [
             'Im', 'IVm', '♭VII', '♭III', '♭VI', 'IVm', 'Vm', 'Vm',
             'Im', 'IVm', '♭VII', '♭III', '♭VI', '♭VII', 'Im', 'Im',
           ],
         },
         {
-          name: "ABAC / 4+4 + 4+4'（下降ライン）",
+          name: 'ABAC（Im-♭VII-♭VI-Vm 下降ライン）',
           romans: [
             'Im', '♭VII', '♭VI', '♭VII', 'Im', '♭VII', '♭VI', 'Vm',
             'Im', '♭VII', '♭VI', 'IVm', '♭VI', '♭VII', 'Im', 'Im',
@@ -1976,7 +1976,7 @@ window.BASS_COURSES = (function () {
       ],
       bar32: [
         {
-          name: 'AABA / 8+8+8+8（哀愁ポップ・フルコーラス）',
+          name: 'AABA（Im-♭VI-♭III-♭VII 哀愁ポップ）',
           romans: [
             'Im', '♭VI', '♭III', '♭VII', 'Im', '♭VI', '♭VII', 'Vm',
             'Im', '♭VI', '♭III', '♭VII', '♭VI', '♭VII', 'Im', 'Im',
@@ -1985,7 +1985,7 @@ window.BASS_COURSES = (function () {
           ],
         },
         {
-          name: 'AABA / 8+8+8+8（マイナー循環・スタンダード）',
+          name: 'AABA（Im-IVm-♭VII-♭III マイナー循環）',
           romans: [
             'Im', 'IVm', '♭VII', '♭III', '♭VI', 'IVm', 'Vm', 'Vm',
             'Im', 'IVm', '♭VII', '♭III', '♭VI', '♭VII', 'Im', 'Im',
@@ -2144,7 +2144,7 @@ window.BASS_COURSES = (function () {
       }
       return {
         events,
-        subtitle: `${isBeginner ? '初級' : '中級'} ・ #${cyc.num}/${cyc.total} ${r.name} [1111] ・ ${seq.label}`,
+        subtitle: `${r.name} [1111] ・ ${seq.label}`,
       };
     }
 
@@ -2173,7 +2173,7 @@ window.BASS_COURSES = (function () {
 
     return {
       events,
-      subtitle: `${isBeginner ? '初級' : '中級'} ・ #${cyc.num}/${cyc.total} ${r.name} [1111] ・ ${rot.label}`,
+      subtitle: `${r.name} [1111] ・ ${rot.label}`,
     };
   }
 
@@ -2547,25 +2547,40 @@ window.BASS_COURSES = (function () {
     ],
   };
 
+  function getAllJazzFocusThemes() {
+    return [
+      ...JAZZ_FOCUS_THEMES.beginner,
+      ...JAZZ_FOCUS_THEMES.intermediate,
+      ...JAZZ_FOCUS_THEMES.advanced,
+    ];
+  }
+
+  function resolveAnyJazzFocus(focusId = null, fallbackDifficulty = 'beginner') {
+    const all = getAllJazzFocusThemes();
+    if (focusId && all.some(t => t.id === focusId)) return focusId;
+    return getDefaultJazzFocus(fallbackDifficulty);
+  }
+
   function getDefaultJazzFocus(difficulty = 'beginner') {
     const list = JAZZ_FOCUS_THEMES[difficulty] || JAZZ_FOCUS_THEMES.beginner;
     return list[0].id;
   }
 
   function resolveJazzFocus(difficulty = 'beginner', focusId = null) {
+    const all = getAllJazzFocusThemes();
+    if (focusId && all.some(t => t.id === focusId)) return focusId;
     const list = JAZZ_FOCUS_THEMES[difficulty] || JAZZ_FOCUS_THEMES.beginner;
-    if (focusId && list.some(t => t.id === focusId)) return focusId;
     return list[0].id;
   }
 
   // Backward-compatible pattern tables (pure single-focus per theme!)
   const JAZZ_WALKING_PATTERNS = {
     beginner: [
-      { id: 'j_beg_1', name: 'No.1 全音符ルート',      bar4: 'R_______', bar2: 'R___' },
-      { id: 'j_beg_2', name: 'No.2 2ビート (R-5)',     bar4: 'R___5___', bar2: 'R_5_' },
-      { id: 'j_beg_3', name: 'No.2 2ビート (R-3)',     bar4: 'R___3___', bar2: 'R_3_' },
-      { id: 'j_beg_4', name: 'No.3 4つ打ち (R-3-5-3)', bar4: 'R_3_5_3_', bar2: 'R_3_' },
-      { id: 'j_beg_5', name: 'No.3 4つ打ち (R-5-3-5)', bar4: 'R_5_3_5_', bar2: 'R_5_' },
+      { id: 'j_beg_1', name: '全音符ルート',        bar4: 'R_______', bar2: 'R___' },
+      { id: 'j_beg_2', name: '2ビート (R-5)',       bar4: 'R___5___', bar2: 'R_5_' },
+      { id: 'j_beg_3', name: '2ビート (R-3)',       bar4: 'R___3___', bar2: 'R_3_' },
+      { id: 'j_beg_4', name: '4つ打ち (R-3-5-3)',   bar4: 'R_3_5_3_', bar2: 'R_3_' },
+      { id: 'j_beg_5', name: '4つ打ち (R-5-3-5)',   bar4: 'R_5_3_5_', bar2: 'R_5_' },
     ],
     intermediate: [
       { id: 'j_int_1', name: 'アルペジオ (R-3-5-7)',   bar4: 'R_3_5_7_', bar2: 'R_3_' },
@@ -2704,8 +2719,8 @@ window.BASS_COURSES = (function () {
 
   function generateJazzWalkingEvents(chords, difficulty = 'beginner', itemId = 'jazz', focusId = null) {
     const diffLevel = (difficulty === 'advanced' || difficulty === 'intermediate') ? difficulty : 'beginner';
-    const focus = resolveJazzFocus(diffLevel, focusId);
-    const themeObj = (JAZZ_FOCUS_THEMES[diffLevel] || JAZZ_FOCUS_THEMES.beginner).find(t => t.id === focus)
+    const focus = resolveAnyJazzFocus(focusId, diffLevel);
+    const themeObj = getAllJazzFocusThemes().find(t => t.id === focus)
       || JAZZ_FOCUS_THEMES.beginner[0];
 
     // Expand measures into 4-beat or 2-beat chord segments (handles both "Dm7" and "Cmaj7 A7")
@@ -3093,11 +3108,10 @@ window.BASS_COURSES = (function () {
       ev.sustainBeats = totalSus;
     }
 
-    const diffLabel = diffLevel === 'beginner' ? '初級' : (diffLevel === 'advanced' ? '上級' : '中級');
     return {
       events,
       focusId: focus,
-      motifLabel: `${diffLabel}・${detailLabel}（開放弦回避）`,
+      motifLabel: `${detailLabel}（開放弦回避）`,
       patternEntry: chosenPatternEntry,
       fingeringOptions: {
         allowedStrings: [0, 1, 2, 3],
@@ -3160,7 +3174,6 @@ window.BASS_COURSES = (function () {
 
     // 3) Realize Classic Pattern anchored to each chord's lowest root R & guitar-like chord form!
     const events = realizeClassicPatternForChords(parsedChords, chosenPattern);
-    const diffLabel = diffLevel === 'beginner' ? '初級' : (diffLevel === 'intermediate' ? '中級' : '上級');
 
     return {
       events,
@@ -3170,7 +3183,8 @@ window.BASS_COURSES = (function () {
       keyScale: ks,
       fretRange: [0, MAX_FRET],
       fingeringOptions: { allowedStrings: [0, 1, 2, 3], strictFretRange: false },
-      subtitle: `${diffLabel} No.${patEntry.no} [${chosenPattern}] ・ ${patEntry.desc} ・ ${progName}`,
+      patternNo: patEntry.no,
+      subtitle: `[${chosenPattern}] ・ ${patEntry.desc} ・ ${progName}`,
     };
   }
 
@@ -3256,7 +3270,7 @@ window.BASS_COURSES = (function () {
         const cyc = nextCyclicItem(`blues1_${diffLevel}`, levelPatterns);
         const rootPat = toRootOnlyPattern(cyc.item.variants[0]);
         events = realizeClassicPatternForChords(parsedChords, rootPat);
-        motifDesc = `1音ブルース No.${cyc.item.no} [${rootPat}]`;
+        motifDesc = `[${rootPat}] ・ ${cyc.item.desc}`;
       } else if (effectiveMotif === 2) {
         const bp = pickOne(BLUES_2_PATTERNS);
         for (let m = 0; m < parsedChords.length; m++) {
@@ -3336,7 +3350,7 @@ window.BASS_COURSES = (function () {
         keyScale: bluesKs,
         fretRange: [0, MAX_FRET],
         fingeringOptions: { allowedStrings: [0, 1, 2, 3], strictFretRange: false },
-        subtitle: `${diffLabel} ・ ${keyLabel} ・ ${motifDesc}`,
+        subtitle: `${motifDesc} ・ I7-IV7-V7 12小節ブルース`,
       };
     }
 
@@ -3382,7 +3396,7 @@ window.BASS_COURSES = (function () {
         keyScale: ks,
         fretRange: [0, MAX_FRET],
         fingeringOptions: { allowedStrings: [0, 1, 2, 3], strictFretRange: false },
-        subtitle: `${diffLabel} [${picked.pat}] ・ ${picked.desc} ・ ${prog.name}`,
+        subtitle: `[${picked.pat}] ・ ${picked.desc} ・ ${prog.name}`,
       };
     }
 
@@ -3408,7 +3422,8 @@ window.BASS_COURSES = (function () {
       keyScale: ks,
       fretRange: [0, MAX_FRET],
       fingeringOptions: { allowedStrings: [2, 3], preferStrings: [2, 3], strictFretRange: false },
-      subtitle: `${diffLabel} No.${cyc.item.no} [${rootPat}] ・ ${cyc.item.desc} ・ ${prog.name}`,
+      patternNo: cyc.item.no,
+      subtitle: `[${rootPat}] ・ ${cyc.item.desc} ・ ${prog.name}`,
     };
   }
 
@@ -3529,23 +3544,29 @@ window.BASS_COURSES = (function () {
       keyScale: ks,
       fretRange: [0, MAX_FRET],
       fingeringOptions: { allowedStrings: [0, 1, 2, 3], strictFretRange: false },
-      subtitle: `${diffLabel} ・ ${ks.label}スケール ・ ${styleDesc}`,
+      subtitle: `${ks.label}スケール ・ ${styleDesc}`,
     };
   }
 
   // =========================================================================
-  // 3 Courses Registry (基本コース / ジャズコース / クラシックコース)
+  // 3 Courses Registry (Expanded Concrete Progressive Curriculum — Zero Abstract Beginner/Inter/Adv Buttons!)
+  //   - 基本コース:       24 concrete steps across 4 stages
+  //   - ジャズコース:     18 concrete steps across 4 stages (each pairs progression + single-focus theme)
+  //   - クラシックコース:  5 fixed-key solo pieces across 2 stages (21F / 24F)
   // =========================================================================
   const COURSES = [
     {
       id: 'method',
       label: '基本コース',
       items: [
+        // --- Stage 1: 入門・開放弦＆ルート基礎 ---
         {
           id: 'open_basic',
+          stage: 'Stage 1：入門・開放弦＆ルート基礎',
           kind: 'drill',
-          label: '1. 開放弦（基本）',
-          desc: '1小節1弦固定・定番リズム[1111]反復（Open Strings #1〜#3相当）',
+          difficulty: 'beginner',
+          label: '1. 開放弦（基本・4分／2分）',
+          desc: '1小節1弦固定・定番リズム[1111]反復で右手の安定と読譜の基礎を習得',
           fretRange: [0, 0],
           allowedMidis: [28, 33, 38, 43],
           lockPerMeasure: true,
@@ -3555,9 +3576,11 @@ window.BASS_COURSES = (function () {
         },
         {
           id: 'open_move',
+          stage: 'Stage 1：入門・開放弦＆ルート基礎',
           kind: 'drill',
-          label: '2. 開放弦（移弦）',
-          desc: '1小節2弦まで・定番リズム[1111]反復で移弦を習得',
+          difficulty: 'beginner',
+          label: '2. 開放弦（移弦・2弦ローテ）',
+          desc: '1小節2弦まで・定番リズム[1111]反復でスムーズな移弦を習得',
           fretRange: [0, 0],
           allowedMidis: [28, 33, 38, 43],
           lockPerMeasure: false,
@@ -3567,11 +3590,13 @@ window.BASS_COURSES = (function () {
         },
         {
           id: 'root_prog_4',
+          stage: 'Stage 1：入門・開放弦＆ルート基礎',
           kind: 'root_study',
           studyType: 'prog4',
           rootOnly: true,
-          label: '3. ルート弾き（4小節）',
-          desc: '選んだキーの4小節コード進行を最低音ルート＋定番リズム（全36種）で止まらずに弾く基礎練習',
+          difficulty: 'beginner',
+          label: '3. ルート弾き・基礎ビート（4小節）',
+          desc: '選んだキーの4小節進行を最低音ルート＋基礎リズム（1拍目頭ルート）で止まらずに弾く練習',
           fretRange: [0, 7],
           defaultMotifCount: 1,
           defaultBpm: 80,
@@ -3579,12 +3604,14 @@ window.BASS_COURSES = (function () {
           preferFlat: false,
         },
         {
-          id: 'root_5_oct_4',
+          id: 'root_5_4',
+          stage: 'Stage 1：入門・開放弦＆ルート基礎',
           kind: 'root_study',
           studyType: 'r5oct',
           rootOnly: true,
-          label: '4. ルート＋5度・オクターブ（4小節）',
-          desc: '初級：ルート＋5度 ／ 中級：ルート＋5度＋8度 ／ 上級：コードトーン基礎（1・3・5・7）を段階習得',
+          difficulty: 'beginner',
+          label: '4. ルート＋5度（2ビート／4ビート・4小節）',
+          desc: '最も実用的なRと5度の形を指板上で身につける4小節コード進行ドリル',
           fretRange: [0, 12],
           defaultMotifCount: 1,
           defaultBpm: 80,
@@ -3592,21 +3619,69 @@ window.BASS_COURSES = (function () {
           preferFlat: false,
         },
         {
+          id: 'root_5_oct_4',
+          stage: 'Stage 1：入門・開放弦＆ルート基礎',
+          kind: 'root_study',
+          studyType: 'r5oct',
+          rootOnly: true,
+          difficulty: 'intermediate',
+          label: '5. ルート＋5度＋オクターブ（4小節）',
+          desc: '最低音R・5度・オクターブ8の縦横ボックスを4小節進行で定着させる練習',
+          fretRange: [0, 12],
+          defaultMotifCount: 1,
+          defaultBpm: 82,
+          keySig: 0,
+          preferFlat: false,
+        },
+        {
+          id: 'chord_tone_4',
+          stage: 'Stage 1：入門・開放弦＆ルート基礎',
+          kind: 'root_study',
+          studyType: 'r5oct',
+          rootOnly: true,
+          difficulty: 'advanced',
+          label: '6. コードトーン基礎 1・3・5・7（4小節）',
+          desc: 'Maj7 / m7 / 7の4和音コードトーンを指板の四角形フォームで覚える練習',
+          fretRange: [0, 12],
+          defaultMotifCount: 1,
+          defaultBpm: 82,
+          keySig: 0,
+          preferFlat: false,
+        },
+
+        // --- Stage 2: スケール＆定番コード進行（基礎ビート） ---
+        {
           id: 'scale_practice',
+          stage: 'Stage 2：スケール＆コード進行（基礎ビート）',
           kind: 'scale_practice',
-          label: '5. スケール練習（メジャー／マイナー）',
-          desc: '選んだ24キー（メジャー／ナチュラルマイナー）の1オクターブ上行下行・3度跳躍・8分ランで指板の音名を完全把握',
+          difficulty: 'beginner',
+          label: '7. スケール入門（1オクターブ上行・下行）',
+          desc: '選んだ24キー（メジャー／ナチュラルマイナー）の7音を4分音符で確実に把握',
           fretRange: [0, 12],
           defaultBpm: 80,
           keySig: 0,
           preferFlat: false,
         },
         {
+          id: 'scale_practice_int',
+          stage: 'Stage 2：スケール＆コード進行（基礎ビート）',
+          kind: 'scale_practice',
+          difficulty: 'intermediate',
+          label: '8. スケール応用（3度跳躍シークエンス）',
+          desc: 'スケールを3度飛ばし（1-3-2-4…）で繋ぎ、メロディックな運指と指板把握を強化',
+          fretRange: [0, 12],
+          defaultBpm: 82,
+          keySig: 0,
+          preferFlat: false,
+        },
+        {
           id: 'prog_4',
+          stage: 'Stage 2：スケール＆コード進行（基礎ビート）',
           kind: 'scale_drill',
           numMeasures: 4,
-          label: '6. 4小節ループ（1フレーズ基本）',
-          desc: '最小単位の4小節ワンループ（王道・循環・J-POP定番）×定番36パターン＆コードトーン表示',
+          difficulty: 'beginner',
+          label: '9. 4小節ループ・基礎ビート（4つ打ち／8ビート）',
+          desc: '最小単位の4小節ワンループ（王道・循環・J-POP）×基礎14ビートでコード変化を習得',
           fretRange: [0, 12],
           defaultBpm: 78,
           keySig: 0,
@@ -3614,57 +3689,204 @@ window.BASS_COURSES = (function () {
         },
         {
           id: 'prog_8',
+          stage: 'Stage 2：スケール＆コード進行（基礎ビート）',
           kind: 'scale_drill',
           numMeasures: 8,
-          label: "7. 4+4（A-A' 問答型・8小節）",
-          desc: "前半4小節（問い）＋後半4小節（答え）の8小節ピリオド構成（カノン・王道ポップ・循環4+4）",
+          difficulty: 'beginner',
+          label: "10. 4+4 A-A'問答型・基礎ビート（8小節）",
+          desc: '前半4小節（問い）＋後半4小節（答え）の8小節ピリオド構成を基礎ビートで演奏',
           fretRange: [0, 12],
           defaultBpm: 80,
           keySig: 0,
           preferFlat: false,
         },
         {
-          id: 'blues_12',
+          id: 'blues_12_root',
+          stage: 'Stage 2：スケール＆コード進行（基礎ビート）',
           kind: 'root_study',
           studyType: 'blues12',
-          label: '8. 4+4+4（AAB ブルース・12小節）',
-          desc: '世界標準の12小節ブルース形式（4+4+4・AAB：I×4 → IV×2・I×2 → V-IV-I-V）を1音/2音/定番ラインで習得',
+          rootOnly: true,
+          difficulty: 'beginner',
+          label: '11. ブルース12小節・ルート基礎（I7-IV7-V7）',
+          desc: '世界標準の12小節ブルース形式（AAB：I×4→IV×2・I×2→V-IV-I-V）をまずルート音で把握',
+          fretRange: [0, 12],
+          defaultMotifCount: 1,
+          defaultBpm: 86,
+          keySig: 0,
+          preferFlat: false,
+        },
+        {
+          id: 'blues_12',
+          stage: 'Stage 2：スケール＆コード進行（基礎ビート）',
+          kind: 'root_study',
+          studyType: 'blues12',
+          difficulty: 'intermediate',
+          label: '12. ブルース12小節・定番ライン（R-3-5-6／♭7）',
+          desc: 'ブギウギ往復・ブルースボックス・7thウォーキングなど定番の12小節ブルースラインを習得',
           fretRange: [0, 12],
           defaultMotifCount: 3,
           defaultBpm: 88,
           keySig: 0,
           preferFlat: false,
         },
+
+        // --- Stage 3: シンコペ・ゴースト＆16ビート導入 ---
         {
-          id: 'prog_12',
+          id: 'root_prog_4_int',
+          stage: 'Stage 3：シンコペ・ゴースト＆16ビート導入',
+          kind: 'root_study',
+          studyType: 'prog4',
+          rootOnly: true,
+          difficulty: 'intermediate',
+          label: '13. ルート弾き・ゴースト＆裏拍シンコペ（4小節）',
+          desc: 'ミュート（×）・4拍裏食い・頭抜きなど中級リズムをルート音に絞って集中習得',
+          fretRange: [0, 7],
+          defaultMotifCount: 1,
+          defaultBpm: 82,
+          keySig: 0,
+          preferFlat: false,
+        },
+        {
+          id: 'scale_practice_adv',
+          stage: 'Stage 3：シンコペ・ゴースト＆16ビート導入',
+          kind: 'scale_practice',
+          difficulty: 'advanced',
+          label: '14. スケール実践（8分ラン＆3連アルペジオ）',
+          desc: '8分音符の往復ランとダイアトニック3連アルペジオで実用的な指の独立性を養成',
+          fretRange: [0, 12],
+          defaultBpm: 84,
+          keySig: 0,
+          preferFlat: false,
+        },
+        {
+          id: 'prog_4_int',
+          stage: 'Stage 3：シンコペ・ゴースト＆16ビート導入',
           kind: 'scale_drill',
-          numMeasures: 12,
-          label: '9. 4+4+4（起・承・結 ポップス・12小節）',
-          desc: '4+4+4（起・承・結）の3段展開ポップス12小節構成で、キーの7音とコードトーンを指板上に定着',
+          numMeasures: 4,
+          difficulty: 'intermediate',
+          label: '15. 4小節ループ・シンコペ＆16ビート導入',
+          desc: '4拍裏食い・裏拍R&B・ゴーストノート・16ビート基本形を4小節進行で体得',
           fretRange: [0, 12],
           defaultBpm: 80,
           keySig: 0,
           preferFlat: false,
         },
         {
-          id: 'prog_16',
+          id: 'prog_8_int',
+          stage: 'Stage 3：シンコペ・ゴースト＆16ビート導入',
           kind: 'scale_drill',
-          numMeasures: 16,
-          label: "10. 4+4 + 4+4'（ABAC・16小節）",
-          desc: "前半8小節（A-B：半終止）＋後半8小節（A-C：完全終止）の定番16小節ABAC並置形式",
+          numMeasures: 8,
+          difficulty: 'intermediate',
+          label: "16. 4+4 A-A'問答型・シンコペ＆16ビート（8小節）",
+          desc: 'カノン・王道ポップ・循環8小節をゴースト・裏拍・16ビートで歌わせる練習',
           fretRange: [0, 12],
           defaultBpm: 82,
           keySig: 0,
           preferFlat: false,
         },
         {
-          id: 'prog_32_aaba',
+          id: 'prog_12',
+          stage: 'Stage 3：シンコペ・ゴースト＆16ビート導入',
           kind: 'scale_drill',
-          numMeasures: 32,
-          label: '11. 8+8+8+8（AABA・32小節）',
-          desc: 'A（8）→ A（8）→ B（8・展開/ブリッジ）→ A（8・回帰完結）の王道32小節AABAフルコーラス形式',
+          numMeasures: 12,
+          difficulty: 'beginner',
+          label: '17. 4+4+4 起・承・結ポップス・基礎ビート（12小節）',
+          desc: '起・承・結の3段展開12小節ポップス進行を安定した基礎ビートで通し演奏',
+          fretRange: [0, 12],
+          defaultBpm: 80,
+          keySig: 0,
+          preferFlat: false,
+        },
+        {
+          id: 'prog_12_int',
+          stage: 'Stage 3：シンコペ・ゴースト＆16ビート導入',
+          kind: 'scale_drill',
+          numMeasures: 12,
+          difficulty: 'intermediate',
+          label: '18. 4+4+4 起・承・結ポップス・16ビート（12小節）',
+          desc: '12小節の起・承・結フォームをシンコペーション・ゴースト・16ビートで実践',
+          fretRange: [0, 12],
+          defaultBpm: 82,
+          keySig: 0,
+          preferFlat: false,
+        },
+
+        // --- Stage 4: 長尺フォーム＆上級ファンク／ネオソウル ---
+        {
+          id: 'prog_16',
+          stage: 'Stage 4：長尺フォーム＆上級ファンク／ネオソウル',
+          kind: 'scale_drill',
+          numMeasures: 16,
+          difficulty: 'intermediate',
+          label: "19. 4+4 + 4+4' ABAC・16ビート実践（16小節）",
+          desc: '前半8小節（半終止）＋後半8小節（完全終止）の定番ABAC 16小節フォーム',
+          fretRange: [0, 12],
+          defaultBpm: 82,
+          keySig: 0,
+          preferFlat: false,
+        },
+        {
+          id: 'prog_4_adv',
+          stage: 'Stage 4：長尺フォーム＆上級ファンク／ネオソウル',
+          kind: 'scale_drill',
+          numMeasures: 4,
+          difficulty: 'advanced',
+          label: '20. 4小節ループ・2連ゴースト＆上級ファンク',
+          desc: '2連ゴースト(xx)・16分休符ブツ切り・3-3-3-3-2-2クロスリズム・ネオソウルポケット',
+          fretRange: [0, 12],
+          defaultBpm: 84,
+          keySig: 0,
+          preferFlat: false,
+        },
+        {
+          id: 'prog_8_adv',
+          stage: 'Stage 4：長尺フォーム＆上級ファンク／ネオソウル',
+          kind: 'scale_drill',
+          numMeasures: 8,
+          difficulty: 'advanced',
+          label: "21. 4+4 A-A'問答型・上級ファンク（8小節）",
+          desc: '8小節ピリオド進行を16分上級ファンク＆7th/9th入りポケットグルーヴで完奏',
+          fretRange: [0, 12],
+          defaultBpm: 84,
+          keySig: 0,
+          preferFlat: false,
+        },
+        {
+          id: 'prog_16_adv',
+          stage: 'Stage 4：長尺フォーム＆上級ファンク／ネオソウル',
+          kind: 'scale_drill',
+          numMeasures: 16,
+          difficulty: 'advanced',
+          label: "22. 4+4 + 4+4' ABAC・上級ファンク（16小節）",
+          desc: '16小節ABAC構成を2連ゴースト・タイトファンク・ネオソウルで通し演奏',
           fretRange: [0, 12],
           defaultBpm: 86,
+          keySig: 0,
+          preferFlat: false,
+        },
+        {
+          id: 'prog_32_aaba',
+          stage: 'Stage 4：長尺フォーム＆上級ファンク／ネオソウル',
+          kind: 'scale_drill',
+          numMeasures: 32,
+          difficulty: 'intermediate',
+          label: '23. 8+8+8+8 AABA フルコーラス・中級（32小節）',
+          desc: 'A→A→B（ブリッジ）→Aの王道32小節フルコーラスを中級グルーヴで完奏',
+          fretRange: [0, 12],
+          defaultBpm: 86,
+          keySig: 0,
+          preferFlat: false,
+        },
+        {
+          id: 'prog_32_aaba_adv',
+          stage: 'Stage 4：長尺フォーム＆上級ファンク／ネオソウル',
+          kind: 'scale_drill',
+          numMeasures: 32,
+          difficulty: 'advanced',
+          label: '24. 8+8+8+8 AABA フルコーラス・上級（32小節）',
+          desc: '基本コース総仕上げ：32小節AABAを16分ファンク＆7th/9thグルーヴで通し演奏',
+          fretRange: [0, 12],
+          defaultBpm: 88,
           keySig: 0,
           preferFlat: false,
         },
@@ -3674,12 +3896,68 @@ window.BASS_COURSES = (function () {
       id: 'jazz',
       label: 'ジャズコース',
       items: [
+        // --- Stage 1: ルート＆コードトーン基礎 ---
         {
           id: 'jazz_maj_251',
+          stage: 'Stage 1：ルート＆コードトーン基礎',
           kind: 'progression',
-          label: '1. メジャー II-V-I（4小節）',
-          desc: 'ジャズ最重要のメジャー II-V-I（| Dm7 | G7 | Cmaj7 | Cmaj7 |・開放弦回避ウォーキング）',
+          difficulty: 'beginner',
+          defaultFocusId: 'beg_root',
+          label: '1. メジャー II-V-I（4小節）：ルート＆2フィール',
+          shortLabel: 'メジャー II-V-I',
+          desc: 'ジャズ最重要のメジャー II-V-I をまず開放弦回避のルート弾き・2フィールで把握',
           chords: ['Dm7', 'G7', 'Cmaj7', 'Cmaj7'],
+          basePc: 0,
+          baseMode: 'major',
+          fretRange: [1, 12],
+          defaultBpm: 88,
+          keySig: 0,
+          preferFlat: false,
+        },
+        {
+          id: 'jazz_maj_251_r5',
+          stage: 'Stage 1：ルート＆コードトーン基礎',
+          kind: 'progression',
+          difficulty: 'beginner',
+          defaultFocusId: 'beg_r5',
+          label: '2. メジャー II-V-I（4小節）：ルート＋5度',
+          shortLabel: 'メジャー II-V-I',
+          desc: 'メジャー II-V-I 上でRと5度を滑らかに繋ぐ2フィール／4ビート基礎',
+          chords: ['Dm7', 'G7', 'Cmaj7', 'Cmaj7'],
+          basePc: 0,
+          baseMode: 'major',
+          fretRange: [1, 12],
+          defaultBpm: 90,
+          keySig: 0,
+          preferFlat: false,
+        },
+        {
+          id: 'jazz_min_251',
+          stage: 'Stage 1：ルート＆コードトーン基礎',
+          kind: 'progression',
+          difficulty: 'beginner',
+          defaultFocusId: 'beg_ct',
+          label: '3. マイナー II-V-I（4小節）：コードトーン基礎',
+          shortLabel: 'マイナー II-V-I',
+          desc: 'm7♭5（短3・減5・短7）を含むマイナー II-V-i のコードトーンを開放弦回避で習得',
+          chords: ['Dm7♭5', 'G7', 'Cm7', 'Cm7'],
+          basePc: 0,
+          baseMode: 'minor',
+          fretRange: [1, 12],
+          defaultBpm: 90,
+          keySig: -3,
+          preferFlat: true,
+        },
+        {
+          id: 'jazz_turnaround',
+          stage: 'Stage 1：ルート＆コードトーン基礎',
+          kind: 'progression',
+          difficulty: 'beginner',
+          defaultFocusId: 'beg_r58',
+          label: '4. 循環・逆循環（4小節）：ルート＋5度＋8度',
+          shortLabel: 'I-VI-II-V 循環・逆循環',
+          desc: '1小節2コード（2拍チェンジ）の循環・逆循環をR・5度・オクターブでスムーズに攻略',
+          chords: ['Cmaj7 A7', 'Dm7 G7', 'Em7 A7', 'Dm7 G7'],
           basePc: 0,
           baseMode: 'major',
           fretRange: [1, 12],
@@ -3688,23 +3966,50 @@ window.BASS_COURSES = (function () {
           preferFlat: false,
         },
         {
-          id: 'jazz_min_251',
+          id: 'jazz_autumn_a',
+          stage: 'Stage 1：ルート＆コードトーン基礎',
           kind: 'progression',
-          label: '2. マイナー II-V-I（4小節）',
-          desc: 'マイナー II-V-I（| Dm7♭5 | G7 | Cm7 | Cm7 |・m7♭5の短3/減5/短7を開放弦回避で習得）',
-          chords: ['Dm7♭5', 'G7', 'Cm7', 'Cm7'],
-          basePc: 0,
+          difficulty: 'beginner',
+          defaultFocusId: 'beg_ct',
+          label: '5. 枯葉A（8小節）：コードトーン基礎（1・3・5・7）',
+          shortLabel: '枯葉 Aパート（IV-VII-III-VI → II-V-i）',
+          desc: '枯葉前半8小節でメジャー＆マイナー II-V-I 連結をコードトーン主体で体得',
+          chords: ['Cm7', 'F7', 'B♭maj7', 'E♭maj7', 'Am7♭5', 'D7', 'Gm7', 'Gm7'],
+          basePc: 7,
           baseMode: 'minor',
           fretRange: [1, 12],
           defaultBpm: 92,
-          keySig: -3,
+          keySig: -2,
           preferFlat: true,
         },
+
+        // --- Stage 2: アルペジオ・ガイドトーン・コードスケール ---
         {
-          id: 'jazz_turnaround',
+          id: 'jazz_maj_251_arp',
+          stage: 'Stage 2：アルペジオ・ガイドトーン・スケール',
           kind: 'progression',
-          label: '3. 循環・逆循環（4小節）',
-          desc: '1小節2コードの循環・逆循環（| Cmaj7 A7 | Dm7 G7 | Em7 A7 | Dm7 G7 |・2拍チェンジ実践）',
+          difficulty: 'intermediate',
+          defaultFocusId: 'int_arp',
+          label: '6. メジャー II-V-I（4小節）：4分アルペジオ',
+          shortLabel: 'メジャー II-V-I',
+          desc: '1・3・5・7・8の4分音符アルペジオでウォーキングベースの骨格を構築',
+          chords: ['Dm7', 'G7', 'Cmaj7', 'Cmaj7'],
+          basePc: 0,
+          baseMode: 'major',
+          fretRange: [1, 12],
+          defaultBpm: 94,
+          keySig: 0,
+          preferFlat: false,
+        },
+        {
+          id: 'jazz_turnaround_guide',
+          stage: 'Stage 2：アルペジオ・ガイドトーン・スケール',
+          kind: 'progression',
+          difficulty: 'intermediate',
+          defaultFocusId: 'int_guide',
+          label: '7. 循環・逆循環（4小節）：ガイドトーン連結',
+          shortLabel: 'I-VI-II-V 循環・逆循環',
+          desc: 'コードの響きを決める3rdと7th（ガイドトーン）を強調して横の繋がりを体感',
           chords: ['Cmaj7 A7', 'Dm7 G7', 'Em7 A7', 'Dm7 G7'],
           basePc: 0,
           baseMode: 'major',
@@ -3714,23 +4019,14 @@ window.BASS_COURSES = (function () {
           preferFlat: false,
         },
         {
-          id: 'jazz_autumn_a',
-          kind: 'progression',
-          label: '4. 枯葉進行（前半8小節・Aパート）',
-          desc: '枯葉の1〜8小節（Aパート）を切り出してメジャー＆マイナー II-V-I 連結を集中練習',
-          chords: ['Cm7', 'F7', 'B♭maj7', 'E♭maj7', 'Am7♭5', 'D7', 'Gm7', 'Gm7'],
-          basePc: 7,
-          baseMode: 'minor',
-          fretRange: [1, 12],
-          defaultBpm: 96,
-          keySig: -2,
-          preferFlat: true,
-        },
-        {
           id: 'jazz_autumn_b',
+          stage: 'Stage 2：アルペジオ・ガイドトーン・スケール',
           kind: 'progression',
-          label: '5. 枯葉進行（後半8小節・Bパート）',
-          desc: '枯葉のサビ（Bパート・8小節）を切り出してマイナー→メジャー II-V-I 展開を習得',
+          difficulty: 'intermediate',
+          defaultFocusId: 'int_scale',
+          label: '8. 枯葉B（8小節）：コードスケール進行',
+          shortLabel: '枯葉 Bパート（II-V-i → II-V-I）',
+          desc: 'Dorian・Mixolydian・Locrianを枯葉サビ8小節の順次進行ウォーキングで習得',
           chords: ['Am7♭5', 'D7', 'Gm7', 'Gm7', 'Cm7', 'F7', 'B♭maj7', 'B♭maj7'],
           basePc: 7,
           baseMode: 'minor',
@@ -3740,23 +4036,14 @@ window.BASS_COURSES = (function () {
           preferFlat: true,
         },
         {
-          id: 'jazz_blues_12',
-          kind: 'progression',
-          label: '6. ジャズブルース（12小節・II-V入り）',
-          desc: '4+4+4小節構成の定番ジャズブルース（選んだキーに移調・II-Vターンアラウンド入り）',
-          chords: ['F7', 'B♭7', 'F7', 'F7', 'B♭7', 'B♭7', 'F7', 'D7', 'Gm7', 'C7', 'F7', 'C7'],
-          basePc: 5,
-          baseMode: 'major',
-          fretRange: [1, 12],
-          defaultBpm: 96,
-          keySig: -1,
-          preferFlat: true,
-        },
-        {
           id: 'jazz_ii_v_i_16',
+          stage: 'Stage 2：アルペジオ・ガイドトーン・スケール',
           kind: 'progression',
-          label: '7. II-V-I 循環スタンダード（16小節）',
-          desc: '転調なしの1小節1コードでII-V-Iとダイアトニック循環を16小節通しで弾く実践ウォーキング',
+          difficulty: 'intermediate',
+          defaultFocusId: 'int_guide',
+          label: '9. II-V-I 循環スタンダード（16小節）：ガイドトーン実践',
+          shortLabel: 'II-V-I 循環スタンダード',
+          desc: '転調なしの16小節II-V-I循環をガイドトーン＆アルペジオで滑らかに完奏',
           chords: [
             'Dm7', 'G7', 'Cmaj7', 'Cmaj7',
             'Dm7', 'G7', 'Cmaj7', 'Am7',
@@ -3770,11 +4057,51 @@ window.BASS_COURSES = (function () {
           keySig: 0,
           preferFlat: false,
         },
+
+        // --- Stage 3: クロマチック＆囲い込みアプローチ ---
+        {
+          id: 'jazz_maj_251_c4',
+          stage: 'Stage 3：クロマチック＆囲い込みアプローチ',
+          kind: 'progression',
+          difficulty: 'intermediate',
+          defaultFocusId: 'int_chrom4',
+          label: '10. メジャー II-V-I（4小節）：4分クロマチック',
+          shortLabel: 'メジャー II-V-I',
+          desc: '下から・上から・ダブル・上昇／下降の6種4分クロマチックで次コードへ推進',
+          chords: ['Dm7', 'G7', 'Cmaj7', 'Cmaj7'],
+          basePc: 0,
+          baseMode: 'major',
+          fretRange: [1, 12],
+          defaultBpm: 96,
+          keySig: 0,
+          preferFlat: false,
+        },
+        {
+          id: 'jazz_blues_12',
+          stage: 'Stage 3：クロマチック＆囲い込みアプローチ',
+          kind: 'progression',
+          difficulty: 'intermediate',
+          defaultFocusId: 'int_chrom4',
+          label: '11. ジャズブルース（12小節）：4分クロマチック実践',
+          shortLabel: 'I7-IV7-I7-II-V ジャズブルース',
+          desc: 'II-Vターンアラウンド入り12小節ジャズブルースを4分クロマチックでウォーキング',
+          chords: ['F7', 'B♭7', 'F7', 'F7', 'B♭7', 'B♭7', 'F7', 'D7', 'Gm7', 'C7', 'F7', 'C7'],
+          basePc: 5,
+          baseMode: 'major',
+          fretRange: [1, 12],
+          defaultBpm: 96,
+          keySig: -1,
+          preferFlat: true,
+        },
         {
           id: 'jazz_blue_bossa',
+          stage: 'Stage 3：クロマチック＆囲い込みアプローチ',
           kind: 'progression',
-          label: '8. Blue Bossa（16小節・転調スタンダード）',
-          desc: 'マイナーII-V-iと♭IIメジャー転調（Cm→D♭maj7）＋最終小節2拍チェンジを含む16小節名曲',
+          difficulty: 'intermediate',
+          defaultFocusId: 'int_chrom8',
+          label: '12. Blue Bossa（16小節）：8分クロマチック＆囲い込み',
+          shortLabel: 'Blue Bossa（Im-IVm → ♭II転調）',
+          desc: 'マイナーII-V-iと♭IIメジャー転調を含む名曲を8分アプローチ＆エンクロージャーで攻略',
           chords: [
             'Cm7', 'Cm7', 'Fm7', 'Fm7',
             'Dm7♭5', 'G7', 'Cm7', 'Cm7',
@@ -3788,11 +4115,107 @@ window.BASS_COURSES = (function () {
           keySig: -3,
           preferFlat: true,
         },
+
+        // --- Stage 4: テンション・代理コード・総仕上げ ---
+        {
+          id: 'jazz_maj_251_t9',
+          stage: 'Stage 4：テンション・代理コード・総仕上げ',
+          kind: 'progression',
+          difficulty: 'advanced',
+          defaultFocusId: 'adv_tension9',
+          label: '13. メジャー II-V-I（4小節）：ダイアトニック9th',
+          shortLabel: 'メジャー II-V-I',
+          desc: 'クロマチックと混ぜずに純粋な9thテンションの響きだけを1テーマ集中で習得',
+          chords: ['Dm7', 'G7', 'Cmaj7', 'Cmaj7'],
+          basePc: 0,
+          baseMode: 'major',
+          fretRange: [1, 12],
+          defaultBpm: 98,
+          keySig: 0,
+          preferFlat: false,
+        },
+        {
+          id: 'jazz_min_251_loc2',
+          stage: 'Stage 4：テンション・代理コード・総仕上げ',
+          kind: 'progression',
+          difficulty: 'advanced',
+          defaultFocusId: 'adv_locrian2',
+          label: '14. マイナー II-V-I（4小節）：ロクリアン♮2',
+          shortLabel: 'マイナー II-V-I',
+          desc: 'm7♭5上でメロディックマイナー由来の♮9thを意図的に運用する上級ボイシング',
+          chords: ['Dm7♭5', 'G7', 'Cm7', 'Cm7'],
+          basePc: 0,
+          baseMode: 'minor',
+          fretRange: [1, 12],
+          defaultBpm: 98,
+          keySig: -3,
+          preferFlat: true,
+        },
+        {
+          id: 'jazz_turnaround_alt',
+          stage: 'Stage 4：テンション・代理コード・総仕上げ',
+          kind: 'progression',
+          difficulty: 'advanced',
+          defaultFocusId: 'adv_altered',
+          label: '15. 循環・逆循環（4小節）：オルタード（V7上）',
+          shortLabel: 'I-VI-II-V 循環・逆循環',
+          desc: 'ドミナントV7上で♭9・♯9・♭13の緊張と解決を1種類ずつ体感する上級ライン',
+          chords: ['Cmaj7 A7', 'Dm7 G7', 'Em7 A7', 'Dm7 G7'],
+          basePc: 0,
+          baseMode: 'major',
+          fretRange: [1, 12],
+          defaultBpm: 98,
+          keySig: 0,
+          preferFlat: false,
+        },
+        {
+          id: 'jazz_blues_tritone',
+          stage: 'Stage 4：テンション・代理コード・総仕上げ',
+          kind: 'progression',
+          difficulty: 'advanced',
+          defaultFocusId: 'adv_tritone',
+          label: '16. ジャズブルース（12小節）：トライトーンサブ（裏コード）',
+          shortLabel: 'I7-IV7-I7-II-V ジャズブルース',
+          desc: 'V7を裏コード（♭II7）へ代理し、半音下行のモダンなウォーキングラインを構築',
+          chords: ['F7', 'B♭7', 'F7', 'F7', 'B♭7', 'B♭7', 'F7', 'D7', 'Gm7', 'C7', 'F7', 'C7'],
+          basePc: 5,
+          baseMode: 'major',
+          fretRange: [1, 12],
+          defaultBpm: 100,
+          keySig: -1,
+          preferFlat: true,
+        },
+        {
+          id: 'jazz_blue_bossa_dim',
+          stage: 'Stage 4：テンション・代理コード・総仕上げ',
+          kind: 'progression',
+          difficulty: 'advanced',
+          defaultFocusId: 'adv_dim',
+          label: '17. Blue Bossa（16小節）：ディミニッシュアプローチ',
+          shortLabel: 'Blue Bossa（Im-IVm → ♭II転調）',
+          desc: 'パッシングdim7構成音で次コードへスリリングに連結する16小節上級アプローチ',
+          chords: [
+            'Cm7', 'Cm7', 'Fm7', 'Fm7',
+            'Dm7♭5', 'G7', 'Cm7', 'Cm7',
+            'E♭m7', 'A♭7', 'D♭maj7', 'D♭maj7',
+            'Dm7♭5', 'G7', 'Cm7', 'Dm7♭5 G7',
+          ],
+          basePc: 0,
+          baseMode: 'minor',
+          fretRange: [1, 12],
+          defaultBpm: 100,
+          keySig: -3,
+          preferFlat: true,
+        },
         {
           id: 'jazz_autumn_32',
+          stage: 'Stage 4：テンション・代理コード・総仕上げ',
           kind: 'progression',
-          label: '9. 枯葉進行（32小節・1コーラス通し）',
-          desc: 'ジャズスタンダードの総仕上げ・枯葉32小節1コーラス通し（選んだキーに移調・開放弦回避）',
+          difficulty: 'advanced',
+          defaultFocusId: 'adv_motif',
+          label: '18. 枯葉（32小節・1コーラス通し）：モチーフ展開＆総仕上げ',
+          shortLabel: '枯葉 32小節 1コーラス通し',
+          desc: 'ジャズスタンダード総仕上げ・枯葉32小節（上のテーマ選択で全15技法を自由に適用可能）',
           chords: [
             'Cm7', 'F7', 'B♭maj7', 'E♭maj7', 'Am7♭5', 'D7', 'Gm7', 'Gm7',
             'Cm7', 'F7', 'B♭maj7', 'E♭maj7', 'Am7♭5', 'D7', 'Gm7', 'Gm7',
@@ -3814,9 +4237,11 @@ window.BASS_COURSES = (function () {
       items: [
         {
           id: 'ode_to_joy',
+          stage: 'Stage 1：入門〜中級デモ曲（21F対応）',
           kind: 'fixed',
           label: '1. ベートーヴェン：歓喜の歌（16小節）',
-          desc: '交響曲第9番 原曲キーDメジャー固定（4分音符主体・0〜5F開放D/A/G共鳴・入門デモ曲・21F表示）',
+          shortLabel: 'ベートーヴェン：歓喜の歌',
+          desc: '交響曲第9番 原曲キーDメジャー固定（4分音符主体・0〜5F開放D/A/G共鳴・21F対応）',
           fixedKeyId: 'D_maj',
           fixedKeyLabel: 'Dメジャー（原曲キー・固定）',
           maxFret: 21,
@@ -3831,9 +4256,11 @@ window.BASS_COURSES = (function () {
         },
         {
           id: 'bach_air',
+          stage: 'Stage 1：入門〜中級デモ曲（21F対応）',
           kind: 'fixed',
           label: '2. バッハ：G線上のアリア（12小節）',
-          desc: 'ウィルヘルミ独奏版Cメジャー固定・1弦（G線）開放弦とハイポジションが歌う12小節Aパート完結版（21F対応）',
+          shortLabel: 'バッハ：G線上のアリア',
+          desc: 'ウィルヘルミ独奏版Cメジャー固定・1弦開放とハイポジションが歌うAパート完結版（21F対応）',
           fixedKeyId: 'C_maj',
           fixedKeyLabel: 'Cメジャー（固定）',
           maxFret: 21,
@@ -3848,9 +4275,11 @@ window.BASS_COURSES = (function () {
         },
         {
           id: 'pachelbel_canon',
+          stage: 'Stage 1：入門〜中級デモ曲（21F対応）',
           kind: 'fixed',
           label: '3. パッヘルベル：カノン（25小節）',
-          desc: '原曲キーDメジャー固定（原曲1オクターブ下・開放D/A/G共鳴）・主題〜8分カスケード〜終止の25小節完全版（21F対応）',
+          shortLabel: 'パッヘルベル：カノン',
+          desc: '原曲キーDメジャー固定（1オクターブ下・開放D/A/G共鳴）・主題〜8分カスケード〜終止（21F対応）',
           fixedKeyId: 'D_maj',
           fixedKeyLabel: 'Dメジャー（原曲キー・固定）',
           maxFret: 21,
@@ -3865,9 +4294,11 @@ window.BASS_COURSES = (function () {
         },
         {
           id: 'bach_prelude_22',
+          stage: 'Stage 2：上級ソロ＆全曲チャレンジ（21F／24F）',
           kind: 'fixed',
           label: '4. バッハ：無伴奏チェロ組曲 第1番（22小節）',
-          desc: 'BWV 1007 原曲キーGメジャー固定・16分音符で属調Dへ解決する第1部22小節デモ版（0〜21F対応）',
+          shortLabel: 'バッハ：無伴奏チェロ組曲 第1番（22小節）',
+          desc: 'BWV 1007 原曲キーGメジャー固定・16分音符で属調Dへ解決する第1部デモ版（0〜21F対応）',
           fixedKeyId: 'G_maj',
           fixedKeyLabel: 'Gメジャー（原曲キー・固定）',
           maxFret: 21,
@@ -3882,9 +4313,11 @@ window.BASS_COURSES = (function () {
         },
         {
           id: 'bach_prelude_42',
+          stage: 'Stage 2：上級ソロ＆全曲チャレンジ（21F／24F）',
           kind: 'fixed',
           label: '5. バッハ：無伴奏チェロ組曲 全曲（42小節・24F）',
-          desc: 'BWV 1007 プレリュード全42小節おまけ版・41小節目最高音G4（1弦24F）まで原曲通り完奏（0〜24F対応）',
+          shortLabel: 'バッハ：無伴奏チェロ組曲 第1番 全曲',
+          desc: 'BWV 1007 プレリュード全42小節おまけ版・最高音G4（1弦24F）まで原曲通り完奏（0〜24F対応）',
           fixedKeyId: 'G_maj',
           fixedKeyLabel: 'Gメジャー（原曲キー・固定）',
           maxFret: 24,
@@ -3911,6 +4344,8 @@ window.BASS_COURSES = (function () {
     JAZZ_FOCUS_THEMES,
     CHROMATIC_4_PATTERNS,
     CHROMATIC_8_PATTERNS,
+    getAllJazzFocusThemes,
+    resolveAnyJazzFocus,
     getDefaultJazzFocus,
     resolveJazzFocus,
     splitMeasureChords,

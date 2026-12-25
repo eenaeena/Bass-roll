@@ -55,17 +55,33 @@ body {
   gap: 8px;
 }
 
-/* Compact Top Bar */
+/* Top Content-Selection Block (Course + Curriculum + Key + Completion + Step Practice) */
 .topbar {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  flex-direction: column;
+  gap: 7px;
   background: var(--card);
   border: 1.5px solid var(--border);
   border-radius: 12px;
   padding: 7px 12px;
+}
+
+.topbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+}
+
+.topbar-row-main {
+  justify-content: space-between;
+}
+
+.topbar-row-step {
+  justify-content: flex-start;
+  padding-top: 7px;
+  border-top: 1.5px dashed var(--border);
 }
 
 .topbar-left,
@@ -74,6 +90,58 @@ body {
   flex-wrap: wrap;
   align-items: center;
   gap: 7px;
+}
+
+.key-inline-group {
+  padding: 4px 8px;
+}
+
+.completion-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.btn-done {
+  background: var(--secondary);
+  color: var(--secondary-fg);
+  border-color: var(--group-border);
+}
+
+.btn-done.is-completed {
+  background: rgba(16, 185, 129, 0.22);
+  color: #34d399;
+  border-color: #10b981;
+}
+
+[data-theme="light"] .btn-done.is-completed {
+  background: rgba(16, 185, 129, 0.16);
+  color: #047857;
+  border-color: #10b981;
+}
+
+.loop-status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  background: color-mix(in srgb, var(--primary) 20%, var(--card));
+  color: var(--primary);
+  border: 1px solid color-mix(in srgb, var(--primary) 45%, transparent);
+  white-space: nowrap;
+}
+
+.loop-status-badge.is-done {
+  background: rgba(245, 158, 11, 0.20);
+  color: var(--accent-amber);
+  border-color: var(--accent-amber);
+}
+
+.loop-status-badge.hidden {
+  display: none !important;
 }
 
 .brand {
@@ -1161,6 +1229,168 @@ body {
   gap: 10px;
 }
 
+/* Curriculum Completion Check Card Modal */
+.checklist-modal-card {
+  max-width: 720px;
+}
+
+.checklist-overall-summary {
+  margin-top: 3px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.checklist-course-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.checklist-course-tab {
+  border: 1.5px solid var(--group-border);
+  border-radius: 8px;
+  padding: 5px 11px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  background: var(--group-bg);
+  color: var(--label-fg);
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.checklist-course-tab.active {
+  background: var(--primary);
+  color: var(--primary-fg);
+  border-color: var(--primary);
+}
+
+.checklist-progress-bar-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.checklist-progress-track {
+  flex: 1 1 auto;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--group-bg);
+  border: 1px solid var(--group-border);
+  overflow: hidden;
+}
+
+.checklist-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #10b981, #34d399);
+  transition: width 0.22s ease;
+}
+
+.checklist-progress-text {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.checklist-items-container {
+  max-height: 52vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-right: 4px;
+}
+
+.checklist-stage-block {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.checklist-stage-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--label-fg);
+  background: var(--group-bg);
+  border-bottom: 1px solid var(--border);
+}
+
+.checklist-stage-count {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.checklist-item-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
+  transition: background 0.12s ease;
+}
+
+.checklist-item-row:last-child {
+  border-bottom: none;
+}
+
+.checklist-item-row:hover {
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+}
+
+.checklist-item-row.is-current {
+  background: color-mix(in srgb, var(--primary) 16%, transparent);
+}
+
+.checklist-item-row.is-done .checklist-item-btn {
+  color: var(--muted);
+}
+
+.checklist-checkbox {
+  width: 16px;
+  height: 16px;
+  accent-color: #10b981;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.checklist-item-btn {
+  flex: 1 1 auto;
+  text-align: left;
+  border: none;
+  background: transparent;
+  color: var(--fg);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 2px 0;
+  line-height: 1.35;
+}
+
+.checklist-item-btn:hover {
+  color: var(--primary);
+  text-decoration: underline;
+}
+
+.checklist-current-tag {
+  flex-shrink: 0;
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--primary-fg);
+}
+
 .modal-tip {
   font-size: 12px;
   color: var(--muted);
@@ -1196,19 +1426,17 @@ body {
     display: inline-flex;
   }
 
-  /* Compact Course & Lesson Selector Bar at top of mobile viewport */
+  /* Compact Course & Lesson Selector Block at top of mobile viewport */
   .topbar {
-    position: sticky;
-    top: 0;
-    z-index: 30;
+    position: static;
     padding: 5px 6px;
     gap: 5px;
     border-radius: 9px;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    background: color-mix(in srgb, var(--card) 94%, transparent);
-    backdrop-filter: blur(8px);
-    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.22);
+  }
+
+  .topbar-row-step {
+    padding-top: 5px;
+    gap: 5px;
   }
 
   .topbar-left {
