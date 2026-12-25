@@ -223,9 +223,12 @@ const STEP_PHASE_META = {
   audio: { badge: '①譜面＋②指板＋③発音', short: '①+②+③発音', showFret: true,  playAudio: true,  cls: 'phase-audio', tint: 'rgba(52, 211, 153, 0.14)', border: '#34d399' },
 };
 
+const PROGRESS_STORAGE_KEY = 'bass-roll-progress-v1';
+
 const state = {
   courseId: 'method',
-  itemId: 'prog_4',
+  itemId: 'open_basic',
+  lastItemByCourse: {}, // Remembers last-selected item per course so progress is preserved across sessions!
   difficulty: 'beginner', // 'beginner' (初級) | 'intermediate' (中級) | 'advanced' (上級)
   jazzFocusId: 'beg_root', // Single-focus Jazz practice theme within active difficulty
   keyScaleId: 'C_maj', // User-selected Key & Scale from 24 KEY_SCALES (stays fixed during 新譜ループ!)
@@ -491,46 +494,60 @@ function getTargetViewStartMeasure(beat) {
   return Math.max(0, Math.min(state.totalMeasures - visible, curM - 1));
 }
 
-function updateMobileStatusBar(activeRoundIdx = 0) {
-  const course = getCurrentCourse();
-  const item = getCurrentItem();
-  const elCourseItem = document.getElementById('msCourseItem');
-  const elDiff = document.getElementById('msDifficulty');
-  const elKey = document.getElementById('msKey');
-  const elLoop = document.getElementById('msLoop');
-  const elPat = document.getElementById('msPattern');
-  if (!elCourseItem) return;
+function saveUserProgress() {
+  try {
+    const payload = {
+      courseId: state.courseId,
+      itemId: state.itemId,
+      lastItemByCourse: state.lastItemByCourse || {},
+      difficulty: state.difficulty,
+      keyScaleId: state.keyScaleId,
+      jazzFocusId: state.jazzFocusId,
+    };
+    localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(payload));
+  } catch (_) {}
+}
 
-  const shortCourse = course.id === 'method' ? '基本' : (course.id === 'jazz' ? 'ジャズ' : 'クラシック');
-  elCourseItem.textContent = `${shortCourse}・${item.label}`;
-  if (elDiff) {
-    elDiff.classList.toggle('hidden', item.kind === 'fixed');
-    elDiff.textContent = state.difficulty === 'beginner' ? '初級' : (state.difficulty === 'advanced' ? '上級' : '中級');
-  }
-  if (elKey) {
-    if (item.id === 'open_basic' || item.id === 'open_move') {
-      elKey.textContent = '開放弦';
-    } else if (item.kind === 'fixed') {
-      const ks = state.activeKeyScale || (item.fixedKeyId ? getKeyScaleById(item.fixedKeyId) : getKeyScaleBySig(item.keySig || 0, false));
-      const mf = item.maxFret || 21;
-      elKey.textContent = `${ks ? ks.label : ''}（固定・${mf}F）`;
-    } else {
-      const ks = state.activeKeyScale || getKeyScaleById(state.keyScaleId);
-      elKey.textContent = ks ? ks.label : '';
+function loadUserProgress() {
+  try {
+    const raw = localStorage.getItem(PROGRESS_STORAGE_KEY);
+    if (!raw) return;
+    const saved = JSON.parse(raw);
+    if (!saved || typeof saved !== 'object') return;
+    if (saved.lastItemByCourse && typeof saved.lastItemByCourse === 'object') {
+      const cleaned = {};
+      for (const c of COURSES) {
+        const sid = saved.lastItemByCourse[c.id];
+        if (sid && c.items.some(it => it.id === sid)) cleaned[c.id] = sid;
+      }
+      state.lastItemByCourse = cleaned;
     }
-  }
-  if (elLoop) {
-    if (isStepPracticeActive()) {
-      elLoop.textContent = `ステップ ${state.stepBars}小節`;
-    } else {
-      const effMode = (state.loopMode === 'regen' && item.kind === 'fixed') ? 'same' : state.loopMode;
-      elLoop.textContent = effMode === 'none' ? 'ループ無し' : (effMode === 'regen' ? '新譜ループ' : 'ループ');
+    const course = COURSES.find(c => c.id === saved.courseId);
+    if (course) {
+      state.courseId = course.id;
+      const it = course.items.find(x => x.id === saved.itemId)
+        || course.items.find(x => x.id === state.lastItemByCourse[course.id])
+        || course.items[0];
+      if (it) {
+        state.itemId = it.id;
+        state.lastItemByCourse[course.id] = it.id;
+        if (it.defaultBpm) state.bpm = it.defaultBpm;
+      }
     }
-  }
-  if (elPat) {
-    const sub = (state.roundSubtitles && state.roundSubtitles[activeRoundIdx]) || state.dynamicSubtitle || '';
-    elPat.textContent = sub;
-  }
+    if (saved.difficulty === 'beginner' || saved.difficulty === 'intermediate' || saved.difficulty === 'advanced') {
+      state.difficulty = saved.difficulty;
+    }
+    if (saved.keyScaleId && KEY_SCALES.some(k => k.id === saved.keyScaleId)) {
+      state.keyScaleId = saved.keyScaleId;
+    }
+    if (saved.jazzFocusId) {
+      state.jazzFocusId = resolveJazzFocus(state.difficulty, saved.jazzFocusId);
+    }
+  } catch (_) {}
+}
+
+function updateMobileStatusBar() {
+  // Removed duplicate summary strip — Neon Information Bar is the single authoritative status display.
 }
 
 // =========================================================================
@@ -3621,27 +3638,19 @@ function updateContextControlsUI() {
   }
 
   // Hide motif selector on "3. ルート音のみ" (rootOnly), show on Blues 12-bar
-  document.getElementById('rootMotifGroup').classList.toggle('hidden', !isRootStudy || Boolean(item.rootOnly));
-  document.getElementById('fixedScoreGroup').classList.toggle('hidden', !isFixed);
-  const fixedScoreText = document.getElementById('fixedScoreText');
-  if (fixedScoreText && isFixed) {
-    const mf = item.maxFret || 21;
-    fixedScoreText.textContent = mf >= 24
-      ? 'おまけ全曲版（24F拡張・最高音G4対応）'
-      : `原曲ソロ版（${mf}F拡張・最適運指）`;
+  const rootMotifGroup = document.getElementById('rootMotifGroup');
+  if (rootMotifGroup) {
+    rootMotifGroup.classList.toggle('hidden', !isRootStudy || Boolean(item.rootOnly));
   }
 
+  // Hide Key dropdown group completely in Classical course (Fixed Key is already shown in the Neon Bar!)
+  const keyGroup = document.getElementById('keyScaleGroup');
   const keySel = document.getElementById('keySelect');
-  const fixedKeyBadge = document.getElementById('fixedKeyBadge');
+  if (keyGroup) {
+    keyGroup.classList.toggle('hidden', isFixed);
+  }
   if (keySel) {
     keySel.disabled = isOpenDrill || isFixed;
-    keySel.classList.toggle('hidden', isFixed);
-  }
-  if (fixedKeyBadge) {
-    fixedKeyBadge.classList.toggle('hidden', !isFixed);
-    if (isFixed) {
-      fixedKeyBadge.textContent = item.fixedKeyLabel || '固定キー';
-    }
   }
 
   // Contextually label the 3rd motif button on Blues 12-bar vs 4-bar chord progressions
@@ -3678,7 +3687,9 @@ function updateContextControlsUI() {
 function selectCourse(courseId) {
   const course = COURSES.find(c => c.id === courseId) || COURSES[0];
   state.courseId = course.id;
-  selectItem(course.items[0].id);
+  const savedItemId = state.lastItemByCourse && state.lastItemByCourse[course.id];
+  const targetItem = (savedItemId && course.items.find(it => it.id === savedItemId)) || course.items[0];
+  selectItem(targetItem.id);
 }
 
 function selectItem(itemId) {
@@ -3687,6 +3698,8 @@ function selectItem(itemId) {
     if (found) {
       state.courseId = c.id;
       state.itemId = found.id;
+      if (!state.lastItemByCourse) state.lastItemByCourse = {};
+      state.lastItemByCourse[c.id] = found.id;
       if (found.kind === 'root_study') {
         state.rootMotifCount = found.rootOnly ? 1 : (found.defaultMotifCount || 1);
       }
@@ -3697,6 +3710,7 @@ function selectItem(itemId) {
     }
   }
 
+  saveUserProgress();
   resetLoopProgress();
   stopActiveBassVoice();
   renderCourseTabs();
@@ -3710,6 +3724,7 @@ function selectItem(itemId) {
 
 function renderCourseTabs() {
   const container = document.getElementById('courseTabs');
+  if (!container) return;
   container.innerHTML = '';
   for (const c of COURSES) {
     const btn = document.createElement('button');
@@ -3724,32 +3739,18 @@ function renderCourseTabs() {
 
 function renderItemControls() {
   const course = getCurrentCourse();
-  const btnWrap = document.getElementById('presetButtons');
-  btnWrap.innerHTML = '';
-
-  for (const it of course.items) {
-    const btn = document.createElement('button');
-    btn.textContent = it.label;
-    btn.title = it.desc;
-    btn.className = it.id === state.itemId ? 'preset-btn active' : 'preset-btn';
-    btn.addEventListener('click', () => selectItem(it.id));
-    btnWrap.appendChild(btn);
-  }
-
   const selectEl = document.getElementById('presetSelect');
+  if (!selectEl) return;
   selectEl.innerHTML = '';
-  for (const c of COURSES) {
-    const og = document.createElement('optgroup');
-    og.label = c.label;
-    for (const it of c.items) {
-      const opt = document.createElement('option');
-      opt.value = it.id;
-      opt.textContent = it.label;
-      if (it.id === state.itemId) opt.selected = true;
-      og.appendChild(opt);
-    }
-    selectEl.appendChild(og);
+  // Show ONLY the selected course's items in ascending easy -> hard order!
+  for (const it of course.items) {
+    const opt = document.createElement('option');
+    opt.value = it.id;
+    opt.textContent = it.label;
+    if (it.id === state.itemId) opt.selected = true;
+    selectEl.appendChild(opt);
   }
+  selectEl.value = state.itemId;
 }
 
 function populateKeySelect() {
@@ -3967,6 +3968,7 @@ document.querySelectorAll('.difficulty-btn').forEach(btn => {
     if (nextDiff === state.difficulty) return;
     state.difficulty = nextDiff;
     state.jazzFocusId = getDefaultJazzFocus(nextDiff);
+    saveUserProgress();
     updateDifficultyButtons();
     resetLoopProgress();
     updateContextControlsUI();
@@ -3982,6 +3984,7 @@ if (jazzFocusSelectEl) {
     const nextFocus = e.target.value;
     if (nextFocus === state.jazzFocusId) return;
     state.jazzFocusId = nextFocus;
+    saveUserProgress();
     resetLoopProgress();
     stopActiveBassVoice();
     generateScore();
@@ -4007,6 +4010,7 @@ document.getElementById('keySelect').addEventListener('change', (e) => {
   const nextKey = e.target.value;
   if (nextKey === state.keyScaleId) return;
   state.keyScaleId = nextKey;
+  saveUserProgress();
   resetLoopProgress();
   stopActiveBassVoice();
   generateScore();
@@ -4206,8 +4210,6 @@ function scrollToStageTop() {
 
 const btnJumpSettings = document.getElementById('btnJumpSettings');
 if (btnJumpSettings) btnJumpSettings.addEventListener('click', scrollToSettingsDock);
-const mobileStatusBar = document.getElementById('mobileStatusBar');
-if (mobileStatusBar) mobileStatusBar.addEventListener('click', scrollToSettingsDock);
 const btnBackToStage = document.getElementById('btnBackToStage');
 if (btnBackToStage) btnBackToStage.addEventListener('click', scrollToStageTop);
 
@@ -4234,9 +4236,11 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
-// Boot
+// Boot (restore saved theme + saved course/lesson progress!)
 const savedTheme = (() => { try { return localStorage.getItem('bass-roll-theme'); } catch (_) { return null; } })();
 applyTheme(savedTheme || 'dark');
+loadUserProgress();
+syncBpmUI(state.bpm);
 populateKeySelect();
 populateJazzFocusSelect();
 renderCourseTabs();
