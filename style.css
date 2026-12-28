@@ -55,18 +55,131 @@ body {
   gap: 8px;
 }
 
-/* Top Content-Selection Block (Course + Curriculum + Key + Completion + Step Practice) */
+/* Compact 1-Row Summary Header + Collapsible Settings Drawer */
 .topbar {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 0;
   background: var(--card);
   border: 1.5px solid var(--border);
-  border-radius: 12px;
-  padding: 7px 12px;
+  border-radius: 10px;
+  padding: 5px 10px;
 }
 
-.topbar-row {
+.topbar-summary-row {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.summary-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 0%;
+  min-width: 0;
+}
+
+.summary-trigger {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 1 1 0%;
+  min-width: 0;
+  padding: 4px 9px;
+  border-radius: 7px;
+  border: 1.5px solid var(--group-border);
+  background: var(--group-bg);
+  color: var(--fg);
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.summary-trigger:hover {
+  border-color: var(--primary);
+}
+
+.summary-trigger[aria-expanded="true"] {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 14%, var(--group-bg));
+}
+
+.summary-course-badge {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 1px 7px;
+  border-radius: 5px;
+  background: var(--primary);
+  color: var(--primary-fg);
+  white-space: nowrap;
+}
+
+.summary-text {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.summary-meta {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  flex: 0 2 auto;
+}
+
+.summary-step-chip {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 1px 7px;
+  border-radius: 5px;
+  background: rgba(16, 185, 129, 0.22);
+  color: #34d399;
+  border: 1px solid #10b981;
+  white-space: nowrap;
+}
+
+[data-theme="light"] .summary-step-chip {
+  color: #047857;
+  background: rgba(16, 185, 129, 0.15);
+}
+
+.summary-chevron {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--primary);
+  white-space: nowrap;
+  padding-left: 4px;
+}
+
+.settings-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 7px;
+  padding-top: 8px;
+  border-top: 1.5px dashed var(--border);
+}
+
+.drawer-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -74,22 +187,26 @@ body {
   width: 100%;
 }
 
-.topbar-row-main {
-  justify-content: space-between;
+.drawer-row-divider {
+  padding-top: 7px;
+  border-top: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
 }
 
-.topbar-row-step {
+.drawer-row-bottom {
   justify-content: flex-start;
-  padding-top: 7px;
-  border-top: 1.5px dashed var(--border);
+}
+
+.drawer-close-btn {
+  margin-left: auto;
 }
 
 .topbar-left,
 .topbar-right {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
 .key-inline-group {
@@ -737,15 +854,12 @@ body {
   border: 1.5px solid var(--border);
 }
 
-/* Loop & Click Bar directly beneath Fretboard */
-.transport-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 7px;
-  padding: 6px 8px;
-  border-top: 1px solid var(--border);
-  background: color-mix(in srgb, var(--surface) 45%, var(--card));
+.transport-strip .fret-label-group {
+  padding: 4px 8px;
+}
+
+.transport-strip .loop-status-badge {
+  margin-left: auto;
 }
 
 .transport-actions {
@@ -1673,16 +1787,31 @@ body {
     display: inline-flex;
   }
 
-  /* Compact Course & Lesson Selector Block at top of mobile viewport */
+  /* Ultra-compact 1-row summary bar on mobile so Stage fits with ZERO scroll */
   .topbar {
     position: static;
-    padding: 5px 6px;
-    gap: 5px;
-    border-radius: 9px;
+    padding: 4px 6px;
+    border-radius: 8px;
   }
 
-  .topbar-row-step {
-    padding-top: 5px;
+  .summary-trigger {
+    padding: 3px 7px;
+    gap: 5px;
+  }
+
+  .summary-text {
+    font-size: 11.5px;
+  }
+
+  .summary-meta {
+    display: none;
+  }
+
+  .summary-chevron {
+    font-size: 11px;
+  }
+
+  .drawer-row {
     gap: 5px;
   }
 

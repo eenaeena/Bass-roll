@@ -487,6 +487,7 @@ function updateStepPracticeUI() {
   // Neon Bar stays pure musical practice content (no step phase pill inside Neon Bar!)
   syncNeonRightCluster();
   updateLoopStatusBadge();
+  updateSettingsSummaryBar();
 }
 
 function isRegenLoopActive() {
@@ -796,8 +797,67 @@ function closeChecklistModal() {
   if (modal) modal.classList.add('hidden');
 }
 
+function setSettingsDrawerOpen(open) {
+  state.settingsDrawerOpen = Boolean(open);
+  const drawer = document.getElementById('settingsDrawer');
+  const btn = document.getElementById('btnToggleSettings');
+  const chev = document.getElementById('summaryChevron');
+  if (drawer) drawer.classList.toggle('hidden', !state.settingsDrawerOpen);
+  if (btn) btn.setAttribute('aria-expanded', String(state.settingsDrawerOpen));
+  if (chev) chev.textContent = state.settingsDrawerOpen ? '▲ 閉じる' : '⚙ 設定 ▼';
+}
+
+function toggleSettingsDrawer() {
+  setSettingsDrawerOpen(!state.settingsDrawerOpen);
+}
+
+function updateSettingsSummaryBar() {
+  const course = getCurrentCourse();
+  const item = getCurrentItem();
+  const cBadge = document.getElementById('summaryCourseBadge');
+  const textEl = document.getElementById('summaryText');
+  const metaEl = document.getElementById('summaryMeta');
+  const stepChip = document.getElementById('summaryStepChip');
+  if (!cBadge || !textEl) return;
+
+  const shortCourse = course.id === 'method' ? '基本' : (course.id === 'jazz' ? 'ジャズ' : 'クラシック');
+  cBadge.textContent = shortCourse;
+  textEl.textContent = item ? item.label : '';
+
+  if (metaEl) {
+    const parts = [];
+    if (item && (item.id === 'open_basic' || item.id === 'open_move')) {
+      parts.push('開放弦');
+    } else if (item && item.kind === 'fixed') {
+      parts.push(item.fixedKeyLabel || '固定キー');
+    } else {
+      const ks = state.activeKeyScale || getKeyScaleById(state.keyScaleId);
+      if (ks) parts.push(ks.label);
+    }
+    if (!isStepPracticeActive()) {
+      const loopTxt = state.loopMode === 'none' ? '1回' : (isRegenLoopActive() ? '新譜ループ' : 'ループ');
+      parts.push(loopTxt);
+    }
+    const clickTxt = !state.metronome
+      ? 'クリック無'
+      : (state.metroMode === '13' ? '1・3拍' : (state.metroMode === '24' ? '2・4拍' : '全拍'));
+    parts.push(clickTxt);
+    metaEl.textContent = parts.join(' ｜ ');
+  }
+
+  if (stepChip) {
+    const active = isStepPracticeActive();
+    stepChip.classList.toggle('hidden', !active);
+    if (active) {
+      stepChip.textContent = state.stepScope === 'single'
+        ? `ステップON：${state.stepSingleBar + 1}小節目×${state.stepSingleRepeat}回`
+        : `ステップON：通し ${state.stepFullBars}小節×${state.stepFullRepeat}回`;
+    }
+  }
+}
+
 function updateMobileStatusBar() {
-  // Removed duplicate summary strip — Neon Information Bar is the single authoritative status display.
+  updateSettingsSummaryBar();
 }
 
 // =========================================================================
@@ -3478,6 +3538,9 @@ function rewindToStart() {
 
 function playOnly() {
   if (state.isPlaying) return;
+  if (state.settingsDrawerOpen) {
+    setSettingsDrawerOpen(false);
+  }
   const stepEnd = isStepPracticeActive() ? getStepBlockBounds().endBeat : state.totalBeats;
   const isFreshStart = state.inStandby || state.currentBeat >= stepEnd - 0.05;
   startPlayback({ useCountIn: isFreshStart });
@@ -3870,6 +3933,7 @@ function updateContextControlsUI() {
 
   updateCompletionHeaderUI();
   updateLoopStatusBadge();
+  updateSettingsSummaryBar();
   setLessonBanner(state.dynamicSubtitle || item.desc);
 }
 
@@ -4044,6 +4108,7 @@ function handleMetroChoice(choice) {
     state.metroMode = (choice === '13' || choice === '24') ? choice : 'all';
   }
   updateMetroRadioUI();
+  updateSettingsSummaryBar();
 }
 
 function updateMotifButtons() {
@@ -4084,6 +4149,12 @@ document.querySelectorAll('.help-term').forEach(termEl => {
   termEl.addEventListener('focus', () => showHelpTermDetail(termEl));
   termEl.addEventListener('click', () => showHelpTermDetail(termEl));
 });
+
+// Collapsible Settings Drawer controls (1-row summary bar + auto-collapse on Play!)
+const btnToggleSettingsEl = document.getElementById('btnToggleSettings');
+if (btnToggleSettingsEl) btnToggleSettingsEl.addEventListener('click', toggleSettingsDrawer);
+const btnCloseSettingsDrawerEl = document.getElementById('btnCloseSettingsDrawer');
+if (btnCloseSettingsDrawerEl) btnCloseSettingsDrawerEl.addEventListener('click', () => setSettingsDrawerOpen(false));
 
 // Completion Checklist Modal controls
 const checklistModal = document.getElementById('checklistModal');
@@ -4479,6 +4550,10 @@ window.addEventListener('keydown', (e) => {
       closeHelpModal();
       return;
     }
+    if (state.settingsDrawerOpen) {
+      setSettingsDrawerOpen(false);
+      return;
+    }
   }
   if (e.code === 'Space' && e.target.tagName !== 'INPUT' && e.target.tagName !== 'SELECT') {
     e.preventDefault();
@@ -4489,6 +4564,8 @@ window.addEventListener('keydown', (e) => {
 // Boot (restore saved theme + saved course/lesson progress + independent completion checklist!)
 const savedTheme = (() => { try { return localStorage.getItem('bass-roll-theme'); } catch (_) { return null; } })();
 applyTheme(savedTheme || 'dark');
+state.settingsDrawerOpen = false;
+setSettingsDrawerOpen(false);
 loadCompletedItems();
 loadUserProgress();
 syncBpmUI(state.bpm);
@@ -4501,5 +4578,6 @@ updateFretLabelRadioUI();
 updateStepPracticeUI();
 updateContextControlsUI();
 generateScore();
+updateSettingsSummaryBar();
 if (typeof setTimeout === 'function') setTimeout(updateNeonTickerMarquee, 80);
 requestAnimationFrame(tick);
