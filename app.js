@@ -804,7 +804,7 @@ function setSettingsDrawerOpen(open) {
   const chev = document.getElementById('summaryChevron');
   if (drawer) drawer.classList.toggle('hidden', !state.settingsDrawerOpen);
   if (btn) btn.setAttribute('aria-expanded', String(state.settingsDrawerOpen));
-  if (chev) chev.textContent = state.settingsDrawerOpen ? '▲ 閉じて演奏' : '⚙ 開いて設定 ▼';
+  if (chev) chev.textContent = state.settingsDrawerOpen ? '▲ 閉じる' : '⚙ ▼';
 }
 
 function toggleSettingsDrawer() {
@@ -812,18 +812,16 @@ function toggleSettingsDrawer() {
 }
 
 function updateSettingsSummaryBar() {
-  const course = getCurrentCourse();
   const item = getCurrentItem();
-  const cBadge = document.getElementById('summaryCourseBadge');
   const textEl = document.getElementById('summaryText');
   const stepChip = document.getElementById('summaryStepChip');
-  if (!cBadge || !textEl) return;
-
-  // Keep top row ultra-clean: Course + Selected Curriculum Item (+ Step ON chip only), zero duplication with Neon Bar!
-  const shortCourse = course.id === 'method' ? '基本' : (course.id === 'jazz' ? 'ジャズ' : 'クラシック');
-  cBadge.textContent = shortCourse;
-  textEl.textContent = item ? item.label : '';
-
+  if (textEl) {
+    textEl.textContent = item ? item.label : '';
+  }
+  const courseSel = document.getElementById('courseSelect');
+  if (courseSel && courseSel.value !== state.courseId) {
+    courseSel.value = state.courseId;
+  }
   if (stepChip) {
     const active = isStepPracticeActive();
     stepChip.classList.toggle('hidden', !active);
@@ -3956,18 +3954,19 @@ function selectItem(itemId) {
 }
 
 function renderCourseTabs() {
-  const container = document.getElementById('courseTabs');
-  if (!container) return;
-  container.innerHTML = '';
-  for (const c of COURSES) {
-    const btn = document.createElement('button');
-    btn.textContent = c.label;
-    btn.setAttribute('role', 'tab');
-    btn.setAttribute('aria-selected', String(c.id === state.courseId));
-    btn.className = c.id === state.courseId ? 'course-tab active' : 'course-tab';
-    btn.addEventListener('click', () => selectCourse(c.id));
-    container.appendChild(btn);
+  const selectEl = document.getElementById('courseSelect');
+  if (!selectEl) return;
+  if (selectEl.children.length !== COURSES.length) {
+    selectEl.innerHTML = '';
+    for (const c of COURSES) {
+      const opt = document.createElement('option');
+      opt.value = c.id;
+      opt.textContent = c.label;
+      if (c.id === state.courseId) opt.selected = true;
+      selectEl.appendChild(opt);
+    }
   }
+  selectEl.value = state.courseId;
 }
 
 function renderItemControls() {
@@ -4126,7 +4125,14 @@ document.querySelectorAll('.help-term').forEach(termEl => {
   termEl.addEventListener('click', () => showHelpTermDetail(termEl));
 });
 
-// Collapsible Settings Drawer controls (1-row summary bar + auto-collapse on Play!)
+// Course Dropdown (auto-opens Settings Drawer on course change!) + Summary Trigger (toggle anytime)
+const courseSelectEl = document.getElementById('courseSelect');
+if (courseSelectEl) {
+  courseSelectEl.addEventListener('change', (e) => {
+    selectCourse(e.target.value);
+    setSettingsDrawerOpen(true);
+  });
+}
 const btnToggleSettingsEl = document.getElementById('btnToggleSettings');
 if (btnToggleSettingsEl) btnToggleSettingsEl.addEventListener('click', toggleSettingsDrawer);
 const btnCloseSettingsDrawerEl = document.getElementById('btnCloseSettingsDrawer');

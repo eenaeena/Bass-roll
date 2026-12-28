@@ -4,20 +4,20 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Bass-roll — 4弦ベース 楽譜×指板 動的ビジュアライザー</title>
-  <link rel="stylesheet" href="style.css?v=37" />
+  <link rel="stylesheet" href="style.css?v=38" />
 </head>
 <body>
   <div class="container">
-    <!-- Compact 1-Row Summary Header + Collapsible Settings Drawer (Auto-collapses on Play!) -->
+    <!-- Compact 1-Row Course Dropdown + Clickable Item Summary + Collapsible Settings Drawer -->
     <header class="topbar content-block">
       <div class="topbar-summary-row">
         <div class="summary-left">
           <h1 class="brand">Bass-roll</h1>
-          <button id="btnToggleSettings" type="button" class="summary-trigger" aria-expanded="false" aria-controls="settingsDrawer" title="クリックで練習メニュー・キー・ステップ練習・ループ／クリック設定を開閉します">
-            <span id="summaryCourseBadge" class="summary-course-badge">基本</span>
+          <select id="courseSelect" class="course-select-pill" aria-label="コース選択" title="コースを切り替えると自動で条件設定パネルが開きます"></select>
+          <button id="btnToggleSettings" type="button" class="summary-trigger" aria-expanded="false" aria-controls="settingsDrawer" title="同じコースのまま課題・キー・ステップ練習・ループ／クリックを変更するときはここをクリック">
             <span id="summaryText" class="summary-text">1. 開放弦（基本・4分／2分）</span>
             <span id="summaryStepChip" class="summary-step-chip hidden">ステップON</span>
-            <span id="summaryChevron" class="summary-chevron">⚙ 開いて設定 ▼</span>
+            <span id="summaryChevron" class="summary-chevron">⚙ ▼</span>
           </button>
         </div>
 
@@ -31,11 +31,10 @@
         </div>
       </div>
 
-      <!-- Collapsible Settings Drawer (Menu + Key + Step Practice + Loop + Click + Fret Guides) -->
+      <!-- Collapsible Settings Drawer (Curriculum + Key + Step Practice + Loop + Click + Fret Guides) -->
       <div id="settingsDrawer" class="settings-drawer hidden" aria-label="練習設定パネル">
-        <!-- Row 1: Course + Curriculum + Key + Jazz Theme -->
+        <!-- Row 1: Curriculum + Key + Jazz Theme (Course selector is always in the top row!) -->
         <div class="drawer-row">
-          <div id="courseTabs" class="course-tabs" role="tablist" aria-label="コース選択"></div>
           <select id="presetSelect" class="select-pill" aria-label="カリキュラム・課題を選択（段階順）"></select>
           <div id="keyScaleGroup" class="mini-group key-inline-group" title="覚えたいキー・スケールを選択（新譜ループ中もキーを変えずに通します）">
             <select id="keySelect" class="select-input" aria-label="キーを選択"></select>
@@ -294,7 +293,7 @@
       </div>
       <ol class="help-list help-steps">
         <li>
-          最上部の<strong>1行サマリーバー（⚙ 設定 ▼）</strong>をクリックすると、設定パネルが開きます。3つのコース（<button type="button" class="help-term" data-term="基本コース（全24段階・4ステージ）" data-tip="開放弦→ルート基礎→R+5/8度→コードトーン→スケール→定番フォーム（4・4+4・ブルース12・起承結12・ABAC16・AABA32）を基礎ビート→シンコペ＆16ビート→上級ファンクまで段階習得できます。">基本コース</button>・<button type="button" class="help-term" data-term="ジャズコース（全18段階・4ステージ）" data-tip="II-V-I・循環・枯葉・ジャズブルース・Blue Bossaを、ルート＆コードトーン→アルペジオ＆ガイドトーン→4分／8分クロマチック＆囲い込み→9th・ロクリアン♮2・オルタード・裏コードまで段階習得できます。">ジャズコース</button>・<button type="button" class="help-term" data-term="クラシックコース（全5曲・固定キー）" data-tip="単音ソロ名曲集（歓喜の歌→アリア→カノン→バッハ無伴奏22小節／42小節）。音域に最適な固定キーで、指板が21F（おまけ42小節版のみ24F・最高音G4）へ自動拡張します。">クラシックコース</button>）・<strong>カリキュラム</strong>・<button type="button" class="help-term" data-term="キー（全24調）" data-tip="12メジャー＋12ナチュラルマイナーの24キーから選択できます。新譜ループ中もキーを維持するため、その調の指板位置を自然に覚えられます（クラシックコースは曲ごとの固定キー）。">キー（調）</button>・<button type="button" class="help-term" data-term="ステップ練習（ON/OFF・3段階プルダウン・単小節／通し練習）" data-tip="ONにすると『譜面ー指板ガイドー演奏』『指板ガイドー演奏』『譜面ー演奏』の3択から段階を選べます。『単小節』で指定小節を1/2/3/5/10回反復するか、『通し練習』で1/2/4小節づつ1/2/3/5/10回反復しながら最初から最後まで進むかを排他選択できます。">ステップ練習</button>・<button type="button" class="help-term" data-term="繰り返し・クリック・指板ガイド" data-tip="繰り返し（ループ無し／ループ／新譜ループ）、クリック（クリック無／1・3拍／2・4拍／全拍）、指板ガイド（先読み・コードトーン・スケールトーン・残像）を設定パネル内でまとめて調整できます。">繰り返し／クリック／ガイド</button>を選べます。
+          最上部の<strong>コース選択プルダウン</strong>を切り替えると、自動で設定パネルが開きます（同じコースのまま条件だけ変えたいときは、右隣の<strong>項目名／⚙ ▼</strong>をクリック）。3つのコース（<button type="button" class="help-term" data-term="基本コース（全24段階・4ステージ）" data-tip="開放弦→ルート基礎→R+5/8度→コードトーン→スケール→定番フォーム（4・4+4・ブルース12・起承結12・ABAC16・AABA32）を基礎ビート→シンコペ＆16ビート→上級ファンクまで段階習得できます。">基本コース</button>・<button type="button" class="help-term" data-term="ジャズコース（全18段階・4ステージ）" data-tip="II-V-I・循環・枯葉・ジャズブルース・Blue Bossaを、ルート＆コードトーン→アルペジオ＆ガイドトーン→4分／8分クロマチック＆囲い込み→9th・ロクリアン♮2・オルタード・裏コードまで段階習得できます。">ジャズコース</button>・<button type="button" class="help-term" data-term="クラシックコース（全5曲・固定キー）" data-tip="単音ソロ名曲集（歓喜の歌→アリア→カノン→バッハ無伴奏22小節／42小節）。音域に最適な固定キーで、指板が21F（おまけ42小節版のみ24F・最高音G4）へ自動拡張します。">クラシックコース</button>）・<strong>カリキュラム</strong>・<button type="button" class="help-term" data-term="キー（全24調）" data-tip="12メジャー＋12ナチュラルマイナーの24キーから選択できます。新譜ループ中もキーを維持するため、その調の指板位置を自然に覚えられます（クラシックコースは曲ごとの固定キー）。">キー（調）</button>・<button type="button" class="help-term" data-term="ステップ練習（ON/OFF・3段階プルダウン・単小節／通し練習）" data-tip="ONにすると『譜面ー指板ガイドー演奏』『指板ガイドー演奏』『譜面ー演奏』の3択から段階を選べます。『単小節』で指定小節を1/2/3/5/10回反復するか、『通し練習』で1/2/4小節づつ1/2/3/5/10回反復しながら最初から最後まで進むかを排他選択できます。">ステップ練習</button>・<button type="button" class="help-term" data-term="繰り返し・クリック・指板ガイド" data-tip="繰り返し（ループ無し／ループ／新譜ループ）、クリック（クリック無／1・3拍／2・4拍／全拍）、指板ガイド（先読み・コードトーン・スケールトーン・残像）を設定パネル内でまとめて調整できます。">繰り返し／クリック／ガイド</button>を選べます。
         </li>
         <li>
           設定パネルは<strong>「▶ 再生」を押すと自動で1行に畳まれる</strong>ため、小さな画面でもスクロール無しで五線譜と指板を広く見ながら演奏に集中できます。
@@ -326,7 +325,7 @@
     </div>
   </div>
 
-  <script src="courses.js?v=77"></script>
-  <script src="app.js?v=77"></script>
+  <script src="courses.js?v=78"></script>
+  <script src="app.js?v=78"></script>
 </body>
 </html>
