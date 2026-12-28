@@ -484,25 +484,8 @@ function updateStepPracticeUI() {
   const loopGrp = document.getElementById('loopGroup');
   if (loopGrp) loopGrp.classList.toggle('is-step-overridden', active);
 
-  // Sync Neon Bar Right-Cluster Step Phase Pill (phase & set count only)
-  const pill = document.getElementById('stepPhasePill');
-  if (pill) {
-    pill.classList.toggle('hidden', !active);
-    pill.classList.remove('phase-read', 'phase-fret', 'phase-audio');
-    if (active) {
-      pill.classList.add(phase.cls);
-      const stepEl = document.getElementById('stepPhaseStep');
-      const lblEl = document.getElementById('stepPhaseLabel');
-      const repTarget = isSingle ? state.stepSingleRepeat : state.stepFullRepeat;
-      if (stepEl) stepEl.textContent = `${state.stepPhaseIdx + 1}/${seq.length}`;
-      if (lblEl) {
-        lblEl.textContent = repTarget > 1
-          ? `${phase.badge} (${state.stepSetCount}/${repTarget}回)`
-          : phase.badge;
-      }
-    }
-    syncNeonRightCluster();
-  }
+  // Neon Bar stays pure musical practice content (no step phase pill inside Neon Bar!)
+  syncNeonRightCluster();
   updateLoopStatusBadge();
 }
 
@@ -2857,6 +2840,16 @@ function renderFretboard(now) {
   }
 
   // Layer A: Subtle Scale Tones (much quieter neutral tone than Chord Tones)
+  const stepActiveFret = isStepPracticeActive();
+  const showFretGuide = shouldShowStepFretboard();
+  if (!showFretGuide) {
+    state.stringVib[0] = 0; state.stringVib[1] = 0; state.stringVib[2] = 0; state.stringVib[3] = 0;
+  }
+  // When Step Practice is in 指板OFF (譜面のみ) phase:
+  // Active bright guide (dot / lookahead / ripples / trail) is OFF, while Scale Tones & Chord Tones
+  // remain softly/faintly visible according to their checkboxes (if both unchecked -> bare fretboard only!).
+  const bgToneAlpha = showFretGuide ? 1.0 : 0.36;
+
   if (state.showScaleTones) {
     const curItem = getCurrentItem();
     const isOpenOnly = curItem && (curItem.id === 'open_basic' || curItem.id === 'open_move');
@@ -2868,6 +2861,8 @@ function renderFretboard(now) {
     const scaleDotR = Math.max(5.8, 9.4 * fretScale);
     const scaleFontPx = Math.max(7.2, 10.0 * fretScale);
 
+    fretCtx.save();
+    fretCtx.globalAlpha = bgToneAlpha;
     for (let s = 0; s < STRINGS.length; s++) {
       for (let f = minF; f <= maxF; f++) {
         const key = `${s}:${f}`;
@@ -2895,6 +2890,7 @@ function renderFretboard(now) {
         fretCtx.restore();
       }
     }
+    fretCtx.restore();
   }
 
   // Layer B: Geometric Chord Polygons (Triad = Triangle, 7th = Quadrilateral) + "+5F Mirror"
@@ -2912,6 +2908,7 @@ function renderFretboard(now) {
     }
 
     fretCtx.save();
+    fretCtx.globalAlpha = bgToneAlpha;
     fretCtx.beginPath();
     fretCtx.moveTo(pts[0].x, pts[0].y);
     for (let i = 1; i < pts.length; i++) {
@@ -2948,8 +2945,10 @@ function renderFretboard(now) {
     });
   }
 
-  // Layer C: Chord Tone Circles (Mirror first, then Primary crisp on top)
+  // Layer C: Chord Tone Circles (Mirror first, then Primary crisp on top — dimmed softly when 指板OFF)
   if (state.showAllNotes && state.events.length > 0) {
+    fretCtx.save();
+    fretCtx.globalAlpha = bgToneAlpha;
     // Draw Mirror (+5F lower-string equivalent form) first so Primary stays crisp on top
     for (const mPos of mirrorMap.values()) {
       const col = STRINGS[mPos.s].color;
@@ -2997,6 +2996,7 @@ function renderFretboard(now) {
       drawFretNoteText(fretCtx, deg.label, pt.x, pt.y, pFont, '800');
       fretCtx.restore();
     }
+    fretCtx.restore();
   }
 
   // Dot glide & trail emission
@@ -3030,12 +3030,6 @@ function renderFretboard(now) {
         ed.y = ed.fromY + (ed.toY - ed.fromY) * eEase;
       }
     }
-  }
-
-  const stepActiveFret = isStepPracticeActive();
-  const showFretGuide = shouldShowStepFretboard();
-  if (!showFretGuide) {
-    state.stringVib[0] = 0; state.stringVib[1] = 0; state.stringVib[2] = 0; state.stringVib[3] = 0;
   }
 
   // 1) Visited history arcs & fading rings (hidden during Step Practice Phase ① 譜面のみ)
@@ -3268,61 +3262,8 @@ function renderFretboard(now) {
     fretCtx.restore();
   }
 
-  // 6) Step Practice Visual Overlay on Fretboard (clearly signals Phase ① Read-Only vs ② Fret-Guide vs ③ Audio-Check!)
-  if (stepActiveFret) {
-    const phase = getActiveStepPhase();
-    const seq = getStepSequence();
-    const phaseNum = `${state.stepPhaseIdx + 1}/${seq.length}`;
-    if (!showFretGuide) {
-      // Phase: 譜面のみ (fretboard & audio OFF)
-      const msg = `[${phaseNum}] 譜面のみ（指板ガイド・演奏 OFF）`;
-      fretCtx.save();
-      fretCtx.font = '800 13px system-ui, sans-serif';
-      const tw = fretCtx.measureText ? fretCtx.measureText(msg).width : 260;
-      const bw = Math.min(w - 28, tw + 28);
-      const bh = 30;
-      const bx = (w - bw) * 0.5;
-      const by = (h - bh) * 0.45;
-      fretCtx.fillStyle = theme.isLight ? 'rgba(255, 251, 235, 0.92)' : 'rgba(15, 23, 42, 0.88)';
-      fretCtx.strokeStyle = '#fbbf24';
-      fretCtx.lineWidth = 1.8;
-      fretCtx.beginPath();
-      if (fretCtx.roundRect) fretCtx.roundRect(bx, by, bw, bh, 999);
-      else fretCtx.rect(bx, by, bw, bh);
-      fretCtx.fill();
-      fretCtx.stroke();
-      fretCtx.fillStyle = theme.isLight ? '#92400e' : '#fde68a';
-      fretCtx.textAlign = 'center';
-      fretCtx.textBaseline = 'middle';
-      fretCtx.fillText(msg, w * 0.5, by + bh * 0.5 + 0.5);
-      fretCtx.restore();
-    } else {
-      // Phase: 指板ガイド or 演奏
-      const msg = phase.playAudio
-        ? `[${phaseNum}] 演奏（発音確認）`
-        : `[${phaseNum}] 指板ガイド（発音 OFF）`;
-      fretCtx.save();
-      fretCtx.font = '800 11px system-ui, sans-serif';
-      const tw = fretCtx.measureText ? fretCtx.measureText(msg).width : 170;
-      const bw = tw + 18;
-      const bh = 21;
-      const bx = Math.max(8, w - bw - 10);
-      const by = 6;
-      fretCtx.fillStyle = theme.isLight ? 'rgba(255, 255, 255, 0.90)' : 'rgba(15, 23, 42, 0.84)';
-      fretCtx.strokeStyle = phase.border;
-      fretCtx.lineWidth = 1.4;
-      fretCtx.beginPath();
-      if (fretCtx.roundRect) fretCtx.roundRect(bx, by, bw, bh, 999);
-      else fretCtx.rect(bx, by, bw, bh);
-      fretCtx.fill();
-      fretCtx.stroke();
-      fretCtx.fillStyle = theme.isLight ? '#0f172a' : '#f8fafc';
-      fretCtx.textAlign = 'center';
-      fretCtx.textBaseline = 'middle';
-      fretCtx.fillText(msg, bx + bw * 0.5, by + bh * 0.5 + 0.5);
-      fretCtx.restore();
-    }
-  }
+  // 6) Clean unobstructed fretboard during Step Practice (no giant center pill covering strings!)
+  // During 指板OFF (譜面のみ), active guide dot/lookahead/ripples are off while Chord/Scale tones dim softly if checked.
 }
 
 function getActiveMeasureChord() {
@@ -3445,11 +3386,9 @@ function startPlayback(options = {}) {
 
 function syncNeonRightCluster() {
   const cluster = document.getElementById('neonRightCluster');
-  const sp = document.getElementById('stepPhasePill');
   const ci = document.getElementById('countInPill');
   if (!cluster) return;
-  const hasVisible = (sp && !sp.classList.contains('hidden'))
-    || (ci && !ci.classList.contains('hidden'));
+  const hasVisible = Boolean(ci && !ci.classList.contains('hidden'));
   const wasHidden = cluster.classList.contains('hidden');
   cluster.classList.toggle('hidden', !hasVisible);
   if (wasHidden !== !hasVisible) {
@@ -3537,13 +3476,30 @@ function rewindToStart() {
   }
 }
 
+function playOnly() {
+  if (state.isPlaying) return;
+  const stepEnd = isStepPracticeActive() ? getStepBlockBounds().endBeat : state.totalBeats;
+  const isFreshStart = state.inStandby || state.currentBeat >= stepEnd - 0.05;
+  startPlayback({ useCountIn: isFreshStart });
+}
+
+function handleStopButtonClick() {
+  if (state.isPlaying) {
+    if (state.isCountingIn) {
+      stopPlayback({ keepStepMeasure: isStepPracticeActive() && state.stepScope === 'single' });
+    } else {
+      pausePlayback();
+    }
+  } else {
+    stopPlayback({ keepStepMeasure: isStepPracticeActive() && state.stepScope === 'single' });
+  }
+}
+
 function togglePlayback() {
   if (state.isPlaying) {
     pausePlayback();
   } else {
-    const stepEnd = isStepPracticeActive() ? getStepBlockBounds().endBeat : state.totalBeats;
-    const isFreshStart = state.inStandby || state.currentBeat >= stepEnd - 0.05;
-    startPlayback({ useCountIn: isFreshStart });
+    playOnly();
   }
 }
 
@@ -3591,8 +3547,9 @@ function jumpToMeasure(m) {
 
 function updatePlayButton() {
   const btn = document.getElementById('btnPlay');
-  document.getElementById('playIcon').textContent = state.isPlaying ? '⏸' : '▶';
-  document.getElementById('playLabel').textContent = state.isPlaying ? '一時停止' : '再生';
+  // Play button stays strictly "▶ 再生" (never morphs into Pause; Stop button handles stopping!)
+  document.getElementById('playIcon').textContent = '▶';
+  document.getElementById('playLabel').textContent = '再生';
   btn.setAttribute('aria-pressed', String(state.isPlaying));
 }
 
@@ -4234,12 +4191,10 @@ document.getElementById('btnTheme').addEventListener('click', () => {
   applyTheme(cur === 'dark' ? 'light' : 'dark');
 });
 
-document.getElementById('btnPlay').addEventListener('click', togglePlayback);
+document.getElementById('btnPlay').addEventListener('click', playOnly);
 const btnStopEl = document.getElementById('btnStop');
 if (btnStopEl) {
-  btnStopEl.addEventListener('click', () => {
-    stopPlayback({ keepStepMeasure: isStepPracticeActive() && state.stepScope === 'single' });
-  });
+  btnStopEl.addEventListener('click', handleStopButtonClick);
 }
 document.getElementById('btnRewind').addEventListener('click', rewindToStart);
 document.getElementById('btnRegen').addEventListener('click', () => {

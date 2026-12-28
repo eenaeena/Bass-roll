@@ -725,13 +725,25 @@ body {
   cursor: pointer;
 }
 
-/* Direct Transport Control Bar directly beneath Fretboard */
-.transport-bar {
+/* Compact Square-Button Control Strip directly beneath Neon Bar (Play / Stop / Rewind / New Score / BPM) */
+.transport-strip {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 7px 10px;
+  padding: 5px 8px;
+  border-radius: 9px;
+  background: var(--card);
+  border: 1.5px solid var(--border);
+}
+
+/* Loop & Click Bar directly beneath Fretboard */
+.transport-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 8px;
   border-top: 1px solid var(--border);
   background: color-mix(in srgb, var(--surface) 45%, var(--card));
 }
@@ -739,31 +751,31 @@ body {
 .transport-actions {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
-/* Distinct Tactile Hardware-Deck Style for Play / Stop / Rewind + Color-Distinguished New Score */
+/* Prominent yet Space-Saving Square-Button Deck (Play / Stop / Rewind) + Color-Distinguished New Score */
 .transport-deck,
 .regen-deck {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 3px;
-  border-radius: 999px;
-  background: linear-gradient(180deg, #1b2234 0%, #101522 100%);
+  gap: 3px;
+  padding: 2px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #1b2234 0%, #0f1420 100%);
   border: 1.5px solid #4c5d82;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    0 2px 6px rgba(0, 0, 0, 0.30);
+    0 2px 5px rgba(0, 0, 0, 0.28);
 }
 
 [data-theme="light"] .transport-deck,
 [data-theme="light"] .regen-deck {
-  background: linear-gradient(180deg, #e2e8f5 0%, #cfd9eb 100%);
+  background: linear-gradient(180deg, #e2e8f5 0%, #cdd7ea 100%);
   border-color: #7c90b5;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.75),
-    0 2px 5px rgba(15, 23, 42, 0.12);
+    inset 0 1px 0 rgba(255, 255, 255, 0.78),
+    0 1px 4px rgba(15, 23, 42, 0.12);
 }
 
 .regen-deck {
@@ -778,21 +790,21 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  height: 30px;
-  padding: 0 13px;
-  border-radius: 999px;
+  gap: 4px;
+  height: 27px;
+  padding: 0 10px;
+  border-radius: 4px;
   border: 1px solid transparent;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.01em;
   cursor: pointer;
   white-space: nowrap;
-  transition: transform 0.1s ease, filter 0.15s ease, box-shadow 0.15s ease;
+  transition: transform 0.08s ease, filter 0.14s ease, box-shadow 0.14s ease;
 }
 
 .deck-btn:hover:not(:disabled) {
-  filter: brightness(1.08);
+  filter: brightness(1.09);
 }
 
 .deck-btn:active:not(:disabled) {
@@ -805,7 +817,7 @@ body {
 }
 
 .deck-icon {
-  font-size: 12px;
+  font-size: 11px;
   line-height: 1;
 }
 
@@ -813,15 +825,15 @@ body {
   background: linear-gradient(180deg, #3b82f6 0%, #1d4ed8 100%);
   color: #ffffff;
   border-color: #60a5fa;
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.42);
-  min-width: 78px;
+  box-shadow: 0 1px 6px rgba(37, 99, 235, 0.42);
+  min-width: 66px;
 }
 
 .deck-btn-play[aria-pressed="true"] {
-  background: linear-gradient(180deg, #f59e0b 0%, #d97706 100%);
-  border-color: #fcd34d;
-  color: #111827;
-  box-shadow: 0 2px 10px rgba(245, 158, 11, 0.48);
+  background: linear-gradient(180deg, #22c55e 0%, #15803d 100%);
+  border-color: #86efac;
+  color: #ffffff;
+  box-shadow: 0 0 10px rgba(34, 197, 94, 0.55);
 }
 
 .deck-btn-stop,
@@ -850,7 +862,7 @@ body {
   background: linear-gradient(180deg, #14b8a6 0%, #0f766e 100%);
   color: #ffffff;
   border-color: #5eead4;
-  box-shadow: 0 2px 8px rgba(13, 148, 136, 0.38);
+  box-shadow: 0 1px 6px rgba(13, 148, 136, 0.38);
 }
 
 /* Fretboard Footer (Checkboxes Below Transport Bar, inside single card frame) */
@@ -1717,24 +1729,29 @@ body {
     white-space: nowrap;
   }
 
+  .transport-strip {
+    padding: 4px 6px;
+    gap: 5px;
+  }
+
+  .transport-strip .btn-text {
+    display: none;
+  }
+
   .transport-bar {
     padding: 5px 6px;
     gap: 5px;
   }
 
-  .transport-bar .btn-text {
-    display: none;
-  }
-
   .deck-btn {
-    height: 27px;
-    padding: 0 9px;
-    font-size: 11.5px;
+    height: 25px;
+    padding: 0 8px;
+    font-size: 11px;
   }
 
   .deck-btn-play {
-    min-width: 62px;
-    padding: 0 10px;
+    min-width: 56px;
+    padding: 0 9px;
   }
 
   .step-scope-box {

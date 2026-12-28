@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Bass-roll — 4弦ベース 楽譜×指板 動的ビジュアライザー</title>
-  <link rel="stylesheet" href="style.css?v=34" />
+  <link rel="stylesheet" href="style.css?v=35" />
 </head>
 <body>
   <div class="container">
@@ -114,10 +114,6 @@
           </div>
         </div>
         <div id="neonRightCluster" class="neon-right-cluster hidden">
-          <div id="stepPhasePill" class="step-phase-pill hidden" aria-live="polite" title="ステップ練習の現在フェーズ（①譜面のみ → ②＋指板 → ③＋発音）">
-            <span id="stepPhaseStep" class="step-phase-step">1/3</span>
-            <span id="stepPhaseLabel" class="step-phase-label">① 譜面のみ</span>
-          </div>
           <div id="countInPill" class="countin-pill hidden" aria-live="polite">
             <span id="countInLabel" class="countin-label">カウント</span>
             <span id="countInNum" class="countin-num">1</span>
@@ -131,6 +127,37 @@
         </div>
       </div>
 
+      <!-- Compact Square-Button Control Strip (Play / Stop / Rewind + Color-Distinguished New Score + BPM) directly below Neon Bar -->
+      <div class="transport-strip" aria-label="再生・新譜・テンポ操作">
+        <div class="transport-actions">
+          <div class="transport-deck" role="group" aria-label="再生コントロール">
+            <button id="btnPlay" type="button" class="deck-btn deck-btn-play" title="再生（先頭からは4拍カウント後にスタート）">
+              <span id="playIcon" class="deck-icon">▶</span>
+              <span id="playLabel">再生</span>
+            </button>
+            <button id="btnStop" type="button" class="deck-btn deck-btn-stop" title="演奏を停止（停止中にもう一度押すと先頭待機へ）">
+              <span class="deck-icon deck-icon-stop">■</span>
+              <span class="btn-text">停止</span>
+            </button>
+            <button id="btnRewind" type="button" class="deck-btn deck-btn-rewind" title="先頭（1小節目）へ戻る">
+              <span class="deck-icon">⏮</span>
+              <span class="btn-text">戻る</span>
+            </button>
+          </div>
+          <div class="regen-deck" role="group" aria-label="新譜生成">
+            <button id="btnRegen" type="button" class="deck-btn deck-btn-regen" title="現在の条件で新しいフレーズを自動生成">
+              <span class="deck-icon">↻</span>
+              <span class="btn-text">新譜</span>
+            </button>
+          </div>
+        </div>
+        <div class="bpm-inline" title="テンポ (BPM)">
+          <span class="bpm-label">BPM</span>
+          <input id="bpmSlider" type="range" min="45" max="140" value="78" />
+          <span id="bpmValue" class="bpm-value">78</span>
+        </div>
+      </div>
+
       <!-- Staff View (Bass Clef + Key Signature + Note Names + Sliding Window) -->
       <section class="card card-stage staff-card">
         <div class="canvas-frame">
@@ -138,42 +165,14 @@
         </div>
       </section>
 
-      <!-- Fretboard Canvas + Direct Control Block (Play/Rewind/Regen/BPM/Loop+Counter/Click) + Display Toggles -->
+      <!-- Fretboard Canvas + Loop/Click Bar + Display Toggles -->
       <section class="card card-stage fretboard-card">
         <div class="canvas-frame">
           <canvas id="fretCanvas" class="fret-canvas"></canvas>
         </div>
-        <!-- Control Block directly beneath Fretboard -->
-        <div class="transport-bar" aria-label="再生・テンポ・ループ・クリック操作">
-          <!-- Distinct Tactile Transport Deck (Play / Stop / Rewind) + Color-Distinguished New Score Deck -->
-          <div class="transport-actions">
-            <div class="transport-deck" role="group" aria-label="再生コントロール">
-              <button id="btnPlay" type="button" class="deck-btn deck-btn-play" title="再生／一時停止（Spaceキー）">
-                <span id="playIcon" class="deck-icon">▶</span>
-                <span id="playLabel">再生</span>
-              </button>
-              <button id="btnStop" type="button" class="deck-btn deck-btn-stop" title="演奏を停止して待機位置へ戻る">
-                <span class="deck-icon deck-icon-stop">■</span>
-                <span class="btn-text">停止</span>
-              </button>
-              <button id="btnRewind" type="button" class="deck-btn deck-btn-rewind" title="先頭（1小節目）へ戻る">
-                <span class="deck-icon">⏮</span>
-                <span class="btn-text">戻る</span>
-              </button>
-            </div>
-            <div class="regen-deck" role="group" aria-label="新譜生成">
-              <button id="btnRegen" type="button" class="deck-btn deck-btn-regen" title="現在の条件で新しいフレーズを自動生成">
-                <span class="deck-icon">↻</span>
-                <span class="btn-text">新譜</span>
-              </button>
-            </div>
-          </div>
-          <div class="bpm-inline" title="テンポ (BPM)">
-            <span class="bpm-label">BPM</span>
-            <input id="bpmSlider" type="range" min="45" max="140" value="78" />
-            <span id="bpmValue" class="bpm-value">78</span>
-          </div>
-          <!-- Loop Mode + External Loop Counter (Moved out of Neon Bar!) -->
+        <!-- Loop & Click Bar directly beneath Fretboard -->
+        <div class="transport-bar" aria-label="ループ・クリック操作">
+          <!-- Loop Mode + External Loop Counter -->
           <div id="loopGroup" class="mini-group" role="radiogroup" aria-label="繰り返しモード">
             <label id="loopNoneLabel" class="checkbox-label" title="1回再生して停止します">
               <input id="radLoopNone" type="radio" name="loopMode" value="none" />
@@ -288,7 +287,7 @@
           読譜をじっくり固めたいときは、上部の <button type="button" class="help-term" data-term="ステップ練習（ON/OFF・3段階プルダウン・単小節／通し練習）" data-tip="ONにすると『譜面ー指板ガイドー演奏』『指板ガイドー演奏』『譜面ー演奏』の3択から段階を選べます。『単小節』で指定小節を1/2/3/5/10回反復するか、『通し練習』で1/2/4小節づつ1/2/3/5/10回反復しながら最初から最後まで進むかを排他選択できます。">ステップ練習</button> をONにして選んでください。
         </li>
         <li>
-          指板直下の<strong>コントロールブロック</strong>で、<button type="button" class="help-term" data-term="再生・停止・戻る（Spaceキー対応）" data-tip="『再生』は先頭から4拍カウント後にスタート（再生中クリックで一時停止、再開時はカウント無し）。『停止』は演奏を止めて開始位置へ待機、『戻る』は1小節目頭へ戻ります。">再生・停止・戻る</button>・<button type="button" class="help-term" data-term="新譜ボタン（独立アクセント色）" data-tip="現在の条件のまま新しいパターン・コード進行を即座に生成します（シャッフル袋方式で全パターンが均等に出現）。">新譜</button>・<button type="button" class="help-term" data-term="BPMスライダー" data-tip="45〜140 BPMの範囲でテンポをリアルタイムに変更できます（演奏中の変更にも対応）。">BPM</button>・<button type="button" class="help-term" data-term="繰り返し（ループ無し／ループ／新譜ループ）" data-tip="『ループ無し』は1周で停止、『ループ』は同じ譜面を反復、『新譜ループ』は次の新譜を後ろへ連結して前へ順繰りに送り出します（横のバッジで周回数を表示。4〜8小節は8回、12小節以上の新譜ループは4回で自動停止）。">繰り返し</button>・<button type="button" class="help-term" data-term="クリック（クリック無／1・3拍／2・4拍／全拍）" data-tip="メトロノームをラジオボタンで切り替えられます。クリック無・1・3拍（表拍）・ジャズ定番の2・4拍（裏クリック）・全拍に対応しています。">クリック</button> を操作します。その下のバーで <button type="button" class="help-term" data-term="表記（音名／度数）" data-tip="丸の中の文字を『音名（C, D, E…）』と小節コード基準の『度数（R, 3, 5, ♭7, 8…）』で切り替えられます。最低音ルートはR、オクターブ上は8で表示します。">音名／度数</button> や <button type="button" class="help-term" data-term="先読み・コードトーン・スケールトーン・残像" data-tip="先読み＝次の音の予告リング、コードトーン＝最低音ルート基準の三角形(トライアド)／四角形(7th)と＋5Fミラー表示、スケールトーン＝キーの7音を常時薄表示、残像＝運指軌跡表示。">指板ガイド</button> を切り替えられます。
+          ネオンバー直下のコントロールで <button type="button" class="help-term" data-term="再生・停止・戻る（Spaceキー対応）" data-tip="『再生』は再生専用（先頭からは4拍カウント後にスタート、途中停止からの再開時はカウント無し）。『停止』でその場に停止（停止中にもう一度押すと先頭待機へ）、『戻る』で1小節目頭へ戻ります。">再生・停止・戻る</button>・<button type="button" class="help-term" data-term="新譜ボタン（独立アクセント色）" data-tip="現在の条件のまま新しいパターン・コード進行を即座に生成します（シャッフル袋方式で全パターンが均等に出現）。">新譜</button>・<button type="button" class="help-term" data-term="BPMスライダー" data-tip="45〜140 BPMの範囲でテンポをリアルタイムに変更できます（演奏中の変更にも対応）。">BPM</button> を操作し、指板下で <button type="button" class="help-term" data-term="繰り返し（ループ無し／ループ／新譜ループ）" data-tip="『ループ無し』は1周で停止、『ループ』は同じ譜面を反復、『新譜ループ』は次の新譜を後ろへ連結して前へ順繰りに送り出します（横のバッジで周回数を表示。4〜8小節は8回、12小節以上の新譜ループは4回で自動停止）。">繰り返し</button>・<button type="button" class="help-term" data-term="クリック（クリック無／1・3拍／2・4拍／全拍）" data-tip="メトロノームをラジオボタンで切り替えられます。クリック無・1・3拍（表拍）・ジャズ定番の2・4拍（裏クリック）・全拍に対応しています。">クリック</button>・<button type="button" class="help-term" data-term="表記（音名／度数）" data-tip="丸の中の文字を『音名（C, D, E…）』と小節コード基準の『度数（R, 3, 5, ♭7, 8…）』で切り替えられます。最低音ルートはR、オクターブ上は8で表示します。">音名／度数</button>・<button type="button" class="help-term" data-term="先読み・コードトーン・スケールトーン・残像" data-tip="先読み＝次の音の予告リング、コードトーン＝最低音ルート基準の三角形(トライアド)／四角形(7th)と＋5Fミラー表示、スケールトーン＝キーの7音を常時薄表示、残像＝運指軌跡表示。ステップ練習の指板OFF時はガイドのみ消え、チェックに応じて薄表示します。">指板ガイド</button> を切り替えられます。
         </li>
         <li>
           五線譜上の<strong>ネオン情報バー</strong>は「今、何の練習をしているか」だけに特化して色分け表示します（長い場合は自動で流れ、マウスを乗せると一時停止）：<br />
@@ -311,7 +310,7 @@
     </div>
   </div>
 
-  <script src="courses.js?v=74"></script>
-  <script src="app.js?v=74"></script>
+  <script src="courses.js?v=75"></script>
+  <script src="app.js?v=75"></script>
 </body>
 </html>
