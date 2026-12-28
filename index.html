@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Bass-roll — 4弦ベース 楽譜×指板 動的ビジュアライザー</title>
-  <link rel="stylesheet" href="style.css?v=33" />
+  <link rel="stylesheet" href="style.css?v=34" />
 </head>
 <body>
   <div class="container">
@@ -34,68 +34,68 @@
         </div>
       </div>
 
-      <!-- Step Practice Row inside Top Content-Selection Block -->
+      <!-- Unified Step Practice Group inside Top Content-Selection Block -->
       <div class="topbar-row topbar-row-step">
-        <div id="stepModeGroup" class="mini-group step-mode-group" role="radiogroup" aria-label="ステップ練習モード" title="全コース・全曲対応：①譜面を読む → ②指板と結びつける → ③発音して答え合わせを段階的に練習します">
-          <span class="param-label">ステップ練習</span>
-          <label class="checkbox-label" title="通常再生（最初から譜面＋指板＋発音すべてON）">
-            <input id="radStepOff" type="radio" name="stepMode" value="off" checked />
-            <span>通常</span>
+        <div id="stepPracticeGroup" class="step-practice-group" aria-label="ステップ練習設定">
+          <label id="stepToggleLabel" class="step-toggle-pill" title="ステップ練習のON／OFFを切り替え（ONにすると段階設定が有効になります）">
+            <input id="chkStepEnabled" type="checkbox" />
+            <span class="step-toggle-track" aria-hidden="true"><span class="step-toggle-thumb"></span></span>
+            <span class="step-toggle-title">ステップ練習</span>
+            <span id="stepToggleState" class="step-toggle-state">OFF</span>
           </label>
-          <label class="checkbox-label" title="3周1セット：①譜面のみ → ①+②指板 → ①+②+③発音（基本のステップ練習）">
-            <input id="radStep3" type="radio" name="stepMode" value="3step" />
-            <span>３ステップ</span>
-          </label>
-          <label class="checkbox-label" title="2周1セット：①+②指板 → ①+②+③発音（慣れてきたら）">
-            <input id="radStep2Fret" type="radio" name="stepMode" value="2fret" />
-            <span>２ステップ</span>
-          </label>
-          <label class="checkbox-label" title="2周1セット：①譜面のみ → ①+②+③発音（指板ガイドを省いて読譜→発音確認）">
-            <input id="radStep2Read" type="radio" name="stepMode" value="2read" />
-            <span>２ステップ(指板off)</span>
-          </label>
-        </div>
 
-        <div id="stepOptionsWrap" class="step-options-wrap is-inactive">
-          <div id="stepBarsGroup" class="mini-group" role="radiogroup" aria-label="ステップ小節単位" title="ステップ練習で区切る小節数（1小節／2小節／4小節）">
-            <label class="checkbox-label">
-              <input id="radStepBar1" type="radio" name="stepBars" value="1" checked />
-              <span>1小節</span>
-            </label>
-            <label class="checkbox-label">
-              <input id="radStepBar2" type="radio" name="stepBars" value="2" />
-              <span>2小節</span>
-            </label>
-            <label class="checkbox-label">
-              <input id="radStepBar4" type="radio" name="stepBars" value="4" />
-              <span>4小節</span>
-            </label>
-          </div>
-
-          <div id="stepAdvanceGroup" class="mini-group" role="radiogroup" aria-label="ステップ進行方式" title="同じ区間をループするか、選んだ回数セットを終えるごとに次の区間へ自動で進むかを選択">
-            <label class="checkbox-label" title="同じ区間（1/2/4小節）でセットを繰り返します（安全機能：8セットで停止）">
-              <input id="radStepLoop" type="radio" name="stepAdvance" value="loop" checked />
-              <span>区間ループ</span>
-            </label>
-            <label class="checkbox-label" title="選んだ回数（1〜3回）セットを繰り返したら次の区間へ自動進行します">
-              <input id="radStepAdvance" type="radio" name="stepAdvance" value="advance" />
-              <span>自動進行</span>
-            </label>
-            <select id="stepAdvanceCountSelect" class="select-input step-adv-select" aria-label="自動進行までの反復回数" title="自動進行で次の区間へ進む前に繰り返す回数（1〜3回）">
-              <option value="1" selected>1回</option>
-              <option value="2">2回</option>
-              <option value="3">3回</option>
+          <div id="stepSettingsBody" class="step-settings-body is-inactive">
+            <select id="stepPatternSelect" class="select-input step-pattern-select" aria-label="ステップ段階の選択" title="練習の段階パターンを選択（2ステップの2つは指板ガイドON/OFFの違い）">
+              <option value="3step" selected>譜面ー指板ガイドー演奏</option>
+              <option value="2fret">指板ガイドー演奏</option>
+              <option value="2read">譜面ー演奏</option>
             </select>
-            <label class="checkbox-label" title="選んだ区間を1セット終えたら小節線で停止します">
-              <input id="radStepOnce" type="radio" name="stepAdvance" value="once" />
-              <span>1セット停止</span>
-            </label>
-          </div>
 
-          <div id="stepNavGroup" class="mini-group step-nav-group" title="ステップ練習の対象区間を前後に移動（五線譜クリックでも任意小節へ移動可能）">
-            <button id="btnStepPrev" type="button" class="step-nav-btn" title="前の区間へ">◀</button>
-            <span id="stepRangeLabel" class="step-range-label">小節 1</span>
-            <button id="btnStepNext" type="button" class="step-nav-btn" title="次の区間へ">▶</button>
+            <!-- Mode 1: Single-Bar Practice (Exclusive with Full-Song Practice) -->
+            <div id="stepScopeSingleBox" class="step-scope-box is-active-scope" title="指定した1小節だけを繰り返しステップ練習します（選択中は通し練習が無効）">
+              <label class="checkbox-label step-scope-radio">
+                <input id="radStepScopeSingle" type="radio" name="stepScope" value="single" checked />
+                <span class="step-scope-name">単小節</span>
+              </label>
+              <div class="step-scope-controls">
+                <button id="btnStepBarPrev" type="button" class="step-nav-btn" title="前の小節へ">◀</button>
+                <select id="stepSingleBarSelect" class="select-input step-inline-select" aria-label="練習する小節番号"></select>
+                <button id="btnStepBarNext" type="button" class="step-nav-btn" title="次の小節へ">▶</button>
+                <span class="step-unit-text">小節目を</span>
+                <select id="stepSingleRepeatSelect" class="select-input step-inline-select" aria-label="単小節の繰り返し回数">
+                  <option value="1">1</option>
+                  <option value="2">2</option>
+                  <option value="3" selected>3</option>
+                  <option value="5">5</option>
+                  <option value="10">10</option>
+                </select>
+                <span class="step-unit-text">回繰り返す</span>
+              </div>
+            </div>
+
+            <!-- Mode 2: Full-Song Practice (Exclusive with Single-Bar Practice) -->
+            <div id="stepScopeFullBox" class="step-scope-box is-scope-disabled" title="最初から最後まで指定小節単位でステップ練習しながら進みます（選択中は単小節練習が無効）">
+              <label class="checkbox-label step-scope-radio">
+                <input id="radStepScopeFull" type="radio" name="stepScope" value="full" />
+                <span class="step-scope-name">通し練習</span>
+              </label>
+              <div class="step-scope-controls">
+                <select id="stepFullBarsSelect" class="select-input step-inline-select" aria-label="通し練習の小節単位">
+                  <option value="1" selected>1</option>
+                  <option value="2">2</option>
+                  <option value="4">4</option>
+                </select>
+                <span class="step-unit-text">小節づつ</span>
+                <select id="stepFullRepeatSelect" class="select-input step-inline-select" aria-label="通し練習の繰り返し回数">
+                  <option value="1" selected>1</option>
+                  <option value="2">2</option>
+                  <option value="3">3</option>
+                  <option value="5">5</option>
+                  <option value="10">10</option>
+                </select>
+                <span class="step-unit-text">回繰り返す</span>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -145,17 +145,28 @@
         </div>
         <!-- Control Block directly beneath Fretboard -->
         <div class="transport-bar" aria-label="再生・テンポ・ループ・クリック操作">
+          <!-- Distinct Tactile Transport Deck (Play / Stop / Rewind) + Color-Distinguished New Score Deck -->
           <div class="transport-actions">
-            <button id="btnPlay" class="btn btn-primary btn-sm">
-              <span id="playIcon">▶</span>
-              <span id="playLabel">再生</span>
-            </button>
-            <button id="btnRewind" class="btn btn-secondary btn-sm" title="先頭（1小節目）へ戻る">
-              ⏮<span class="btn-text"> 戻る</span>
-            </button>
-            <button id="btnRegen" class="btn btn-secondary btn-sm" title="現在の条件で新しいフレーズを自動生成">
-              ↻<span class="btn-text"> 新譜</span>
-            </button>
+            <div class="transport-deck" role="group" aria-label="再生コントロール">
+              <button id="btnPlay" type="button" class="deck-btn deck-btn-play" title="再生／一時停止（Spaceキー）">
+                <span id="playIcon" class="deck-icon">▶</span>
+                <span id="playLabel">再生</span>
+              </button>
+              <button id="btnStop" type="button" class="deck-btn deck-btn-stop" title="演奏を停止して待機位置へ戻る">
+                <span class="deck-icon deck-icon-stop">■</span>
+                <span class="btn-text">停止</span>
+              </button>
+              <button id="btnRewind" type="button" class="deck-btn deck-btn-rewind" title="先頭（1小節目）へ戻る">
+                <span class="deck-icon">⏮</span>
+                <span class="btn-text">戻る</span>
+              </button>
+            </div>
+            <div class="regen-deck" role="group" aria-label="新譜生成">
+              <button id="btnRegen" type="button" class="deck-btn deck-btn-regen" title="現在の条件で新しいフレーズを自動生成">
+                <span class="deck-icon">↻</span>
+                <span class="btn-text">新譜</span>
+              </button>
+            </div>
           </div>
           <div class="bpm-inline" title="テンポ (BPM)">
             <span class="bpm-label">BPM</span>
@@ -274,10 +285,10 @@
           選んだコース・課題は次回開いたときに自動復元されます。クリアした課題は <button type="button" class="help-term" data-term="履修済みチェック＆進捗カード" data-tip="プルダウン横の『☐ 履修』ボタンで現在の課題を即チェックでき、プルダウン上にも ✓ が付きます。『📋』ボタンで全47段階の履修済みチェックカードを開き、進捗率の確認や任意課題へのジャンプができます。">履修チェック／進捗カード</button> で記録できます。
         </li>
         <li>
-          読譜をじっくり固めたいときは、上部の <button type="button" class="help-term" data-term="ステップ練習（全コース対応：３ステップ／２ステップ／２ステップ(指板off)）" data-tip="1/2/4小節ごとに『３ステップ（①譜面→②指板→③発音）』『２ステップ（①+②指板→③発音）』『２ステップ(指板off)（①譜面→③発音）』で段階練習できます。区間ループ・自動進行（1〜3回反復後に次区間へ）・1セット停止、◀▶や譜面クリックでの任意小節指定に対応しています。">ステップ練習</button> を選んでください。
+          読譜をじっくり固めたいときは、上部の <button type="button" class="help-term" data-term="ステップ練習（ON/OFF・3段階プルダウン・単小節／通し練習）" data-tip="ONにすると『譜面ー指板ガイドー演奏』『指板ガイドー演奏』『譜面ー演奏』の3択から段階を選べます。『単小節』で指定小節を1/2/3/5/10回反復するか、『通し練習』で1/2/4小節づつ1/2/3/5/10回反復しながら最初から最後まで進むかを排他選択できます。">ステップ練習</button> をONにして選んでください。
         </li>
         <li>
-          指板直下の<strong>コントロールブロック</strong>で、<button type="button" class="help-term" data-term="再生・一時停止・戻る（Spaceキー対応）" data-tip="先頭から再生時は4拍カウント（1・2・3・4）の後にスタートします。一時停止はその場に止まり、再開時はカウント無しで即再開。『戻る』で1小節目頭へ戻ります。">再生</button>・<button type="button" class="help-term" data-term="BPMスライダー" data-tip="45〜140 BPMの範囲でテンポをリアルタイムに変更できます（演奏中の変更にも対応）。">BPM</button>・<button type="button" class="help-term" data-term="新譜ボタン" data-tip="現在の条件のまま新しいパターン・コード進行を即座に生成します（シャッフル袋方式で全パターンが均等に出現）。">新譜</button>・<button type="button" class="help-term" data-term="繰り返し（ループ無し／ループ／新譜ループ）" data-tip="『ループ無し』は1周で停止、『ループ』は同じ譜面を反復、『新譜ループ』は次の新譜を後ろへ連結して前へ順繰りに送り出します（横のバッジで周回数を表示。4〜8小節は8回、12小節以上の新譜ループは4回で自動停止）。">繰り返し</button>・<button type="button" class="help-term" data-term="クリック（クリック無／1・3拍／2・4拍／全拍）" data-tip="メトロノームをラジオボタンで切り替えられます。クリック無・1・3拍（表拍）・ジャズ定番の2・4拍（裏クリック）・全拍に対応しています。">クリック</button> を操作します。その下のバーで <button type="button" class="help-term" data-term="表記（音名／度数）" data-tip="丸の中の文字を『音名（C, D, E…）』と小節コード基準の『度数（R, 3, 5, ♭7, 8…）』で切り替えられます。最低音ルートはR、オクターブ上は8で表示します。">音名／度数</button> や <button type="button" class="help-term" data-term="先読み・コードトーン・スケールトーン・残像" data-tip="先読み＝次の音の予告リング、コードトーン＝最低音ルート基準の三角形(トライアド)／四角形(7th)と＋5Fミラー表示、スケールトーン＝キーの7音を常時薄表示、残像＝運指軌跡表示。">指板ガイド</button> を切り替えられます。
+          指板直下の<strong>コントロールブロック</strong>で、<button type="button" class="help-term" data-term="再生・停止・戻る（Spaceキー対応）" data-tip="『再生』は先頭から4拍カウント後にスタート（再生中クリックで一時停止、再開時はカウント無し）。『停止』は演奏を止めて開始位置へ待機、『戻る』は1小節目頭へ戻ります。">再生・停止・戻る</button>・<button type="button" class="help-term" data-term="新譜ボタン（独立アクセント色）" data-tip="現在の条件のまま新しいパターン・コード進行を即座に生成します（シャッフル袋方式で全パターンが均等に出現）。">新譜</button>・<button type="button" class="help-term" data-term="BPMスライダー" data-tip="45〜140 BPMの範囲でテンポをリアルタイムに変更できます（演奏中の変更にも対応）。">BPM</button>・<button type="button" class="help-term" data-term="繰り返し（ループ無し／ループ／新譜ループ）" data-tip="『ループ無し』は1周で停止、『ループ』は同じ譜面を反復、『新譜ループ』は次の新譜を後ろへ連結して前へ順繰りに送り出します（横のバッジで周回数を表示。4〜8小節は8回、12小節以上の新譜ループは4回で自動停止）。">繰り返し</button>・<button type="button" class="help-term" data-term="クリック（クリック無／1・3拍／2・4拍／全拍）" data-tip="メトロノームをラジオボタンで切り替えられます。クリック無・1・3拍（表拍）・ジャズ定番の2・4拍（裏クリック）・全拍に対応しています。">クリック</button> を操作します。その下のバーで <button type="button" class="help-term" data-term="表記（音名／度数）" data-tip="丸の中の文字を『音名（C, D, E…）』と小節コード基準の『度数（R, 3, 5, ♭7, 8…）』で切り替えられます。最低音ルートはR、オクターブ上は8で表示します。">音名／度数</button> や <button type="button" class="help-term" data-term="先読み・コードトーン・スケールトーン・残像" data-tip="先読み＝次の音の予告リング、コードトーン＝最低音ルート基準の三角形(トライアド)／四角形(7th)と＋5Fミラー表示、スケールトーン＝キーの7音を常時薄表示、残像＝運指軌跡表示。">指板ガイド</button> を切り替えられます。
         </li>
         <li>
           五線譜上の<strong>ネオン情報バー</strong>は「今、何の練習をしているか」だけに特化して色分け表示します（長い場合は自動で流れ、マウスを乗せると一時停止）：<br />
@@ -300,7 +311,7 @@
     </div>
   </div>
 
-  <script src="courses.js?v=73"></script>
-  <script src="app.js?v=73"></script>
+  <script src="courses.js?v=74"></script>
+  <script src="app.js?v=74"></script>
 </body>
 </html>
