@@ -3111,7 +3111,7 @@ window.BASS_COURSES = (function () {
     return {
       events,
       focusId: focus,
-      motifLabel: `${detailLabel}（開放弦回避）`,
+      motifLabel: `${detailLabel} ・ 押弦ポジション`,
       patternEntry: chosenPatternEntry,
       fingeringOptions: {
         allowedStrings: [0, 1, 2, 3],

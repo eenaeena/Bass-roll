@@ -804,7 +804,7 @@ function setSettingsDrawerOpen(open) {
   const chev = document.getElementById('summaryChevron');
   if (drawer) drawer.classList.toggle('hidden', !state.settingsDrawerOpen);
   if (btn) btn.setAttribute('aria-expanded', String(state.settingsDrawerOpen));
-  if (chev) chev.textContent = state.settingsDrawerOpen ? '▲ 閉じる' : '⚙ 設定 ▼';
+  if (chev) chev.textContent = state.settingsDrawerOpen ? '▲ 閉じて演奏' : '⚙ 開いて設定 ▼';
 }
 
 function toggleSettingsDrawer() {
@@ -816,34 +816,13 @@ function updateSettingsSummaryBar() {
   const item = getCurrentItem();
   const cBadge = document.getElementById('summaryCourseBadge');
   const textEl = document.getElementById('summaryText');
-  const metaEl = document.getElementById('summaryMeta');
   const stepChip = document.getElementById('summaryStepChip');
   if (!cBadge || !textEl) return;
 
+  // Keep top row ultra-clean: Course + Selected Curriculum Item (+ Step ON chip only), zero duplication with Neon Bar!
   const shortCourse = course.id === 'method' ? '基本' : (course.id === 'jazz' ? 'ジャズ' : 'クラシック');
   cBadge.textContent = shortCourse;
   textEl.textContent = item ? item.label : '';
-
-  if (metaEl) {
-    const parts = [];
-    if (item && (item.id === 'open_basic' || item.id === 'open_move')) {
-      parts.push('開放弦');
-    } else if (item && item.kind === 'fixed') {
-      parts.push(item.fixedKeyLabel || '固定キー');
-    } else {
-      const ks = state.activeKeyScale || getKeyScaleById(state.keyScaleId);
-      if (ks) parts.push(ks.label);
-    }
-    if (!isStepPracticeActive()) {
-      const loopTxt = state.loopMode === 'none' ? '1回' : (isRegenLoopActive() ? '新譜ループ' : 'ループ');
-      parts.push(loopTxt);
-    }
-    const clickTxt = !state.metronome
-      ? 'クリック無'
-      : (state.metroMode === '13' ? '1・3拍' : (state.metroMode === '24' ? '2・4拍' : '全拍'));
-    parts.push(clickTxt);
-    metaEl.textContent = parts.join(' ｜ ');
-  }
 
   if (stepChip) {
     const active = isStepPracticeActive();
@@ -1040,11 +1019,8 @@ function buildSingleScoreChunk(item) {
     const res = generateJazzWalkingEvents(activeChords, state.difficulty, item.id, state.jazzFocusId);
     rawEvents = res.events;
     fingeringOptions = { ...(res.fingeringOptions || { allowedStrings: [0, 1, 2, 3], avoidOpenStrings: true }), maxFret };
-    const title = item.shortLabel || item.label.replace(/^\d+\.\s*/, '');
-    const parts = [];
-    if (res.motifLabel) parts.push(res.motifLabel);
-    parts.push(title);
-    dynamicSubtitle = parts.join(' ・ ');
+    // Avoid duplicating the lesson title already shown in the top summary bar — show only the pattern/technique meaning!
+    dynamicSubtitle = res.motifLabel || '';
   } else {
     // Classical Course: Always use each piece's optimal Fixed Key & extended 21F/24F fretboard (ignore keySelect & difficulty!)
     totalMeasures = item.bars.length;
@@ -1063,8 +1039,8 @@ function buildSingleScoreChunk(item) {
     chords = item.chords
       ? (shift ? item.chords.map(c => transposeChordSymbol(c, shift, preferFlat)) : item.chords.slice())
       : null;
-    const title = item.shortLabel || item.label.replace(/^\d+\.\s*/, '');
-    dynamicSubtitle = `${title} ・ ${item.desc}`;
+    // Piece title is already shown in the top summary bar -> Neon Bar shows key/scale + musical description without duplicating title!
+    dynamicSubtitle = item.desc || '';
     rawEvents = buildFixedEvents(shift ? transposeBars(item.bars, shift) : item.bars);
   }
 
