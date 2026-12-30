@@ -1658,33 +1658,44 @@ body {
   pointer-events: none;
 }
 
-/* Step Practice 3x3 / 3x2 Configuration Matrix in Settings Drawer */
+/* Step Practice 3x1..3x5 Configuration Matrix in Settings Drawer */
 .step-matrix-wrap {
   display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 9px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 6px 10px;
   border-radius: 10px;
   background: var(--group-bg);
   border: 1.5px solid var(--group-border);
 }
 
-.step-count-toggle {
+.step-count-bar {
   display: inline-flex;
-  flex-direction: column;
+  align-items: center;
   gap: 3px;
 }
 
+.step-count-label {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--muted);
+  margin-right: 3px;
+}
+
 .step-count-btn {
+  min-width: 22px;
+  height: 20px;
   border: 1px solid var(--group-border);
   border-radius: 5px;
   background: var(--card);
   color: var(--label-fg);
   font-size: 11px;
   font-weight: 800;
-  padding: 3px 7px;
+  padding: 0 5px;
   cursor: pointer;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
   transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
 }
 

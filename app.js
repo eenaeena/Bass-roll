@@ -255,11 +255,13 @@ const state = {
   activeIndicatorBeat: -1, // 0..3 during playback, -1 when stopped
   indicatorCountNum: 0,    // 1..4 during 4-beat count-in, 0 otherwise
   stepEnabled: false,    // Step Practice master ON/OFF switch
-  stepCount: 3,          // 2 (2段: 列1→列2) | 3 (3段: 列1→列2→列3); final column audio is ALWAYS fixed ON!
+  stepCount: 3,          // 1..5 steps; final column audio is ALWAYS fixed ON!
   stepMatrix: [
     { score: true, fret: false, audio: false }, // Step 1 default: 譜読みのみ
     { score: true, fret: true,  audio: false }, // Step 2 default: 譜読み＋指板
-    { score: true, fret: true,  audio: true  }, // Step 3 default: 譜読み＋指板＋発音 (発音固定ON)
+    { score: true, fret: true,  audio: false }, // Step 3 (auto audio ON when 3段!)
+    { score: true, fret: true,  audio: false }, // Step 4 (auto audio ON when 4段!)
+    { score: true, fret: true,  audio: true  }, // Step 5 (auto audio ON when 5段!)
   ],
   stepPattern: '3step',  // Legacy preset alias ('3step' | '2fret' | '2read')
   stepScope: 'single',   // 'single' (単小節練習) | 'full' (通し練習) — strictly mutually exclusive!
@@ -349,16 +351,40 @@ function getActiveMaxFret() {
   return (item && item.maxFret) ? item.maxFret : MAX_FRET;
 }
 
+const MAX_STEP_COUNT = 5;
+
+function clampStepCount(val) {
+  const n = Math.round(Number(val));
+  if (!Number.isFinite(n)) return 3;
+  return Math.max(1, Math.min(MAX_STEP_COUNT, n));
+}
+
+function ensureStepMatrixLength() {
+  const defaults = [
+    { score: true, fret: false, audio: false },
+    { score: true, fret: true,  audio: false },
+    { score: true, fret: true,  audio: false },
+    { score: true, fret: true,  audio: false },
+    { score: true, fret: true,  audio: true  },
+  ];
+  if (!Array.isArray(state.stepMatrix)) {
+    state.stepMatrix = defaults.map(c => ({ ...c }));
+    return;
+  }
+  while (state.stepMatrix.length < MAX_STEP_COUNT) {
+    state.stepMatrix.push({ ...defaults[state.stepMatrix.length] });
+  }
+}
+
 function isStepPracticeActive() {
   return Boolean(state.stepEnabled);
 }
 
 function getEffectiveStepCell(colIdx) {
-  const count = state.stepCount === 2 ? 2 : 3;
+  ensureStepMatrixLength();
+  const count = clampStepCount(state.stepCount);
   const clamped = Math.max(0, Math.min(count - 1, colIdx));
-  const raw = (Array.isArray(state.stepMatrix) && state.stepMatrix[clamped])
-    ? state.stepMatrix[clamped]
-    : { score: true, fret: true, audio: true };
+  const raw = state.stepMatrix[clamped] || { score: true, fret: true, audio: true };
   const isFinal = clamped === count - 1;
   return {
     idx: clamped,
@@ -371,7 +397,7 @@ function getEffectiveStepCell(colIdx) {
 
 function getStepSequence() {
   if (!state.stepEnabled) return [{ idx: 0, score: true, fret: true, audio: true, isFinal: true }];
-  const count = state.stepCount === 2 ? 2 : 3;
+  const count = clampStepCount(state.stepCount);
   const seq = [];
   for (let i = 0; i < count; i++) {
     seq.push(getEffectiveStepCell(i));
@@ -467,12 +493,13 @@ function populateStepSingleBarSelect() {
 }
 
 function updateStepPracticeUI() {
+  ensureStepMatrixLength();
   const active = isStepPracticeActive();
   const isSingle = state.stepScope === 'single';
   const totalM = Math.max(1, state.totalMeasures || 1);
   state.stepSingleBar = Math.max(0, Math.min(totalM - 1, state.stepSingleBar || 0));
-  const stepCount = state.stepCount === 2 ? 2 : 3;
-  const hideCol2 = stepCount === 2;
+  const stepCount = clampStepCount(state.stepCount);
+  state.stepCount = stepCount;
 
   // Master ON/OFF toggle
   const chk = document.getElementById('chkStepEnabled');
@@ -485,38 +512,46 @@ function updateStepPracticeUI() {
   const body = document.getElementById('stepSettingsBody');
   if (body) body.classList.toggle('is-inactive', !active);
 
-  // 2段 / 3段 toggle buttons
-  const btnC2 = document.getElementById('btnStepCount2');
-  const btnC3 = document.getElementById('btnStepCount3');
-  if (btnC2) { btnC2.classList.toggle('active', stepCount === 2); btnC2.disabled = !active; }
-  if (btnC3) { btnC3.classList.toggle('active', stepCount === 3); btnC3.disabled = !active; }
+  // 1..5段 toggle buttons
+  for (let n = 1; n <= MAX_STEP_COUNT; n++) {
+    const btnN = document.getElementById(`btnStepCount${n}`);
+    if (btnN) {
+      btnN.classList.toggle('active', stepCount === n);
+      btnN.disabled = !active;
+    }
+  }
 
-  // Show / hide 3rd column in Settings Matrix Table & Performance Mini-Dot Grid
-  ['stepColHead2', 'stepTd_score_2', 'stepTd_fret_2', 'stepTd_audio_2', 'indStepCol2'].forEach(id => {
-    const el = document.getElementById(id);
-    if (el) el.classList.toggle('is-hidden-col', hideCol2);
-  });
-
-  // Sync Settings Matrix cells (3 rows x 3 cols) + Performance Mini-Dot LEDs
+  // Show / hide columns 0..4 in Settings Matrix Table & Performance Mini-Dot Grid
   const rows = ['score', 'fret', 'audio'];
   const summarySteps = [];
-  for (let col = 0; col < 3; col++) {
+  for (let col = 0; col < MAX_STEP_COUNT; col++) {
+    const hiddenCol = col >= stepCount;
+    const headEl = document.getElementById(`stepColHead${col}`);
+    if (headEl) headEl.classList.toggle('is-hidden-col', hiddenCol);
+    for (const r of rows) {
+      const tdEl = document.getElementById(`stepTd_${r}_${col}`);
+      if (tdEl) tdEl.classList.toggle('is-hidden-col', hiddenCol);
+    }
+    const miniCol = document.getElementById(`indStepCol${col}`);
+    if (miniCol) {
+      miniCol.classList.toggle('is-hidden-col', hiddenCol);
+      miniCol.classList.toggle('is-active-col', active && !hiddenCol && col === Math.min(stepCount - 1, state.stepPhaseIdx));
+    }
+
     const isFinal = col === stepCount - 1;
-    const raw = (Array.isArray(state.stepMatrix) && state.stepMatrix[col])
-      ? state.stepMatrix[col]
-      : { score: true, fret: true, audio: true };
+    const raw = state.stepMatrix[col] || { score: true, fret: true, audio: false };
     const colParts = [];
     for (const row of rows) {
       const isLockedAudio = (row === 'audio' && isFinal);
       const isOn = isLockedAudio ? true : Boolean(raw[row]);
-      if (col < stepCount && isOn) {
+      if (!hiddenCol && isOn) {
         colParts.push(row === 'score' ? '譜' : (row === 'fret' ? '指' : '音'));
       }
       const cellBtn = document.getElementById(`stepCell_${row}_${col}`);
       if (cellBtn) {
         cellBtn.classList.toggle('is-on', isOn);
         cellBtn.classList.toggle('is-locked', isLockedAudio);
-        cellBtn.disabled = !active || isLockedAudio;
+        cellBtn.disabled = !active || hiddenCol || isLockedAudio;
         cellBtn.setAttribute('aria-pressed', String(isOn));
         cellBtn.textContent = isLockedAudio ? '◉' : (isOn ? '●' : '○');
       }
@@ -525,16 +560,12 @@ function updateStepPracticeUI() {
         miniDot.classList.toggle('is-on', isOn);
       }
     }
-    if (col < stepCount) {
+    if (!hiddenCol) {
       summarySteps.push(`${col + 1}[${colParts.length ? colParts.join('+') : '無'}]`);
-    }
-    const miniCol = document.getElementById(`indStepCol${col}`);
-    if (miniCol) {
-      miniCol.classList.toggle('is-active-col', active && col === Math.min(stepCount - 1, state.stepPhaseIdx));
     }
   }
 
-  // Performance-Stage 3x3 / 3x2 Mini-Dot Indicator & Switch
+  // Performance-Stage 3x1..3x5 Mini-Dot Indicator & Switch
   const miniSwitch = document.getElementById('indStepMatrix');
   if (miniSwitch) {
     miniSwitch.classList.toggle('is-on', active);
@@ -545,8 +576,9 @@ function updateStepPracticeUI() {
   }
   const miniGrid = document.getElementById('stepMiniGrid');
   if (miniGrid) {
-    miniGrid.classList.toggle('cols-2', stepCount === 2);
-    miniGrid.classList.toggle('cols-3', stepCount === 3);
+    for (let n = 1; n <= MAX_STEP_COUNT; n++) {
+      miniGrid.classList.toggle(`cols-${n}`, stepCount === n);
+    }
   }
   const stepCountNumEl = document.getElementById('stepCountNum');
   if (stepCountNumEl) {
@@ -671,9 +703,9 @@ function saveUserProgress() {
       clickBeats: Array.isArray(state.clickBeats) ? state.clickBeats.slice(0, 4).map(Boolean) : [true, true, true, true],
       showFretNote: Boolean(state.showFretNote),
       showFretDegree: Boolean(state.showFretDegree),
-      stepCount: state.stepCount === 2 ? 2 : 3,
+      stepCount: clampStepCount(state.stepCount),
       stepMatrix: Array.isArray(state.stepMatrix)
-        ? state.stepMatrix.slice(0, 3).map(c => ({ score: Boolean(c.score), fret: Boolean(c.fret), audio: Boolean(c.audio) }))
+        ? state.stepMatrix.slice(0, MAX_STEP_COUNT).map(c => ({ score: Boolean(c.score), fret: Boolean(c.fret), audio: Boolean(c.audio) }))
         : undefined,
     };
     localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(payload));
@@ -729,15 +761,16 @@ function loadUserProgress() {
     if (typeof saved.showFretDegree === 'boolean') {
       state.showFretDegree = saved.showFretDegree;
     }
-    if (saved.stepCount === 2 || saved.stepCount === 3) {
-      state.stepCount = saved.stepCount;
+    if (typeof saved.stepCount === 'number' && saved.stepCount >= 1 && saved.stepCount <= MAX_STEP_COUNT) {
+      state.stepCount = clampStepCount(saved.stepCount);
     }
-    if (Array.isArray(saved.stepMatrix) && saved.stepMatrix.length === 3) {
-      state.stepMatrix = saved.stepMatrix.map(c => ({
+    if (Array.isArray(saved.stepMatrix) && saved.stepMatrix.length >= 1) {
+      state.stepMatrix = saved.stepMatrix.slice(0, MAX_STEP_COUNT).map(c => ({
         score: Boolean(c && c.score),
         fret: Boolean(c && c.fret),
         audio: Boolean(c && c.audio),
       }));
+      ensureStepMatrixLength();
     }
     syncFretLabelModeFromFlags();
     if (Array.isArray(saved.clickBeats) && saved.clickBeats.length === 4) {
@@ -4867,7 +4900,7 @@ function handleStepEnabledChange(enabled) {
 }
 
 function setStepCount(count) {
-  state.stepCount = Number(count) === 2 ? 2 : 3;
+  state.stepCount = clampStepCount(count);
   state.stepPhaseIdx = 0;
   state.stepSetCount = 1;
   state.loopCompleted = false;
@@ -4878,19 +4911,13 @@ function setStepCount(count) {
 }
 
 function toggleStepMatrixCell(row, col) {
+  ensureStepMatrixLength();
   const c = Number(col);
-  const count = state.stepCount === 2 ? 2 : 3;
+  const count = clampStepCount(state.stepCount);
   if (c < 0 || c >= count) return;
   if (row !== 'score' && row !== 'fret' && row !== 'audio') return;
   // Final step audio is strictly locked ON!
   if (row === 'audio' && c === count - 1) return;
-  if (!Array.isArray(state.stepMatrix) || state.stepMatrix.length < 3) {
-    state.stepMatrix = [
-      { score: true, fret: false, audio: false },
-      { score: true, fret: true,  audio: false },
-      { score: true, fret: true,  audio: true  },
-    ];
-  }
   state.stepMatrix[c][row] = !state.stepMatrix[c][row];
   saveUserProgress();
   updateStepPracticeUI();
@@ -4989,13 +5016,13 @@ if (indStepMatrixEl) {
   indStepMatrixEl.addEventListener('click', () => handleStepEnabledChange(!state.stepEnabled));
 }
 
-const btnStepCount2El = document.getElementById('btnStepCount2');
-if (btnStepCount2El) btnStepCount2El.addEventListener('click', () => setStepCount(2));
-const btnStepCount3El = document.getElementById('btnStepCount3');
-if (btnStepCount3El) btnStepCount3El.addEventListener('click', () => setStepCount(3));
+for (let n = 1; n <= MAX_STEP_COUNT; n++) {
+  const btnN = document.getElementById(`btnStepCount${n}`);
+  if (btnN) btnN.addEventListener('click', () => setStepCount(n));
+}
 
 for (const row of ['score', 'fret', 'audio']) {
-  for (let col = 0; col < 3; col++) {
+  for (let col = 0; col < MAX_STEP_COUNT; col++) {
     const cellBtn = document.getElementById(`stepCell_${row}_${col}`);
     if (cellBtn) {
       cellBtn.addEventListener('click', () => toggleStepMatrixCell(row, col));
