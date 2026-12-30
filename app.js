@@ -240,9 +240,12 @@ const state = {
   jazzFocusId: 'beg_root', // Single-focus Jazz practice theme (auto-set by curriculum, freely overridable)
   keyScaleId: 'C_maj', // User-selected Key & Scale from 24 KEY_SCALES (stays fixed during 新譜ループ!)
   rootMotifCount: 1, // 1 (Root) | 2 (2-note) | 3 (Blues Classic)
-  fretLabelMode: 'note', // 'note' (音名) | 'degree' (コード度数)
+  showFretNote: true, // Fretboard Note Name display (C, D, E...) — combinable with showFretDegree!
+  showFretDegree: false, // Fretboard Chord Degree display (R, 3, 5, ♭7, 8...) — combinable with showFretNote!
+  fretLabelMode: 'note', // Derived alias: 'note' | 'degree' | 'both' | 'none'
   bpm: 78,
-  loopMode: 'same', // 'none' (ループ無し) | 'same' (今の譜面をループ) | 'regen' (新譜ループ)
+  loopMode: 'same', // 'none' (ループOFF) | 'same' (ループON) | 'regen' (ループON＋新譜ON)
+  loopRegenPref: false, // Remembers user's 新譜 toggle when toggling ループ OFF/ON
   loopMax: 8,       // Safety stop: 8 rounds by default; 4 rounds for 12+ bar 新譜ループ
   loopCount: 1,
   loopCompleted: false,
@@ -546,6 +549,8 @@ function saveUserProgress() {
       keyScaleId: state.keyScaleId,
       jazzFocusId: state.jazzFocusId,
       clickBeats: Array.isArray(state.clickBeats) ? state.clickBeats.slice(0, 4).map(Boolean) : [true, true, true, true],
+      showFretNote: Boolean(state.showFretNote),
+      showFretDegree: Boolean(state.showFretDegree),
     };
     localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(payload));
   } catch (_) {}
@@ -594,6 +599,13 @@ function loadUserProgress() {
     if (saved.jazzFocusId) {
       state.jazzFocusId = resolveAnyJazzFocus(saved.jazzFocusId, state.difficulty);
     }
+    if (typeof saved.showFretNote === 'boolean') {
+      state.showFretNote = saved.showFretNote;
+    }
+    if (typeof saved.showFretDegree === 'boolean') {
+      state.showFretDegree = saved.showFretDegree;
+    }
+    syncFretLabelModeFromFlags();
     if (Array.isArray(saved.clickBeats) && saved.clickBeats.length === 4) {
       state.clickBeats = saved.clickBeats.map(Boolean);
       syncLegacyMetroFromClickBeats();
@@ -2537,11 +2549,55 @@ function getFretXY(stringIdx, fret) {
 }
 
 function drawFretNoteText(ctx, text, x, y, baseSize = 13, weight = '800') {
-  const size = text.length >= 2 ? Math.max(9.5, baseSize - 1.6) : baseSize;
+  const size = text.length >= 2 ? Math.max(8.0, baseSize - 1.6) : baseSize;
   ctx.font = `${weight} ${size}px system-ui, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(text, x, y + 0.5);
+}
+
+// Draws Note Name, Degree, stacked 2-line (Note top + Degree bottom), or blank when both are OFF!
+function drawFretCircleLabel(ctx, noteText, degreeText, x, y, circleR, baseSize = 13, weight = '800', opts = {}) {
+  const showNote = Boolean(state.showFretNote);
+  const showDeg = Boolean(state.showFretDegree);
+  if (!showNote && !showDeg) return;
+
+  if (showNote && !showDeg) {
+    if (opts.noteColor) ctx.fillStyle = opts.noteColor;
+    drawFretNoteText(ctx, noteText, x, y, baseSize, weight);
+    return;
+  }
+  if (!showNote && showDeg) {
+    if (opts.noteColor) ctx.fillStyle = opts.noteColor;
+    drawFretNoteText(ctx, degreeText, x, y, baseSize, weight);
+    return;
+  }
+
+  // Both ON: compact crisp 2-line stack (Top = Note Name, Bottom = Chord Degree)
+  const topBase = Math.max(6.8, baseSize * 0.72);
+  const topSize = noteText.length >= 2 ? Math.max(6.2, topBase - 0.8) : topBase;
+  const botBase = Math.max(6.2, baseSize * 0.62);
+  const botSize = degreeText.length >= 2 ? Math.max(5.8, botBase - 0.6) : botBase;
+  const topY = y - circleR * 0.30;
+  const botY = y + circleR * 0.36;
+
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  if (opts.noteColor) ctx.fillStyle = opts.noteColor;
+  ctx.font = `${weight} ${topSize}px system-ui, sans-serif`;
+  ctx.fillText(noteText, x, topY);
+
+  if (opts.degreeColor) {
+    ctx.fillStyle = opts.degreeColor;
+  } else {
+    ctx.globalAlpha = (ctx.globalAlpha || 1) * 0.86;
+  }
+  const botWeight = weight === '400' ? '500' : '700';
+  ctx.font = `${botWeight} ${botSize}px system-ui, sans-serif`;
+  ctx.fillText(degreeText, x, botY);
+  ctx.restore();
 }
 
 function triggerDotMove(stringIdx, fret, midi, alts, isRest, noteName = '', isMute = false, extraNotes = null) {
@@ -2811,11 +2867,20 @@ function renderFretboard(now) {
     fretCtx.restore();
   }
 
-  const isDegreeMode = state.fretLabelMode === 'degree';
+  const isDualLabel = Boolean(state.showFretNote && state.showFretDegree);
   const activeChordObj = getActiveMeasureChord();
-  const formatFretLabel = (midi, fallbackName) => {
-    if (!isDegreeMode || midi === null || midi === undefined) return { label: fallbackName, isRoot: false, isChordTone: false };
-    return midiToChordDegreeInfo(midi, activeChordObj);
+  const getFretLabels = (midi, fallbackName) => {
+    const noteText = fallbackName || '';
+    if (midi === null || midi === undefined) {
+      return { note: noteText, degree: noteText, isRoot: false, isChordTone: false };
+    }
+    const degInfo = midiToChordDegreeInfo(midi, activeChordObj);
+    return {
+      note: noteText,
+      degree: degInfo.label,
+      isRoot: degInfo.isRoot,
+      isChordTone: degInfo.isChordTone,
+    };
   };
 
   // 0) Fretboard Harmonic Map:
@@ -2917,7 +2982,7 @@ function renderFretboard(now) {
       : getKeyScalePcs(state.keySig || 0);
     const maxF = isOpenOnly ? 0 : maxFret;
     const minF = (avoidOpen && !isOpenOnly) ? 1 : 0;
-    const scaleDotR = Math.max(5.8, 9.4 * fretScale);
+    const scaleDotR = Math.max(5.8, (isDualLabel ? 10.6 : 9.4) * fretScale);
     const scaleFontPx = Math.max(7.2, 10.0 * fretScale);
 
     fretCtx.save();
@@ -2932,7 +2997,7 @@ function renderFretboard(now) {
 
         const pt = getFretXY(s, f);
         const info = midiToInfo(midi, state.keySig, state.activePreferFlat, state.activeStaffOctaveShift);
-        const deg = formatFretLabel(midi, info.name);
+        const lbl = getFretLabels(midi, info.name);
 
         fretCtx.save();
         fretCtx.beginPath();
@@ -2944,7 +3009,9 @@ function renderFretboard(now) {
         fretCtx.stroke();
         fretCtx.fillStyle = theme.isLight ? 'rgba(30, 41, 59, 0.78)' : 'rgba(226, 232, 240, 0.80)';
         if (scaleDotR >= 6.4) {
-          drawFretNoteText(fretCtx, deg.label, pt.x, pt.y, scaleFontPx, '400');
+          drawFretCircleLabel(fretCtx, lbl.note, lbl.degree, pt.x, pt.y, scaleDotR, scaleFontPx, '400', {
+            degreeColor: theme.isLight ? 'rgba(79, 70, 229, 0.82)' : 'rgba(196, 181, 253, 0.85)',
+          });
         }
         fretCtx.restore();
       }
@@ -3013,9 +3080,9 @@ function renderFretboard(now) {
       const col = STRINGS[mPos.s].color;
       const pt = getFretXY(mPos.s, mPos.f);
       const info = midiToInfo(mPos.midi, state.keySig, state.activePreferFlat, state.activeStaffOctaveShift);
-      const deg = formatFretLabel(mPos.midi, info.name);
-      const isRoot = mPos.isRoot || deg.isRoot;
-      const mr = Math.max(7.2, (isRoot ? 12.8 : 11.8) * fretScale);
+      const lbl = getFretLabels(mPos.midi, info.name);
+      const isRoot = mPos.isRoot || lbl.isRoot;
+      const mr = Math.max(7.2, ((isRoot ? 12.8 : 11.8) + (isDualLabel ? 1.0 : 0)) * fretScale);
       const mFont = Math.max(7.8, 11.2 * fretScale);
 
       fretCtx.save();
@@ -3029,7 +3096,9 @@ function renderFretboard(now) {
       fretCtx.stroke();
       fretCtx.setLineDash([]);
       fretCtx.fillStyle = theme.isLight ? hexAlpha('#0f172a', isRoot ? 0.95 : 0.86) : hexAlpha('#ffffff', isRoot ? 0.96 : 0.86);
-      drawFretNoteText(fretCtx, deg.label, pt.x, pt.y, mFont, isRoot ? '800' : '700');
+      drawFretCircleLabel(fretCtx, lbl.note, lbl.degree, pt.x, pt.y, mr, mFont, isRoot ? '800' : '700', {
+        degreeColor: theme.isLight ? 'rgba(67, 56, 202, 0.92)' : 'rgba(221, 214, 254, 0.92)',
+      });
       fretCtx.restore();
     }
 
@@ -3038,9 +3107,9 @@ function renderFretboard(now) {
       const col = STRINGS[pPos.s].color;
       const pt = getFretXY(pPos.s, pPos.f);
       const info = midiToInfo(pPos.midi, state.keySig, state.activePreferFlat, state.activeStaffOctaveShift);
-      const deg = formatFretLabel(pPos.midi, info.name);
-      const isRoot = pPos.isRoot || deg.isRoot;
-      const pr = Math.max(8.0, (isRoot ? 14.0 : 12.8) * fretScale);
+      const lbl = getFretLabels(pPos.midi, info.name);
+      const isRoot = pPos.isRoot || lbl.isRoot;
+      const pr = Math.max(8.0, ((isRoot ? 14.0 : 12.8) + (isDualLabel ? 1.0 : 0)) * fretScale);
       const pFont = Math.max(8.2, (isRoot ? 12.6 : 12.0) * fretScale);
 
       fretCtx.save();
@@ -3052,7 +3121,9 @@ function renderFretboard(now) {
       fretCtx.lineWidth = isRoot ? 2.6 : 2.0;
       fretCtx.stroke();
       fretCtx.fillStyle = theme.isLight ? '#0f172a' : '#ffffff';
-      drawFretNoteText(fretCtx, deg.label, pt.x, pt.y, pFont, '800');
+      drawFretCircleLabel(fretCtx, lbl.note, lbl.degree, pt.x, pt.y, pr, pFont, '800', {
+        degreeColor: theme.isLight ? '#3730a3' : '#e9d5ff',
+      });
       fretCtx.restore();
     }
     fretCtx.restore();
@@ -3093,7 +3164,7 @@ function renderFretboard(now) {
 
   // 1) Unified 「次を表示」: Next-Note Tag + Launching Afterimage Comet Trail -> Illuminated Arrival!
   //    (Replaces separate "先読み" + "残像" with one cohesive launch-and-land animation!)
-  const activeDotText = state.dot.isMute ? '×' : formatFretLabel(state.dot.midi, state.dot.name).label;
+  const activeDotLabels = getFretLabels(state.dot.midi, state.dot.name);
   if (showFretGuide && state.showLookahead && state.isPlaying && !state.isCountingIn && state.events.length > 0) {
     const lookaheadBeats = 0.85;
     const sbLook = stepActiveFret ? getStepBlockBounds() : null;
@@ -3304,7 +3375,7 @@ function renderFretboard(now) {
   if (showFretGuide && state.dot.visible) {
     const attackElapsed = now - state.dot.attackTime;
     const bounce = attackElapsed < 140 ? 1 + 0.22 * Math.sin((attackElapsed / 140) * Math.PI) : 1;
-    const dotBaseR = Math.max(9.5, 14.5 * Math.max(0.74, fretScale));
+    const dotBaseR = Math.max(9.8, (isDualLabel ? 15.6 : 14.5) * Math.max(0.76, fretScale));
     const dotFontPx = Math.max(9.2, 13.2 * Math.max(0.74, fretScale));
     const r = dotBaseR * bounce;
     const dotColor = STRINGS[state.dot.stringIdx].color;
@@ -3316,7 +3387,7 @@ function renderFretboard(now) {
         const eElap = now - ed.attackTime;
         const eBounce = eElap < 140 ? 1 + 0.20 * Math.sin((eElap / 140) * Math.PI) : 1;
         const er = dotBaseR * eBounce;
-        const eText = formatFretLabel(ed.midi, ed.name).label;
+        const eLabels = getFretLabels(ed.midi, ed.name);
 
         // Glowing double-stop grip connector linking melody dot & bass/chord-tone dot
         fretCtx.save();
@@ -3346,7 +3417,10 @@ function renderFretboard(now) {
         fretCtx.stroke();
 
         fretCtx.fillStyle = '#0b0f19';
-        drawFretNoteText(fretCtx, eText, ed.x, ed.y, dotFontPx, '800');
+        drawFretCircleLabel(fretCtx, eLabels.note, eLabels.degree, ed.x, ed.y, er, dotFontPx, '800', {
+          noteColor: '#0b0f19',
+          degreeColor: 'rgba(15, 23, 42, 0.80)',
+        });
         fretCtx.restore();
       }
     }
@@ -3396,7 +3470,10 @@ function renderFretboard(now) {
       fretCtx.stroke();
 
       fretCtx.fillStyle = '#0b0f19';
-      drawFretNoteText(fretCtx, activeDotText, state.dot.x, state.dot.y, dotFontPx, '800');
+      drawFretCircleLabel(fretCtx, activeDotLabels.note, activeDotLabels.degree, state.dot.x, state.dot.y, r, dotFontPx, '800', {
+        noteColor: '#0b0f19',
+        degreeColor: 'rgba(15, 23, 42, 0.82)',
+      });
     }
     fretCtx.restore();
   }
@@ -3956,26 +4033,37 @@ function updateContextControlsUI() {
   btnRegen.disabled = isFixed;
   btnRegen.title = isFixed ? '原曲固定スコアのため再生成はありません' : '現在の条件で新しいフレーズを自動生成';
 
-  const radLoopNone = document.getElementById('radLoopNone');
-  const radLoopSame = document.getElementById('radLoopSame');
-  const radLoopRegen = document.getElementById('radLoopRegen');
-  const loopRegenLabel = document.getElementById('loopRegenLabel');
-  if (radLoopNone && radLoopSame && radLoopRegen && loopRegenLabel) {
-    radLoopRegen.disabled = isFixed;
-    loopRegenLabel.classList.toggle('is-disabled', isFixed);
-    loopRegenLabel.title = isFixed
-      ? '原曲固定スコアでは新譜ループは使用できません（通常ループが適用されます）'
-      : '同じキーのまま1周ごとに新譜へ更新してノンストップ連続再生します（安全機能：4〜8小節は8回、12小節以上は4回で自動停止）';
-    const effectiveMode = (state.loopMode === 'regen' && isFixed) ? 'same' : state.loopMode;
-    radLoopNone.checked = effectiveMode === 'none';
-    radLoopSame.checked = effectiveMode === 'same';
-    radLoopRegen.checked = effectiveMode === 'regen';
-  }
-
+  updateLoopControlsUI();
   updateCompletionHeaderUI();
   updateLoopStatusBadge();
   updateSettingsSummaryBar();
   setLessonBanner(state.dynamicSubtitle || item.desc);
+}
+
+function updateLoopControlsUI() {
+  const item = getCurrentItem();
+  const isFixed = item && item.kind === 'fixed';
+  const chkLoopEnabled = document.getElementById('chkLoopEnabled');
+  const chkLoopRegen = document.getElementById('chkLoopRegen');
+  const loopRegenLabel = document.getElementById('loopRegenLabel');
+  if (!chkLoopEnabled || !chkLoopRegen || !loopRegenLabel) return;
+
+  const isLoopOn = state.loopMode !== 'none';
+  if (isLoopOn && isFixed && state.loopMode === 'regen') {
+    state.loopMode = 'same';
+  }
+  const canRegen = isLoopOn && !isFixed;
+  chkLoopEnabled.checked = isLoopOn;
+  chkLoopRegen.disabled = !canRegen;
+  chkLoopRegen.checked = canRegen && state.loopMode === 'regen';
+  loopRegenLabel.classList.toggle('is-disabled', !canRegen);
+  if (isFixed) {
+    loopRegenLabel.title = '原曲固定スコアでは新譜ループは使用できません（通常ループが適用されます）';
+  } else if (!isLoopOn) {
+    loopRegenLabel.title = '「ループ」をONにすると選択できます';
+  } else {
+    loopRegenLabel.title = '同じキーのまま1周ごとに新譜へ更新してノンストップ連続再生します（安全機能：4〜8小節は8回、12小節以上は4回で自動停止）';
+  }
 }
 
 function selectCourse(courseId) {
@@ -4219,6 +4307,8 @@ function updateGuideIndicatorsUI() {
     const chk = document.getElementById(chkId);
     if (chk) chk.checked = Boolean(active);
   };
+  syncPair('indNote', 'chkFretNote', state.showFretNote);
+  syncPair('indDegree', 'chkFretDegree', state.showFretDegree);
   syncPair('indNext', 'chkLookahead', state.showLookahead);
   syncPair('indChord', 'chkAllNotes', state.showAllNotes);
   syncPair('indScale', 'chkScaleTones', state.showScaleTones);
@@ -4467,30 +4557,63 @@ document.querySelectorAll('.motif-btn').forEach(btn => {
   });
 });
 
+function syncFretLabelModeFromFlags() {
+  if (state.showFretNote && state.showFretDegree) state.fretLabelMode = 'both';
+  else if (state.showFretDegree) state.fretLabelMode = 'degree';
+  else if (state.showFretNote) state.fretLabelMode = 'note';
+  else state.fretLabelMode = 'none';
+}
+
+function updateFretLabelUI() {
+  syncFretLabelModeFromFlags();
+  updateGuideIndicatorsUI();
+}
+
 function updateFretLabelRadioUI() {
-  const radNote = document.getElementById('radFretNote');
-  const radDeg = document.getElementById('radFretDegree');
-  if (radNote) radNote.checked = (state.fretLabelMode !== 'degree');
-  if (radDeg) radDeg.checked = (state.fretLabelMode === 'degree');
+  updateFretLabelUI();
+}
+
+function setShowFretNote(enabled) {
+  state.showFretNote = Boolean(enabled);
+  syncFretLabelModeFromFlags();
+  saveUserProgress();
+  updateFretLabelUI();
+}
+
+function setShowFretDegree(enabled) {
+  state.showFretDegree = Boolean(enabled);
+  syncFretLabelModeFromFlags();
+  saveUserProgress();
+  updateFretLabelUI();
 }
 
 function handleFretLabelChange(mode) {
-  const nextMode = mode === 'degree' ? 'degree' : 'note';
-  state.fretLabelMode = nextMode;
-  updateFretLabelRadioUI();
+  if (mode === 'both') {
+    state.showFretNote = true;
+    state.showFretDegree = true;
+  } else if (mode === 'degree') {
+    state.showFretNote = false;
+    state.showFretDegree = true;
+  } else if (mode === 'none') {
+    state.showFretNote = false;
+    state.showFretDegree = false;
+  } else {
+    state.showFretNote = true;
+    state.showFretDegree = false;
+  }
+  syncFretLabelModeFromFlags();
+  saveUserProgress();
+  updateFretLabelUI();
 }
 
-[
-  ['radFretNote', 'note'],
-  ['radFretDegree', 'degree'],
-].forEach(([id, mode]) => {
-  const el = document.getElementById(id);
-  if (el) {
-    el.addEventListener('change', (e) => {
-      if (e.target.checked) handleFretLabelChange(mode);
-    });
-  }
-});
+const chkFretNoteEl = document.getElementById('chkFretNote');
+if (chkFretNoteEl) chkFretNoteEl.addEventListener('change', (e) => setShowFretNote(e.target.checked));
+const chkFretDegreeEl = document.getElementById('chkFretDegree');
+if (chkFretDegreeEl) chkFretDegreeEl.addEventListener('change', (e) => setShowFretDegree(e.target.checked));
+const indNoteEl = document.getElementById('indNote');
+if (indNoteEl) indNoteEl.addEventListener('click', () => setShowFretNote(!state.showFretNote));
+const indDegreeEl = document.getElementById('indDegree');
+if (indDegreeEl) indDegreeEl.addEventListener('click', () => setShowFretDegree(!state.showFretDegree));
 
 document.getElementById('bpmSlider').addEventListener('input', (e) => {
   const newBpm = Number(e.target.value);
@@ -4509,29 +4632,53 @@ document.getElementById('bpmSlider').addEventListener('input', (e) => {
 });
 
 function handleLoopModeChange(mode) {
-  state.loopMode = (mode === 'none' || mode === 'regen') ? mode : 'same';
+  const item = getCurrentItem();
+  const isFixed = item && item.kind === 'fixed';
+  if (mode === 'regen') {
+    state.loopRegenPref = true;
+    state.loopMode = isFixed ? 'same' : 'regen';
+  } else if (mode === 'same') {
+    state.loopRegenPref = false;
+    state.loopMode = 'same';
+  } else {
+    state.loopMode = 'none';
+  }
   resetLoopProgress();
   if (isRegenLoopActive()) {
     if (state.appendedRounds < 2) appendNextScoreChunk();
   } else {
     trimToSingleRound();
   }
+  updateLoopControlsUI();
+  updateLoopStatusBadge();
   updateMobileStatusBar(0);
   refreshNeonLoopStatus(false);
   if (!state.isCountingIn) updateBeatIndicator(Math.max(0, state.currentBeat));
 }
 
-document.getElementById('radLoopNone').addEventListener('change', (e) => {
-  if (e.target.checked) handleLoopModeChange('none');
-});
+const chkLoopEnabledEl = document.getElementById('chkLoopEnabled');
+if (chkLoopEnabledEl) {
+  chkLoopEnabledEl.addEventListener('change', (e) => {
+    if (e.target.checked) {
+      const isFixed = getCurrentItem().kind === 'fixed';
+      handleLoopModeChange((state.loopRegenPref && !isFixed) ? 'regen' : 'same');
+    } else {
+      handleLoopModeChange('none');
+    }
+  });
+}
 
-document.getElementById('radLoopSame').addEventListener('change', (e) => {
-  if (e.target.checked) handleLoopModeChange('same');
-});
-
-document.getElementById('radLoopRegen').addEventListener('change', (e) => {
-  if (e.target.checked) handleLoopModeChange('regen');
-});
+const chkLoopRegenEl = document.getElementById('chkLoopRegen');
+if (chkLoopRegenEl) {
+  chkLoopRegenEl.addEventListener('change', (e) => {
+    state.loopRegenPref = Boolean(e.target.checked);
+    if (state.loopMode !== 'none') {
+      handleLoopModeChange(e.target.checked ? 'regen' : 'same');
+    } else {
+      updateLoopControlsUI();
+    }
+  });
+}
 
 // Unified Step Practice Controls (ON/OFF -> 3-choice pattern -> mutually exclusive Single-Bar vs Full-Song!)
 function sanitizeStepRepeat(val, fallback = 1) {
