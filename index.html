@@ -171,8 +171,8 @@
             </label>
           </div>
 
-          <div id="metroGroup" class="mini-group drawer-click-group" role="group" aria-label="クリック各拍ON/OFFスイッチ" title="1〜4拍を個別にON(●)／OFF(○)切替できます（演奏画面の4つの丸と連動）">
-            <span class="param-label">クリック</span>
+          <div id="metroGroup" class="mini-group drawer-click-group" role="group" aria-label="クリック拍ON/OFFスイッチ" title="1〜4拍を個別にON(●)／OFF(○)切替できます（演奏画面の4つの丸と連動）">
+            <span class="param-label">クリック拍</span>
             <button id="btnDrawerClickBeat0" type="button" class="drawer-click-btn is-on" data-beat="0" aria-pressed="true" title="1拍目クリック ON/OFF">1 ●</button>
             <button id="btnDrawerClickBeat1" type="button" class="drawer-click-btn is-on" data-beat="1" aria-pressed="true" title="2拍目クリック ON/OFF">2 ●</button>
             <button id="btnDrawerClickBeat2" type="button" class="drawer-click-btn is-on" data-beat="2" aria-pressed="true" title="3拍目クリック ON/OFF">3 ●</button>
@@ -191,7 +191,7 @@
           </div>
 
           <div class="mini-group display-toggles-group" title="指板上の補助ガイド表示を切り替え（演奏画面の 次・C・S ランプと連動）">
-            <label class="checkbox-label" title="次の音に『次』を表示し、残像アニメーションで次の位置へ飛んで着地・発光します">
+            <label class="checkbox-label" title="次の音に『次』と箒星の尾が現れ、発音に向けて短くなり次の音へ吸収・発光します">
               <input id="chkLookahead" type="checkbox" checked />
               <span>次を表示</span>
             </label>
@@ -270,7 +270,7 @@
             <button id="indDegree" type="button" class="guide-lamp guide-lamp-degree" aria-pressed="false" title="度数表示（R, 3, 5, ♭7, 8…）ON/OFF">度</button>
           </div>
           <div id="guideIndicators" class="guide-indicators" role="group" aria-label="指板ガイド表示インジケータ" title="明暗でON/OFFを表示（クリックで直接切替可能）：次＝次を表示、C＝コードトーン、S＝スケールトーン">
-            <button id="indNext" type="button" class="guide-lamp guide-lamp-next is-on" aria-pressed="true" title="次を表示（残像アニメーション）ON/OFF">次</button>
+            <button id="indNext" type="button" class="guide-lamp guide-lamp-next is-on" aria-pressed="true" title="次を表示（箒星の尾が吸収されるアニメーション）ON/OFF">次</button>
             <button id="indChord" type="button" class="guide-lamp guide-lamp-chord is-on" aria-pressed="true" title="コードトーン表示 ON/OFF">C</button>
             <button id="indScale" type="button" class="guide-lamp guide-lamp-scale is-on" aria-pressed="true" title="スケールトーン表示 ON/OFF">S</button>
           </div>
@@ -371,7 +371,7 @@
           選んだコース・課題は次回開いたときに自動復元されます。クリアした課題は右上の <button type="button" class="help-term" data-term="履修済みチェック＆進捗カード" data-tip="『☐ 履修』ボタンで現在の課題を即チェックでき、プルダウン上にも ✓ が付きます。『📋』ボタンで全47段階の履修済みチェックカードを開き、進捗率の確認や任意課題へのジャンプができます。">履修チェック／進捗カード</button> で記録できます。
         </li>
         <li>
-          ネオンバー直下の演奏コントロールで <button type="button" class="help-term" data-term="再生・停止・戻る（Spaceキー対応）" data-tip="『再生』は再生専用（先頭からは4拍カウント後にスタート、途中停止からの再開時はカウント無し）。『停止』でその場に停止（停止中にもう一度押すと先頭待機へ）、『戻る』で1小節目頭へ戻ります。">再生・停止・戻る</button>・<button type="button" class="help-term" data-term="新譜ボタン（独立アクセント色）" data-tip="現在の条件のまま新しいパターン・コード進行を即座に生成します（シャッフル袋方式で全パターンが均等に出現）。">新譜</button>・<button type="button" class="help-term" data-term="BPMスライダー" data-tip="45〜140 BPMの範囲でテンポをリアルタイムに変更できます（演奏中の変更にも対応）。">BPM</button>・<button type="button" class="help-term" data-term="クリック（カウント）インジケータ（● ● ● ●）" data-tip="1〜4拍の丸を個別にクリックしてON(●)／OFF(○)を自由に設定できます（例：2・4拍だけONにして裏拍クリック）。再生前の4カウントや再生中の現在拍もこの4つの丸が順番に点灯します。">クリック4拍</button>・<button type="button" class="help-term" data-term="表記ランプ（音｜度・両方ON可）" data-tip="『音（音名：C, D, E…）』『度（度数：R, 3, 5, ♭7, 8…）』をそれぞれON/OFFできます。両方ONにすると指板上の丸に音名＋度数が上下2段で同時表示されます（設定パネルのチェックと連動）。">音｜度</button>・<button type="button" class="help-term" data-term="表示ランプ（次・C・S）" data-tip="指板ガイドのON/OFFを明暗で常時表示し、クリックで直接切替できます。次＝次を表示（残像アニメーション発射→着地発光）、C＝コードトーン、S＝スケールトーン。">次・C・S</button>・<button type="button" class="help-term" data-term="ループ（数｜R｜新）＆ステップ（3×1〜3×5ミニドット）" data-tip="『数』は残りループ回数のカウントダウン、『R』でループON/OFF、『新』で新譜ループON/OFF（RがONの時のみ有効）。右端のミニドットはステップ練習（1〜5段）のインジケータ兼ON/OFFスイッチで、再生中は現在周回の列が光ります。">数｜R｜新・ステップ</button> を操作できます。
+          ネオンバー直下の演奏コントロールで <button type="button" class="help-term" data-term="再生・停止・戻る（Spaceキー対応）" data-tip="『再生』は再生専用（先頭からは4拍カウント後にスタート、途中停止からの再開時はカウント無し）。『停止』でその場に停止（停止中にもう一度押すと先頭待機へ）、『戻る』で1小節目頭へ戻ります。">再生・停止・戻る</button>・<button type="button" class="help-term" data-term="新譜ボタン（独立アクセント色）" data-tip="現在の条件のまま新しいパターン・コード進行を即座に生成します（シャッフル袋方式で全パターンが均等に出現）。">新譜</button>・<button type="button" class="help-term" data-term="BPMスライダー" data-tip="45〜140 BPMの範囲でテンポをリアルタイムに変更できます（演奏中の変更にも対応）。">BPM</button>・<button type="button" class="help-term" data-term="クリック（カウント）インジケータ（● ● ● ●）" data-tip="1〜4拍の丸を個別にクリックしてON(●)／OFF(○)を自由に設定できます（例：2・4拍だけONにして裏拍クリック）。再生前の4カウントや再生中の現在拍もこの4つの丸が順番に点灯します。">クリック4拍</button>・<button type="button" class="help-term" data-term="表記ランプ（音｜度・両方ON可）" data-tip="『音（音名：C, D, E…）』『度（度数：R, 3, 5, ♭7, 8…）』をそれぞれON/OFFできます。両方ONにすると指板上の丸に音名＋度数が上下2段で同時表示されます（設定パネルのチェックと連動）。">音｜度</button>・<button type="button" class="help-term" data-term="表示ランプ（次・C・S）" data-tip="指板ガイドのON/OFFを明暗で常時表示し、クリックで直接切替できます。次＝次を表示（次の音に箒星の尾が現れ、短くなって吸収・発光）、C＝コードトーン、S＝スケールトーン。">次・C・S</button>・<button type="button" class="help-term" data-term="ループ（数｜R｜新）＆ステップ（3×1〜3×5ミニドット）" data-tip="『数』は残りループ回数のカウントダウン、『R』でループON/OFF、『新』で新譜ループON/OFF（RがONの時のみ有効）。右端のミニドットはステップ練習（1〜5段）のインジケータ兼ON/OFFスイッチで、再生中は現在周回の列が光ります。">数｜R｜新・ステップ</button> を操作できます。
         </li>
         <li>
           五線譜上の<strong>ネオン情報バー</strong>は「今、何の練習をしているか」だけに特化して色分け表示します（長い場合は自動で流れ、マウスを乗せると一時停止）：<br />
@@ -394,7 +394,7 @@
     </div>
   </div>
 
-  <script src="courses.js?v=83"></script>
-  <script src="app.js?v=83"></script>
+  <script src="courses.js?v=84"></script>
+  <script src="app.js?v=84"></script>
 </body>
 </html>

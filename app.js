@@ -3478,89 +3478,110 @@ function renderFretboard(now) {
         : (state.dot.visible ? { x: state.dot.x, y: state.dot.y } : pt);
       const fromCol = prevEv ? STRINGS[prevEv.stringIdx].color : (state.dot.color || col);
 
-      // (a) Launch Animated Afterimage Comet from previous position -> arrives at `pt` at exact attack beat!
-      const dist = Math.hypot(pt.x - fromPt.x, pt.y - fromPt.y);
-      if (dist > 6) {
-        const ctrlX = (fromPt.x + pt.x) * 0.5;
-        const ctrlY = Math.min(fromPt.y, pt.y) - Math.min(26, 8 + dist * 0.085);
-        const bezPt = (t) => {
-          const u = 1 - t;
-          return {
-            x: u * u * fromPt.x + 2 * u * t * ctrlX + t * t * pt.x,
-            y: u * u * fromPt.y + 2 * u * t * ctrlY + t * t * pt.y,
-          };
-        };
+      // (a) Comet-Tail Absorption Animation on the Upcoming Note:
+      //     A glowing comet tail appears attached to the next note `pt` (stretching back toward the previous note,
+      //     or gracefully from upper-left on same-fret repeats), then shrinks smoothly into `pt` and gets absorbed
+      //     right at the exact attack beat!
+      const drawCometTailInto = (targetPt, originPt, targetCol) => {
+        const remain = Math.max(0, Math.min(1, Math.pow(1 - progress, 1.15)));
+        if (remain <= 0.02) return;
 
-        const eased = 1 - Math.pow(1 - progress, 1.45);
-        const tailStart = Math.max(0, eased - 0.58);
-        const segSteps = 12;
-        const pHead = bezPt(eased);
-        const pTail = bezPt(tailStart);
+        const rawDx = originPt.x - targetPt.x;
+        const rawDy = originPt.y - targetPt.y;
+        const rawDist = Math.hypot(rawDx, rawDy);
 
-        // Luminous gradient ribbon trail
-        fretCtx.save();
-        const ribbonGrad = fretCtx.createLinearGradient(pTail.x, pTail.y, pHead.x, pHead.y);
-        ribbonGrad.addColorStop(0, hexAlpha(fromCol, 0.04));
-        ribbonGrad.addColorStop(0.55, hexAlpha(col, 0.42));
-        ribbonGrad.addColorStop(1, hexAlpha(col, 0.92));
-        fretCtx.strokeStyle = ribbonGrad;
-        fretCtx.lineWidth = 4.2;
-        fretCtx.lineCap = 'round';
-        fretCtx.beginPath();
-        for (let k = 0; k <= segSteps; k++) {
-          const tk = tailStart + ((eased - tailStart) * k) / segSteps;
-          const pk = bezPt(tk);
-          if (k === 0) fretCtx.moveTo(pk.x, pk.y);
-          else fretCtx.lineTo(pk.x, pk.y);
+        // Direction unit vector pointing FROM targetPt OUTWARD along the comet's tail
+        let ux;
+        let uy;
+        let fullLen;
+        if (rawDist > 8) {
+          ux = rawDx / rawDist;
+          uy = rawDy / rawDist;
+          fullLen = Math.min(rawDist * 0.92, Math.max(52, neckW * 0.24));
+        } else {
+          // Same-fret repeat: sleek diagonal comet tail gracefully retracting into the fret
+          const ang = -Math.PI * 0.72;
+          ux = Math.cos(ang);
+          uy = Math.sin(ang);
+          fullLen = 58;
         }
-        fretCtx.stroke();
 
-        // Graduated afterimage orbs trailing behind the moving projectile
-        const ghostCount = 6;
-        for (let g = ghostCount; g >= 1; g--) {
-          const tg = eased - g * 0.075;
-          if (tg < 0) continue;
-          const gp = bezPt(tg);
-          const frac = 1 - g / (ghostCount + 1);
-          const gr = 3.2 + frac * 6.4;
+        const curLen = Math.max(4, fullLen * remain);
+        const tailX = targetPt.x + ux * curLen;
+        const tailY = targetPt.y + uy * curLen;
+        // Slight graceful comet arc perpendicular to tail direction
+        const nx = -uy;
+        const ny = ux;
+        const curveSign = ny <= 0 ? 1 : -1;
+        const arcLift = Math.min(16, curLen * 0.14) * curveSign;
+        const midX = (targetPt.x + tailX) * 0.5 + nx * arcLift;
+        const midY = (targetPt.y + tailY) * 0.5 + ny * arcLift;
+
+        fretCtx.save();
+
+        // Outer luminous comet tail plume (wide at target absorption mouth -> tapers to sharp glowing tip!)
+        const baseHalfW = (7.5 + progress * 3.0) * (0.45 + 0.55 * remain);
+        const outerGrad = fretCtx.createLinearGradient(targetPt.x, targetPt.y, tailX, tailY);
+        outerGrad.addColorStop(0, hexAlpha(targetCol, 0.78));
+        outerGrad.addColorStop(0.35, hexAlpha(targetCol, 0.44));
+        outerGrad.addColorStop(0.75, hexAlpha(targetCol, 0.16));
+        outerGrad.addColorStop(1, hexAlpha(targetCol, 0.0));
+
+        fretCtx.beginPath();
+        fretCtx.moveTo(targetPt.x + nx * baseHalfW, targetPt.y + ny * baseHalfW);
+        fretCtx.quadraticCurveTo(midX + nx * (baseHalfW * 0.42), midY + ny * (baseHalfW * 0.42), tailX, tailY);
+        fretCtx.quadraticCurveTo(midX - nx * (baseHalfW * 0.42), midY - ny * (baseHalfW * 0.42), targetPt.x - nx * baseHalfW, targetPt.y - ny * baseHalfW);
+        fretCtx.closePath();
+        fretCtx.fillStyle = outerGrad;
+        fretCtx.fill();
+
+        // Inner bright white-hot comet core tail (slimmer, crisper spine shrinking into target)
+        const innerHalfW = Math.max(1.8, baseHalfW * 0.44);
+        const innerGrad = fretCtx.createLinearGradient(targetPt.x, targetPt.y, tailX, tailY);
+        innerGrad.addColorStop(0, hexAlpha('#ffffff', 0.92));
+        innerGrad.addColorStop(0.45, hexAlpha(targetCol, 0.68));
+        innerGrad.addColorStop(1, hexAlpha('#ffffff', 0.0));
+
+        fretCtx.beginPath();
+        fretCtx.moveTo(targetPt.x + nx * innerHalfW, targetPt.y + ny * innerHalfW);
+        fretCtx.quadraticCurveTo(midX + nx * (innerHalfW * 0.35), midY + ny * (innerHalfW * 0.35), tailX, tailY);
+        fretCtx.quadraticCurveTo(midX - nx * (innerHalfW * 0.35), midY - ny * (innerHalfW * 0.35), targetPt.x - nx * innerHalfW, targetPt.y - ny * innerHalfW);
+        fretCtx.closePath();
+        fretCtx.fillStyle = innerGrad;
+        fretCtx.fill();
+
+        // Stardust flecks streaming down the shortening tail into the target note!
+        const sparkCount = 4;
+        for (let sp = 1; sp <= sparkCount; sp++) {
+          const tSp = (sp / (sparkCount + 1)) * 0.92;
+          const uSp = 1 - tSp;
+          const sx = uSp * uSp * targetPt.x + 2 * uSp * tSp * midX + tSp * tSp * tailX;
+          const sy = uSp * uSp * targetPt.y + 2 * uSp * tSp * midY + tSp * tSp * tailY;
+          const sr = Math.max(1.1, (1 - tSp) * 2.8 * remain);
           fretCtx.beginPath();
-          fretCtx.arc(gp.x, gp.y, gr, 0, Math.PI * 2);
-          fretCtx.fillStyle = hexAlpha(col, 0.14 + frac * 0.42);
+          fretCtx.arc(sx, sy, sr, 0, Math.PI * 2);
+          fretCtx.fillStyle = hexAlpha('#ffffff', (1 - tSp) * 0.78);
           fretCtx.fill();
         }
 
-        // Bright flying head orb arriving right on target at beat attack!
+        // Energized absorption core brightening inside the next note as the tail retracts!
+        const coreR = 4.2 + progress * 6.5;
         fretCtx.beginPath();
-        fretCtx.arc(pHead.x, pHead.y, 11.5, 0, Math.PI * 2);
-        fretCtx.fillStyle = hexAlpha(col, 0.30);
+        fretCtx.arc(targetPt.x, targetPt.y, coreR, 0, Math.PI * 2);
+        fretCtx.fillStyle = hexAlpha('#ffffff', 0.25 + progress * 0.45);
         fretCtx.fill();
-        fretCtx.beginPath();
-        fretCtx.arc(pHead.x, pHead.y, 6.8, 0, Math.PI * 2);
-        fretCtx.fillStyle = '#ffffff';
-        fretCtx.fill();
-        fretCtx.lineWidth = 2.0;
-        fretCtx.strokeStyle = col;
-        fretCtx.stroke();
         fretCtx.restore();
-      } else {
-        // Same-fret repeat: energized converging halo pulsing into arrival
-        fretCtx.save();
-        const convR = 26 - progress * 12;
-        fretCtx.beginPath();
-        fretCtx.arc(pt.x, pt.y, convR, 0, Math.PI * 2);
-        fretCtx.strokeStyle = hexAlpha(col, 0.25 + progress * 0.65);
-        fretCtx.lineWidth = 2.6;
-        fretCtx.stroke();
-        fretCtx.restore();
-      }
+      };
+
+      drawCometTailInto(pt, fromPt, col);
 
       // (b) Destination Target Ring + 「次」 label (exact same timing as before!)
-      const ringR = 24 - closeness * 10;
+      const ringR = 22 - closeness * 8.5;
       const drawLookaheadTarget = (tPt, tCol, showTag) => {
         fretCtx.save();
         fretCtx.beginPath();
         fretCtx.arc(tPt.x, tPt.y, 13.5, 0, Math.PI * 2);
-        fretCtx.fillStyle = hexAlpha(tCol, 0.14 + closeness * 0.28);
+        fretCtx.fillStyle = hexAlpha(tCol, 0.14 + closeness * 0.30);
         fretCtx.fill();
 
         fretCtx.beginPath();
@@ -3582,11 +3603,12 @@ function renderFretboard(now) {
         fretCtx.restore();
       };
 
-      // If upcoming is a double-stop, connect both target positions with a preview brace!
+      // If upcoming is a double-stop, draw comet tail & preview brace for companion note too!
       if (upcoming.extraNotes && upcoming.extraNotes.length > 0) {
         for (const ex of upcoming.extraNotes) {
           const ePt = getFretXY(ex.stringIdx, ex.fret);
           const eCol = STRINGS[ex.stringIdx].color;
+          drawCometTailInto(ePt, fromPt, eCol);
           fretCtx.save();
           fretCtx.strokeStyle = hexAlpha('#f59e0b', 0.38 + closeness * 0.4);
           fretCtx.lineWidth = 2.0;
