@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Bass-roll — 4弦ベース 楽譜×指板 動的ビジュアライザー</title>
-  <link rel="stylesheet" href="style.css?v=40" />
+  <link rel="stylesheet" href="style.css?v=41" />
 </head>
 <body>
   <div class="container">
@@ -56,11 +56,45 @@
             </label>
 
             <div id="stepSettingsBody" class="step-settings-body is-inactive">
-              <select id="stepPatternSelect" class="select-input step-pattern-select" aria-label="ステップ段階の選択" title="練習の段階パターンを選択（2ステップの2つは指板ガイドON/OFFの違い）">
-                <option value="3step" selected>譜面ー指板ガイドー演奏</option>
-                <option value="2fret">指板ガイドー演奏</option>
-                <option value="2read">譜面ー演奏</option>
-              </select>
+              <!-- Configurable 3x3 / 3x2 Step Matrix (Row1=譜読み, Row2=指板, Row3=発音; final step audio is always fixed ON!) -->
+              <div id="stepMatrixWrap" class="step-matrix-wrap" aria-label="ステップ段階マトリクス">
+                <div class="step-count-toggle" role="group" aria-label="ステップ数切替">
+                  <button id="btnStepCount2" type="button" class="step-count-btn" data-step-count="2" title="2ステップ（1→2周・2周目は発音固定）">2段</button>
+                  <button id="btnStepCount3" type="button" class="step-count-btn active" data-step-count="3" title="3ステップ（1→2→3周・3周目は発音固定）">3段</button>
+                </div>
+                <table id="stepMatrixTable" class="step-matrix-table" aria-label="ステップごとのガイド設定">
+                  <thead>
+                    <tr>
+                      <th scope="col" class="sm-corner">ステップ</th>
+                      <th scope="col" class="sm-col-head" data-step-col="0">1</th>
+                      <th scope="col" class="sm-col-head" data-step-col="1">2</th>
+                      <th id="stepColHead2" scope="col" class="sm-col-head" data-step-col="2">3</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <th scope="row" class="sm-row-head sm-row-score">譜読み</th>
+                      <td data-step-col="0"><button id="stepCell_score_0" type="button" class="sm-cell sm-cell-score is-on" data-row="score" data-col="0" aria-pressed="true" title="1周目の譜読み表示 ON/OFF（OFFで五線譜を薄く伏せて暗譜確認）">●</button></td>
+                      <td data-step-col="1"><button id="stepCell_score_1" type="button" class="sm-cell sm-cell-score is-on" data-row="score" data-col="1" aria-pressed="true" title="2周目の譜読み表示 ON/OFF（OFFで五線譜を薄く伏せて暗譜確認）">●</button></td>
+                      <td id="stepTd_score_2" data-step-col="2"><button id="stepCell_score_2" type="button" class="sm-cell sm-cell-score is-on" data-row="score" data-col="2" aria-pressed="true" title="3周目の譜読み表示 ON/OFF（OFFで五線譜を薄く伏せて暗譜確認）">●</button></td>
+                    </tr>
+                    <tr>
+                      <th scope="row" class="sm-row-head sm-row-fret">指板</th>
+                      <td data-step-col="0"><button id="stepCell_fret_0" type="button" class="sm-cell sm-cell-fret" data-row="fret" data-col="0" aria-pressed="false" title="1周目の指板ガイド ON/OFF">○</button></td>
+                      <td data-step-col="1"><button id="stepCell_fret_1" type="button" class="sm-cell sm-cell-fret is-on" data-row="fret" data-col="1" aria-pressed="true" title="2周目の指板ガイド ON/OFF">●</button></td>
+                      <td id="stepTd_fret_2" data-step-col="2"><button id="stepCell_fret_2" type="button" class="sm-cell sm-cell-fret is-on" data-row="fret" data-col="2" aria-pressed="true" title="3周目の指板ガイド ON/OFF">●</button></td>
+                    </tr>
+                    <tr>
+                      <th scope="row" class="sm-row-head sm-row-audio">発音</th>
+                      <td data-step-col="0"><button id="stepCell_audio_0" type="button" class="sm-cell sm-cell-audio" data-row="audio" data-col="0" aria-pressed="false" title="1周目のベース発音 ON/OFF">○</button></td>
+                      <td data-step-col="1"><button id="stepCell_audio_1" type="button" class="sm-cell sm-cell-audio" data-row="audio" data-col="1" aria-pressed="false" title="2周目のベース発音 ON/OFF（2段設定時は最終周のため固定ON）">○</button></td>
+                      <td id="stepTd_audio_2" data-step-col="2"><button id="stepCell_audio_2" type="button" class="sm-cell sm-cell-audio is-on is-locked" data-row="audio" data-col="2" aria-pressed="true" disabled title="最終ステップの発音は必ずONで固定です">◉</button></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="step-scopes-col">
 
               <!-- Mode 1: Single-Bar Practice (Exclusive with Full-Song Practice) -->
               <div id="stepScopeSingleBox" class="step-scope-box is-active-scope" title="指定した1小節だけを繰り返しステップ練習します（選択中は通し練習が無効）">
@@ -107,6 +141,7 @@
                   <span class="step-unit-text">回繰り返す</span>
                 </div>
               </div>
+              </div>
             </div>
           </div>
         </div>
@@ -124,12 +159,12 @@
             </label>
           </div>
 
-          <div id="metroGroup" class="mini-group" role="group" aria-label="クリックプリセット" title="4拍クリックの定番プリセット（演奏画面の4つの丸で各拍を自由にON/OFFできます）">
+          <div id="metroGroup" class="mini-group drawer-click-group" role="group" aria-label="クリック各拍ON/OFFスイッチ" title="1〜4拍を個別にON(●)／OFF(○)切替できます（演奏画面の4つの丸と連動）">
             <span class="param-label">クリック</span>
-            <button id="btnClickPresetAll" type="button" class="click-preset-btn" data-click-preset="all">全拍</button>
-            <button id="btnClickPreset13" type="button" class="click-preset-btn" data-click-preset="13">1・3拍</button>
-            <button id="btnClickPreset24" type="button" class="click-preset-btn" data-click-preset="24">2・4拍</button>
-            <button id="btnClickPresetOff" type="button" class="click-preset-btn" data-click-preset="off">無</button>
+            <button id="btnDrawerClickBeat0" type="button" class="drawer-click-btn is-on" data-beat="0" aria-pressed="true" title="1拍目クリック ON/OFF">1 ●</button>
+            <button id="btnDrawerClickBeat1" type="button" class="drawer-click-btn is-on" data-beat="1" aria-pressed="true" title="2拍目クリック ON/OFF">2 ●</button>
+            <button id="btnDrawerClickBeat2" type="button" class="drawer-click-btn is-on" data-beat="2" aria-pressed="true" title="3拍目クリック ON/OFF">3 ●</button>
+            <button id="btnDrawerClickBeat3" type="button" class="drawer-click-btn is-on" data-beat="3" aria-pressed="true" title="4拍目クリック ON/OFF">4 ●</button>
           </div>
 
           <div class="mini-group fret-label-group" role="group" aria-label="指板の表記（両方ON可）" title="指板上の丸に『音名』『度数』を表示（両方チェックで上下2段の同時表示にも対応／演奏画面の 音・度 ランプと連動）">
@@ -216,7 +251,7 @@
           <button id="btnClickBeat3" type="button" class="click-beat-dot is-on" data-beat="3" aria-pressed="true" title="4拍目クリック ON/OFF">●</button>
         </div>
 
-        <!-- Performance-Stage Indicators: 音|度 + 次|C|S Lamps + Loop State -->
+        <!-- Performance-Stage Indicators & Switches: 音|度 + 次|C|S + 数|R|新 + 3x3(3x2) Step Matrix Switch -->
         <div class="stage-indicators-right">
           <div id="labelIndicators" class="guide-indicators" role="group" aria-label="音名・度数インジケータ（両方ON可）" title="明暗でON/OFFを表示（クリックで直接切替・両方ONで2段同時表示）：音＝音名、度＝度数">
             <button id="indNote" type="button" class="guide-lamp guide-lamp-note is-on" aria-pressed="true" title="音名表示（C, D, E…）ON/OFF">音</button>
@@ -227,7 +262,31 @@
             <button id="indChord" type="button" class="guide-lamp guide-lamp-chord is-on" aria-pressed="true" title="コードトーン表示 ON/OFF">C</button>
             <button id="indScale" type="button" class="guide-lamp guide-lamp-scale is-on" aria-pressed="true" title="スケールトーン表示 ON/OFF">S</button>
           </div>
-          <span id="loopStatusBadge" class="loop-status-badge" aria-live="polite" title="現在のループ／ステップ状態">ループ 1/8</span>
+          <div id="loopIndicators" class="guide-indicators loop-indicators" role="group" aria-label="ループ残り回数とON/OFFスイッチ" title="左の数字＝残り回数カウントダウン、R＝ループON/OFF、新＝新譜ループON/OFF（RがONの時のみ有効）">
+            <span id="loopCountNum" class="loop-count-num" aria-live="polite" title="残りループ回数（カウントダウン）">8</span>
+            <button id="indLoopR" type="button" class="guide-lamp guide-lamp-loop is-on" aria-pressed="true" title="ループ再生（Repeat）ON/OFF">R</button>
+            <button id="indLoopNew" type="button" class="guide-lamp guide-lamp-regen" aria-pressed="false" title="新譜ループ ON/OFF（RがONの時のみ有効）">新</button>
+          </div>
+          <button id="indStepMatrix" type="button" class="step-mini-switch" aria-pressed="false" title="ステップ練習 ON/OFF（3×3／3×2ミニドット：上から 譜読み・指板・発音、左から 1・2・3周目）">
+            <span id="stepCountNum" class="step-count-num hidden" aria-hidden="true">3</span>
+            <span id="stepMiniGrid" class="step-mini-grid cols-3" aria-hidden="true">
+              <span id="indStepCol0" class="sm-mini-col" data-mini-col="0">
+                <i id="indStepDot_score_0" class="sm-mini-dot dot-score is-on"></i>
+                <i id="indStepDot_fret_0" class="sm-mini-dot dot-fret"></i>
+                <i id="indStepDot_audio_0" class="sm-mini-dot dot-audio"></i>
+              </span>
+              <span id="indStepCol1" class="sm-mini-col" data-mini-col="1">
+                <i id="indStepDot_score_1" class="sm-mini-dot dot-score is-on"></i>
+                <i id="indStepDot_fret_1" class="sm-mini-dot dot-fret is-on"></i>
+                <i id="indStepDot_audio_1" class="sm-mini-dot dot-audio"></i>
+              </span>
+              <span id="indStepCol2" class="sm-mini-col" data-mini-col="2">
+                <i id="indStepDot_score_2" class="sm-mini-dot dot-score is-on"></i>
+                <i id="indStepDot_fret_2" class="sm-mini-dot dot-fret is-on"></i>
+                <i id="indStepDot_audio_2" class="sm-mini-dot dot-audio is-on"></i>
+              </span>
+            </span>
+          </button>
         </div>
       </div>
 
@@ -281,7 +340,7 @@
       </div>
       <ol class="help-list help-steps">
         <li>
-          最上部の<strong>コース選択プルダウン</strong>を切り替えると、自動で設定パネルが開きます（同じコースのまま条件だけ変えたいときは、右隣の<strong>項目名／⚙ ▼</strong>をクリック）。3つのコース（<button type="button" class="help-term" data-term="基本コース（全24段階・4ステージ）" data-tip="開放弦→ルート基礎→R+5/8度→コードトーン→スケール→定番フォーム（4・4+4・ブルース12・起承結12・ABAC16・AABA32）を基礎ビート→シンコペ＆16ビート→上級ファンクまで段階習得できます。">基本コース</button>・<button type="button" class="help-term" data-term="ジャズコース（全18段階・4ステージ）" data-tip="II-V-I・循環・枯葉・ジャズブルース・Blue Bossaを、ルート＆コードトーン→アルペジオ＆ガイドトーン→4分／8分クロマチック＆囲い込み→9th・ロクリアン♮2・オルタード・裏コードまで段階習得できます。">ジャズコース</button>・<button type="button" class="help-term" data-term="クラシックコース（全5曲・固定キー）" data-tip="単音ソロ名曲集（歓喜の歌→アリア→カノン→バッハ無伴奏22小節／42小節）。音域に最適な固定キーで、指板が21F（おまけ42小節版のみ24F・最高音G4）へ自動拡張します。">クラシックコース</button>）・<strong>カリキュラム</strong>・<button type="button" class="help-term" data-term="キー（全24調）" data-tip="12メジャー＋12ナチュラルマイナーの24キーから選択できます。新譜ループ中もキーを維持するため、その調の指板位置を自然に覚えられます（クラシックコースは曲ごとの固定キー）。">キー（調）</button>・<button type="button" class="help-term" data-term="ステップ練習（ON/OFF・3段階プルダウン・単小節／通し練習）" data-tip="ONにすると『譜面ー指板ガイドー演奏』『指板ガイドー演奏』『譜面ー演奏』の3択から段階を選べます。『単小節』で指定小節を1/2/3/5/10回反復するか、『通し練習』で1/2/4小節づつ1/2/3/5/10回反復しながら最初から最後まで進むかを排他選択できます。">ステップ練習</button>・<button type="button" class="help-term" data-term="繰り返し・クリック・指板ガイド" data-tip="繰り返し（ループ無し／ループ／新譜ループ）、クリック（クリック無／1・3拍／2・4拍／全拍）、指板ガイド（先読み・コードトーン・スケールトーン・残像）を設定パネル内でまとめて調整できます。">繰り返し／クリック／ガイド</button>を選べます。
+          最上部の<strong>コース選択プルダウン</strong>を切り替えると、自動で設定パネルが開きます（同じコースのまま条件だけ変えたいときは、右隣の<strong>項目名／⚙ ▼</strong>をクリック）。3つのコース（<button type="button" class="help-term" data-term="基本コース（全24段階・4ステージ）" data-tip="開放弦→ルート基礎→R+5/8度→コードトーン→スケール→定番フォーム（4・4+4・ブルース12・起承結12・ABAC16・AABA32）を基礎ビート→シンコペ＆16ビート→上級ファンクまで段階習得できます。">基本コース</button>・<button type="button" class="help-term" data-term="ジャズコース（全18段階・4ステージ）" data-tip="II-V-I・循環・枯葉・ジャズブルース・Blue Bossaを、ルート＆コードトーン→アルペジオ＆ガイドトーン→4分／8分クロマチック＆囲い込み→9th・ロクリアン♮2・オルタード・裏コードまで段階習得できます。">ジャズコース</button>・<button type="button" class="help-term" data-term="クラシックコース（全5曲・固定キー）" data-tip="単音ソロ名曲集（歓喜の歌→アリア→カノン→バッハ無伴奏22小節／42小節）。音域に最適な固定キーで、指板が21F（おまけ42小節版のみ24F・最高音G4）へ自動拡張します。">クラシックコース</button>）・<strong>カリキュラム</strong>・<button type="button" class="help-term" data-term="キー（全24調）" data-tip="12メジャー＋12ナチュラルマイナーの24キーから選択できます。新譜ループ中もキーを維持するため、その調の指板位置を自然に覚えられます（クラシックコースは曲ごとの固定キー）。">キー（調）</button>・<button type="button" class="help-term" data-term="ステップ練習（3×3／3×2マトリクス・単小節／通し練習）" data-tip="2段／3段のステップごとに『譜読み』『指板』『発音』を個別にON/OFFできます（最終段の発音は必ずON固定）。譜読みをOFFにした周回は五線譜が薄く伏せられ暗譜・耳コピ確認ができます。『単小節』と『通し練習』は排他選択です。">ステップ練習</button>・<button type="button" class="help-term" data-term="繰り返し・クリック・指板ガイド" data-tip="ループ（ON/OFF）＋新譜（ループON時のみ有効）、クリック（1〜4拍の個別ON/OFFスイッチ）、指板表記（音名・度数・両方同時）やガイド（次を表示・コードトーン・スケールトーン）を設定パネルでまとめて調整できます。">繰り返し／クリック／ガイド</button>を選べます。
         </li>
         <li>
           設定パネルは<strong>「▶ 再生」を押すと自動で1行に畳まれる</strong>ため、小さな画面でもスクロール無しで五線譜と指板を広く見ながら演奏に集中できます。
@@ -290,7 +349,7 @@
           選んだコース・課題は次回開いたときに自動復元されます。クリアした課題は右上の <button type="button" class="help-term" data-term="履修済みチェック＆進捗カード" data-tip="『☐ 履修』ボタンで現在の課題を即チェックでき、プルダウン上にも ✓ が付きます。『📋』ボタンで全47段階の履修済みチェックカードを開き、進捗率の確認や任意課題へのジャンプができます。">履修チェック／進捗カード</button> で記録できます。
         </li>
         <li>
-          ネオンバー直下の演奏コントロールで <button type="button" class="help-term" data-term="再生・停止・戻る（Spaceキー対応）" data-tip="『再生』は再生専用（先頭からは4拍カウント後にスタート、途中停止からの再開時はカウント無し）。『停止』でその場に停止（停止中にもう一度押すと先頭待機へ）、『戻る』で1小節目頭へ戻ります。">再生・停止・戻る</button>・<button type="button" class="help-term" data-term="新譜ボタン（独立アクセント色）" data-tip="現在の条件のまま新しいパターン・コード進行を即座に生成します（シャッフル袋方式で全パターンが均等に出現）。">新譜</button>・<button type="button" class="help-term" data-term="BPMスライダー" data-tip="45〜140 BPMの範囲でテンポをリアルタイムに変更できます（演奏中の変更にも対応）。">BPM</button>・<button type="button" class="help-term" data-term="クリック（カウント）インジケータ（● ● ● ●）" data-tip="1〜4拍の丸を個別にクリックしてON(●)／OFF(○)を自由に設定できます（例：2・4拍だけONにして裏拍クリック）。再生前の4カウントや再生中の現在拍もこの4つの丸が順番に点灯します。">クリック4拍</button>・<button type="button" class="help-term" data-term="表記ランプ（音｜度・両方ON可）" data-tip="『音（音名：C, D, E…）』『度（度数：R, 3, 5, ♭7, 8…）』をそれぞれON/OFFできます。両方ONにすると指板上の丸に音名＋度数が上下2段で同時表示されます（設定パネルのチェックと連動）。">音｜度</button>・<button type="button" class="help-term" data-term="表示ランプ（次・C・S）＆ループ状態" data-tip="指板ガイドのON/OFFを明暗で常時表示し、クリックで直接切替できます。次＝次を表示（残像アニメーション発射→着地発光）、C＝コードトーン、S＝スケールトーン。右端でループ（ループON/OFF＋新譜ON/OFF）／ステップ状態も確認できます。">次・C・S／ループ</button> を操作できます。
+          ネオンバー直下の演奏コントロールで <button type="button" class="help-term" data-term="再生・停止・戻る（Spaceキー対応）" data-tip="『再生』は再生専用（先頭からは4拍カウント後にスタート、途中停止からの再開時はカウント無し）。『停止』でその場に停止（停止中にもう一度押すと先頭待機へ）、『戻る』で1小節目頭へ戻ります。">再生・停止・戻る</button>・<button type="button" class="help-term" data-term="新譜ボタン（独立アクセント色）" data-tip="現在の条件のまま新しいパターン・コード進行を即座に生成します（シャッフル袋方式で全パターンが均等に出現）。">新譜</button>・<button type="button" class="help-term" data-term="BPMスライダー" data-tip="45〜140 BPMの範囲でテンポをリアルタイムに変更できます（演奏中の変更にも対応）。">BPM</button>・<button type="button" class="help-term" data-term="クリック（カウント）インジケータ（● ● ● ●）" data-tip="1〜4拍の丸を個別にクリックしてON(●)／OFF(○)を自由に設定できます（例：2・4拍だけONにして裏拍クリック）。再生前の4カウントや再生中の現在拍もこの4つの丸が順番に点灯します。">クリック4拍</button>・<button type="button" class="help-term" data-term="表記ランプ（音｜度・両方ON可）" data-tip="『音（音名：C, D, E…）』『度（度数：R, 3, 5, ♭7, 8…）』をそれぞれON/OFFできます。両方ONにすると指板上の丸に音名＋度数が上下2段で同時表示されます（設定パネルのチェックと連動）。">音｜度</button>・<button type="button" class="help-term" data-term="表示ランプ（次・C・S）" data-tip="指板ガイドのON/OFFを明暗で常時表示し、クリックで直接切替できます。次＝次を表示（残像アニメーション発射→着地発光）、C＝コードトーン、S＝スケールトーン。">次・C・S</button>・<button type="button" class="help-term" data-term="ループ（数｜R｜新）＆ステップ（3×3ミニドット）" data-tip="『数』は残りループ回数のカウントダウン、『R』でループON/OFF、『新』で新譜ループON/OFF（RがONの時のみ有効）。右端の3×3（3×2）ミニドットはステップ練習のインジケータ兼ON/OFFスイッチで、再生中は現在周回の列が光ります。">数｜R｜新・ステップ</button> を操作できます。
         </li>
         <li>
           五線譜上の<strong>ネオン情報バー</strong>は「今、何の練習をしているか」だけに特化して色分け表示します（長い場合は自動で流れ、マウスを乗せると一時停止）：<br />
@@ -313,7 +372,7 @@
     </div>
   </div>
 
-  <script src="courses.js?v=80"></script>
-  <script src="app.js?v=80"></script>
+  <script src="courses.js?v=81"></script>
+  <script src="app.js?v=81"></script>
 </body>
 </html>
