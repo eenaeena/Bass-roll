@@ -3478,10 +3478,10 @@ function renderFretboard(now) {
         : (state.dot.visible ? { x: state.dot.x, y: state.dot.y } : pt);
       const fromCol = prevEv ? STRINGS[prevEv.stringIdx].color : (state.dot.color || col);
 
-      // (a) Distinct, Unmistakable Comet Tail on the Upcoming Note:
-      //     Uses a calm silver-white / ice-cyan comet palette (slate-indigo on light theme) and arcs clearly
-      //     off the horizontal string line so it NEVER blends into the yellow chord-tone triangle or vibrating string!
-      //     Appears abruptly at full length on the upcoming fret, then briskly retracts into the note and vanishes on beat.
+      // (a) Straight-Line Comet Tail on the Upcoming Note:
+      //     Points strictly along the shortest straight line from the previous note to the upcoming note
+      //     (no gravity arc!), using a calm silver-white comet palette (slate-blue on light theme) so it stays
+      //     cleanly readable over yellow chord polygons and strings without competing with the active note.
       const drawCometTailInto = (targetPt, originPt) => {
         const remain = Math.max(0, Math.min(1, 1 - Math.pow(progress, 1.45)));
         if (remain <= 0.03) return;
@@ -3490,34 +3490,20 @@ function renderFretboard(now) {
         const rawDy = originPt.y - targetPt.y;
         const rawDist = Math.hypot(rawDx, rawDy);
 
-        // Direction pointing outward from targetPt along the comet's tail:
-        // Always given a clear diagonal lift off the string so it never hides behind a vibrating string or polygon edge!
-        const preferDown = targetPt.y < (topPad + neckH * 0.34); // 1st string -> arc downward into neck; 2nd-4th -> arc upward
+        // Direction unit vector strictly along the shortest straight line back toward the previous note
         let ux;
         let uy;
         let fullLen;
         if (rawDist > 10) {
-          let dx = rawDx / rawDist;
-          let dy = rawDy / rawDist;
-          // If nearly horizontal (same string), tilt noticeably off the string line so the tail stands out cleanly!
-          if (Math.abs(dy) < 0.38) {
-            dy = preferDown ? 0.44 : -0.44;
-            const nLen = Math.hypot(dx, dy);
-            dx /= nLen;
-            dy /= nLen;
-          }
-          ux = dx;
-          uy = dy;
-          fullLen = Math.max(82, Math.min(rawDist * 0.82, 118));
+          ux = rawDx / rawDist;
+          uy = rawDy / rawDist;
+          fullLen = Math.max(78, Math.min(rawDist * 0.82, 118));
         } else {
-          // Same-fret repeat: clean diagonal comet tail pointing into the open fretboard interior
-          const toRight = targetPt.x < (neckLeft + neckW * 0.68);
-          const dxIn = toRight ? 0.82 : -0.82;
-          const dyIn = preferDown ? 0.57 : -0.57;
-          const lenIn = Math.hypot(dxIn, dyIn);
-          ux = dxIn / lenIn;
-          uy = dyIn / lenIn;
-          fullLen = 88;
+          // Same-fret repeat: straight along the string inward so open strings / high frets never clip
+          const toRight = targetPt.x < (neckLeft + neckW * 0.72);
+          ux = toRight ? 1 : -1;
+          uy = 0;
+          fullLen = 78;
         }
 
         const curLen = Math.max(10, fullLen * remain);
@@ -3525,16 +3511,11 @@ function renderFretboard(now) {
         const tailY = targetPt.y + uy * curLen;
         const nx = -uy;
         const ny = ux;
-        const curveSign = (preferDown ? (ny >= 0 ? 1 : -1) : (ny <= 0 ? 1 : -1));
-        const arcLift = Math.min(18, curLen * 0.19) * curveSign;
-        const midX = (targetPt.x + tailX) * 0.5 + nx * arcLift;
-        const midY = (targetPt.y + tailY) * 0.5 + ny * arcLift;
 
-        // Calm silver-cyan comet colors that contrast cleanly against yellow/amber/pink/green chord shapes
-        // without competing with the bright colored active dot!
+        // Calm silver-cyan comet colors contrasting cleanly against chord polygons & colored active dots
         const cometOuter = theme.isLight ? '#334155' : '#e0f2fe';
         const cometCore = theme.isLight ? '#0284c7' : '#ffffff';
-        const baseHalfW = 11.5 * (0.30 + 0.70 * remain);
+        const baseHalfW = 10.5 * (0.30 + 0.70 * remain);
         const peakAlpha = (theme.isLight ? 0.56 : 0.68) * (0.35 + 0.65 * remain);
 
         const tailGrad = fretCtx.createLinearGradient(targetPt.x, targetPt.y, tailX, tailY);
@@ -3544,26 +3525,26 @@ function renderFretboard(now) {
         tailGrad.addColorStop(1, hexAlpha(cometOuter, 0.0));
 
         fretCtx.save();
-        // Outer tapered comet plume
+        // Clean straight tapered comet wedge pointing strictly toward the previous note
         fretCtx.beginPath();
         fretCtx.moveTo(targetPt.x + nx * baseHalfW, targetPt.y + ny * baseHalfW);
-        fretCtx.quadraticCurveTo(midX + nx * (baseHalfW * 0.58), midY + ny * (baseHalfW * 0.58), tailX, tailY);
-        fretCtx.quadraticCurveTo(midX - nx * (baseHalfW * 0.58), midY - ny * (baseHalfW * 0.58), targetPt.x - nx * baseHalfW, targetPt.y - ny * baseHalfW);
+        fretCtx.lineTo(tailX, tailY);
+        fretCtx.lineTo(targetPt.x - nx * baseHalfW, targetPt.y - ny * baseHalfW);
         fretCtx.closePath();
         fretCtx.fillStyle = tailGrad;
         fretCtx.fill();
 
-        // Slim silver-white center streak so the comet tail silhouette reads instantly in peripheral vision
+        // Crisp straight silver-white center streak
         const spineGrad = fretCtx.createLinearGradient(targetPt.x, targetPt.y, tailX, tailY);
         spineGrad.addColorStop(0, hexAlpha(cometCore, Math.min(0.85, peakAlpha + 0.15)));
         spineGrad.addColorStop(0.62, hexAlpha(cometCore, peakAlpha * 0.42));
         spineGrad.addColorStop(1, hexAlpha(cometCore, 0.0));
         fretCtx.strokeStyle = spineGrad;
-        fretCtx.lineWidth = Math.max(1.4, 3.0 * remain);
+        fretCtx.lineWidth = Math.max(1.4, 2.8 * remain);
         fretCtx.lineCap = 'round';
         fretCtx.beginPath();
         fretCtx.moveTo(targetPt.x, targetPt.y);
-        fretCtx.quadraticCurveTo(midX, midY, tailX, tailY);
+        fretCtx.lineTo(tailX, tailY);
         fretCtx.stroke();
         fretCtx.restore();
       };
