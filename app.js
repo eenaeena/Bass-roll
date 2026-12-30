@@ -247,7 +247,10 @@ const state = {
   loopCount: 1,
   loopCompleted: false,
   metronome: true,
-  metroMode: 'all', // 'all' (1・2・3・4) | '13' (1拍・3拍) | '24' (2拍・4拍 ジャズ裏クリック)
+  metroMode: 'all', // Legacy alias synced to clickBeats
+  clickBeats: [true, true, true, true], // Per-beat customizable click ON/OFF for Beats 1..4!
+  activeIndicatorBeat: -1, // 0..3 during playback, -1 when stopped
+  indicatorCountNum: 0,    // 1..4 during 4-beat count-in, 0 otherwise
   stepEnabled: false,    // Step Practice master ON/OFF switch
   stepPattern: '3step',  // '3step' (譜面ー指板ガイドー演奏) | '2fret' (指板ガイドー演奏) | '2read' (譜面ー演奏)
   stepScope: 'single',   // 'single' (単小節練習) | 'full' (通し練習) — strictly mutually exclusive!
@@ -258,10 +261,10 @@ const state = {
   stepStartMeasure: 0,   // Active block start measure index (0-based)
   stepPhaseIdx: 0,       // Current phase index within active sequence
   stepSetCount: 1,       // Current set count (1..repeatTarget)
-  showLookahead: true,
-  showAllNotes: true, // Chord Tones (Triangle/Quad polygon + +5F thicker-string mirror)
-  showScaleTones: true, // Subtle background Scale Tones (7 notes of active key)
-  showTrail: false,
+  showLookahead: true,   // Unified "次を表示" (Next-note tag + launch afterimage comet -> illuminated landing!)
+  showAllNotes: true,    // Chord Tones (Triangle/Quad polygon + +5F thicker-string mirror)
+  showScaleTones: true,  // Subtle background Scale Tones (7 notes of active key)
+  showTrail: false,      // Legacy flag (merged into showLookahead "次を表示")
 
   events: [],
   chords: null,
@@ -542,6 +545,7 @@ function saveUserProgress() {
       difficulty: state.difficulty,
       keyScaleId: state.keyScaleId,
       jazzFocusId: state.jazzFocusId,
+      clickBeats: Array.isArray(state.clickBeats) ? state.clickBeats.slice(0, 4).map(Boolean) : [true, true, true, true],
     };
     localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(payload));
   } catch (_) {}
@@ -589,6 +593,10 @@ function loadUserProgress() {
     }
     if (saved.jazzFocusId) {
       state.jazzFocusId = resolveAnyJazzFocus(saved.jazzFocusId, state.difficulty);
+    }
+    if (Array.isArray(saved.clickBeats) && saved.clickBeats.length === 4) {
+      state.clickBeats = saved.clickBeats.map(Boolean);
+      syncLegacyMetroFromClickBeats();
     }
   } catch (_) {}
 }
@@ -1117,24 +1125,38 @@ function trimToSingleRound() {
 
 let neonFlashTimer = null;
 
-// External Loop Counter Badge (in the Control Block below Fretboard, NOT in Neon Bar!)
+// External Loop / Step Status Indicator (Always visible on Performance Strip, NOT in Neon Bar!)
 function updateLoopStatusBadge() {
   const el = document.getElementById('loopStatusBadge');
   if (!el) return;
-  if (state.loopMode === 'none' || isStepPracticeActive()) {
-    el.classList.add('hidden');
-    el.classList.remove('is-done');
-    el.textContent = '';
+  el.classList.remove('hidden', 'is-done', 'is-none', 'is-regen', 'is-step');
+
+  if (isStepPracticeActive()) {
+    const target = state.stepScope === 'single' ? state.stepSingleRepeat : state.stepFullRepeat;
+    if (state.loopCompleted) {
+      el.classList.add('is-done');
+      el.textContent = 'ステップ 完了';
+    } else {
+      el.classList.add('is-step');
+      el.textContent = `ステップ ${state.stepSetCount}/${target}回`;
+    }
     return;
   }
-  el.classList.remove('hidden');
-  const modeLabel = isRegenLoopActive() ? '新譜' : 'ループ';
+
+  if (state.loopMode === 'none') {
+    el.classList.add('is-none');
+    el.textContent = '1回';
+    return;
+  }
+
+  const isRegen = isRegenLoopActive();
+  const modeLabel = isRegen ? '新譜' : 'ループ';
   if (state.loopCompleted) {
     el.classList.add('is-done');
     el.textContent = `${modeLabel} ${state.loopMax}/${state.loopMax} 完了`;
   } else {
-    el.classList.remove('is-done');
-    el.textContent = `${state.loopCount} / ${state.loopMax}`;
+    if (isRegen) el.classList.add('is-regen');
+    el.textContent = `${modeLabel} ${state.loopCount}/${state.loopMax}`;
   }
 }
 
@@ -2554,7 +2576,10 @@ function triggerDotMove(stringIdx, fret, midi, alts, isRest, noteName = '', isMu
   }
 
   const beatMs = (60 / state.bpm) * 1000;
-  const animDur = Math.max(65, Math.min(150, beatMs * 0.24));
+  // When "次を表示" is ON, the flying afterimage already carried the eye to target -> lock immediately on beat!
+  const animDur = state.showLookahead
+    ? 28
+    : Math.max(65, Math.min(150, beatMs * 0.24));
 
   state.dot.visible = true;
   state.dot.isRest = false;
@@ -3066,98 +3091,169 @@ function renderFretboard(now) {
     }
   }
 
-  // 1) Visited history arcs & fading rings (hidden during Step Practice Phase ① 譜面のみ)
-  if (state.showTrail && showFretGuide) {
-    state.visitedHistory = state.visitedHistory.filter(v => now - v.createdAt < v.ttl);
-    for (const v of state.visitedHistory) {
-      const life = 1 - (now - v.createdAt) / v.ttl;
-      fretCtx.save();
-      const grad = fretCtx.createLinearGradient(v.fromX, v.fromY, v.toX, v.toY);
-      grad.addColorStop(0, hexAlpha(v.color, life * 0.12));
-      grad.addColorStop(1, hexAlpha(v.nextColor, life * 0.55));
-      fretCtx.strokeStyle = grad;
-      fretCtx.lineWidth = 3.2 * life + 1;
-      fretCtx.lineCap = 'round';
-      fretCtx.beginPath();
-      const midX = (v.fromX + v.toX) * 0.5;
-      const midY = (v.fromY + v.toY) * 0.5 - 10;
-      fretCtx.moveTo(v.fromX, v.fromY);
-      fretCtx.quadraticCurveTo(midX, midY, v.toX, v.toY);
-      fretCtx.stroke();
-
-      fretCtx.beginPath();
-      fretCtx.arc(v.fromX, v.fromY, 10 + (1 - life) * 2, 0, Math.PI * 2);
-      fretCtx.fillStyle = hexAlpha(v.color, life * 0.28);
-      fretCtx.fill();
-      fretCtx.lineWidth = 1.6;
-      fretCtx.strokeStyle = hexAlpha(v.color, life * 0.55);
-      fretCtx.stroke();
-      fretCtx.restore();
-    }
-
-    // 2) Glide afterimage blobs
-    state.trailBlobs = state.trailBlobs.filter(b => now - b.createdAt < b.ttl);
-    for (const b of state.trailBlobs) {
-      const life = 1 - (now - b.createdAt) / b.ttl;
-      fretCtx.save();
-      fretCtx.beginPath();
-      fretCtx.arc(b.x, b.y, 6 + life * 7, 0, Math.PI * 2);
-      fretCtx.fillStyle = hexAlpha(b.color, life * 0.42);
-      fretCtx.fill();
-      fretCtx.restore();
-    }
-  }
-
-  // 3) Lookahead Next-Note Cue (初心者向け・ちょい前先読み — hidden in Step Phase ① 譜面のみ)
+  // 1) Unified 「次を表示」: Next-Note Tag + Launching Afterimage Comet Trail -> Illuminated Arrival!
+  //    (Replaces separate "先読み" + "残像" with one cohesive launch-and-land animation!)
   const activeDotText = state.dot.isMute ? '×' : formatFretLabel(state.dot.midi, state.dot.name).label;
   if (showFretGuide && state.showLookahead && state.isPlaying && !state.isCountingIn && state.events.length > 0) {
     const lookaheadBeats = 0.85;
     const sbLook = stepActiveFret ? getStepBlockBounds() : null;
     let upcoming = null;
+    let upcomingIdx = -1;
     let beatsUntil = Infinity;
-    for (const ev of state.events) {
+    for (let ei = 0; ei < state.events.length; ei++) {
+      const ev = state.events[ei];
       if (ev.isRest || ev.tieFromPrev || ev.isMute) continue;
       if (sbLook && (ev.startBeat < sbLook.startBeat - 0.001 || ev.startBeat >= sbLook.endBeat - 0.001)) continue;
       const diff = ev.startBeat - state.currentBeat;
-      if (diff > 0.02 && diff < beatsUntil) {
+      if (diff > 0.015 && diff < beatsUntil) {
         beatsUntil = diff;
         upcoming = ev;
+        upcomingIdx = ei;
       }
     }
+    let wrappedFromEnd = false;
     if ((!upcoming || beatsUntil > lookaheadBeats) && !stepActiveFret && state.loopMode === 'same') {
-      const firstNote = state.events.find(e => !e.isRest && !e.tieFromPrev && !e.isMute);
-      if (firstNote) {
+      const firstIdx = state.events.findIndex(e => !e.isRest && !e.tieFromPrev && !e.isMute);
+      if (firstIdx !== -1) {
+        const firstNote = state.events[firstIdx];
         const wrapDiff = (state.totalBeats - state.currentBeat) + firstNote.startBeat;
-        if (wrapDiff > 0.02 && wrapDiff < beatsUntil) {
+        if (wrapDiff > 0.015 && wrapDiff < beatsUntil) {
           beatsUntil = wrapDiff;
           upcoming = firstNote;
+          upcomingIdx = firstIdx;
+          wrappedFromEnd = true;
         }
       }
     }
 
     if (upcoming && beatsUntil <= lookaheadBeats) {
-      const closeness = 1 - (beatsUntil / lookaheadBeats);
+      // Determine launch origin (current sounded note position) & exact synchronized flight window
+      let prevEv = null;
+      if (wrappedFromEnd) {
+        for (let pi = state.events.length - 1; pi >= 0; pi--) {
+          const cand = state.events[pi];
+          if (!cand.isRest && !cand.tieFromPrev && !cand.isMute) { prevEv = cand; break; }
+        }
+      } else if (upcomingIdx > 0) {
+        for (let pi = upcomingIdx - 1; pi >= 0; pi--) {
+          const cand = state.events[pi];
+          if (!cand.isRest && !cand.tieFromPrev && !cand.isMute) { prevEv = cand; break; }
+        }
+      }
+
+      const gapBeats = prevEv
+        ? Math.max(0.18, wrappedFromEnd
+            ? (state.totalBeats - prevEv.startBeat) + upcoming.startBeat
+            : (upcoming.startBeat - prevEv.startBeat))
+        : lookaheadBeats;
+      const flightWindow = Math.min(lookaheadBeats, gapBeats);
+      const progress = Math.max(0, Math.min(1, 1 - (beatsUntil / flightWindow)));
+      const closeness = Math.max(0, Math.min(1, 1 - (beatsUntil / lookaheadBeats)));
+
       const pt = getFretXY(upcoming.stringIdx, upcoming.fret);
       const col = STRINGS[upcoming.stringIdx].color;
-      const ringR = 25 - closeness * 10;
+      const fromPt = prevEv
+        ? getFretXY(prevEv.stringIdx, prevEv.fret)
+        : (state.dot.visible ? { x: state.dot.x, y: state.dot.y } : pt);
+      const fromCol = prevEv ? STRINGS[prevEv.stringIdx].color : (state.dot.color || col);
 
+      // (a) Launch Animated Afterimage Comet from previous position -> arrives at `pt` at exact attack beat!
+      const dist = Math.hypot(pt.x - fromPt.x, pt.y - fromPt.y);
+      if (dist > 6) {
+        const ctrlX = (fromPt.x + pt.x) * 0.5;
+        const ctrlY = Math.min(fromPt.y, pt.y) - Math.min(26, 8 + dist * 0.085);
+        const bezPt = (t) => {
+          const u = 1 - t;
+          return {
+            x: u * u * fromPt.x + 2 * u * t * ctrlX + t * t * pt.x,
+            y: u * u * fromPt.y + 2 * u * t * ctrlY + t * t * pt.y,
+          };
+        };
+
+        const eased = 1 - Math.pow(1 - progress, 1.45);
+        const tailStart = Math.max(0, eased - 0.58);
+        const segSteps = 12;
+        const pHead = bezPt(eased);
+        const pTail = bezPt(tailStart);
+
+        // Luminous gradient ribbon trail
+        fretCtx.save();
+        const ribbonGrad = fretCtx.createLinearGradient(pTail.x, pTail.y, pHead.x, pHead.y);
+        ribbonGrad.addColorStop(0, hexAlpha(fromCol, 0.04));
+        ribbonGrad.addColorStop(0.55, hexAlpha(col, 0.42));
+        ribbonGrad.addColorStop(1, hexAlpha(col, 0.92));
+        fretCtx.strokeStyle = ribbonGrad;
+        fretCtx.lineWidth = 4.2;
+        fretCtx.lineCap = 'round';
+        fretCtx.beginPath();
+        for (let k = 0; k <= segSteps; k++) {
+          const tk = tailStart + ((eased - tailStart) * k) / segSteps;
+          const pk = bezPt(tk);
+          if (k === 0) fretCtx.moveTo(pk.x, pk.y);
+          else fretCtx.lineTo(pk.x, pk.y);
+        }
+        fretCtx.stroke();
+
+        // Graduated afterimage orbs trailing behind the moving projectile
+        const ghostCount = 6;
+        for (let g = ghostCount; g >= 1; g--) {
+          const tg = eased - g * 0.075;
+          if (tg < 0) continue;
+          const gp = bezPt(tg);
+          const frac = 1 - g / (ghostCount + 1);
+          const gr = 3.2 + frac * 6.4;
+          fretCtx.beginPath();
+          fretCtx.arc(gp.x, gp.y, gr, 0, Math.PI * 2);
+          fretCtx.fillStyle = hexAlpha(col, 0.14 + frac * 0.42);
+          fretCtx.fill();
+        }
+
+        // Bright flying head orb arriving right on target at beat attack!
+        fretCtx.beginPath();
+        fretCtx.arc(pHead.x, pHead.y, 11.5, 0, Math.PI * 2);
+        fretCtx.fillStyle = hexAlpha(col, 0.30);
+        fretCtx.fill();
+        fretCtx.beginPath();
+        fretCtx.arc(pHead.x, pHead.y, 6.8, 0, Math.PI * 2);
+        fretCtx.fillStyle = '#ffffff';
+        fretCtx.fill();
+        fretCtx.lineWidth = 2.0;
+        fretCtx.strokeStyle = col;
+        fretCtx.stroke();
+        fretCtx.restore();
+      } else {
+        // Same-fret repeat: energized converging halo pulsing into arrival
+        fretCtx.save();
+        const convR = 26 - progress * 12;
+        fretCtx.beginPath();
+        fretCtx.arc(pt.x, pt.y, convR, 0, Math.PI * 2);
+        fretCtx.strokeStyle = hexAlpha(col, 0.25 + progress * 0.65);
+        fretCtx.lineWidth = 2.6;
+        fretCtx.stroke();
+        fretCtx.restore();
+      }
+
+      // (b) Destination Target Ring + 「次」 label (exact same timing as before!)
+      const ringR = 24 - closeness * 10;
       const drawLookaheadTarget = (tPt, tCol, showTag) => {
         fretCtx.save();
         fretCtx.beginPath();
         fretCtx.arc(tPt.x, tPt.y, 13.5, 0, Math.PI * 2);
-        fretCtx.fillStyle = hexAlpha(tCol, 0.16 + closeness * 0.28);
+        fretCtx.fillStyle = hexAlpha(tCol, 0.14 + closeness * 0.28);
         fretCtx.fill();
 
         fretCtx.beginPath();
         fretCtx.arc(tPt.x, tPt.y, ringR, 0, Math.PI * 2);
         fretCtx.strokeStyle = hexAlpha(tCol, 0.45 + closeness * 0.5);
-        fretCtx.lineWidth = 2.2;
+        fretCtx.lineWidth = 2.0;
+        fretCtx.setLineDash([4, 3]);
         fretCtx.stroke();
+        fretCtx.setLineDash([]);
 
         if (showTag) {
           const tagY = Math.max(topPad + 9, tPt.y - 19);
           fretCtx.fillStyle = theme.isLight ? '#111827' : '#f9fafb';
-          fretCtx.font = '700 12px system-ui, sans-serif';
+          fretCtx.font = '800 12px system-ui, sans-serif';
           fretCtx.textAlign = 'center';
           fretCtx.textBaseline = 'middle';
           fretCtx.fillText('次', tPt.x, tagY);
@@ -3277,17 +3373,26 @@ function renderFretboard(now) {
       fretCtx.fillStyle = theme.isLight ? '#111827' : '#f9fafb';
       drawFretNoteText(fretCtx, '×', state.dot.x, state.dot.y, dotFontPx + 1.5, '800');
     } else {
+      // Luminous landing flash on attack arrival!
+      const glowLife = attackElapsed < 240 ? Math.max(0, 1 - attackElapsed / 240) : 0;
+      if (glowLife > 0) {
+        fretCtx.beginPath();
+        fretCtx.arc(state.dot.x, state.dot.y, r + 6 + (1 - glowLife) * 8, 0, Math.PI * 2);
+        fretCtx.fillStyle = hexAlpha('#ffffff', glowLife * 0.42);
+        fretCtx.fill();
+      }
+
       fretCtx.beginPath();
       fretCtx.arc(state.dot.x, state.dot.y, r + 5, 0, Math.PI * 2);
-      fretCtx.fillStyle = hexAlpha(dotColor, 0.28);
+      fretCtx.fillStyle = hexAlpha(dotColor, 0.28 + glowLife * 0.35);
       fretCtx.fill();
 
       fretCtx.beginPath();
       fretCtx.arc(state.dot.x, state.dot.y, r, 0, Math.PI * 2);
       fretCtx.fillStyle = dotColor;
       fretCtx.fill();
-      fretCtx.lineWidth = 2.2;
-      fretCtx.strokeStyle = theme.isLight ? '#ffffff' : '#0b0f19';
+      fretCtx.lineWidth = glowLife > 0 ? 2.8 : 2.2;
+      fretCtx.strokeStyle = glowLife > 0.25 ? '#ffffff' : (theme.isLight ? '#ffffff' : '#0b0f19');
       fretCtx.stroke();
 
       fretCtx.fillStyle = '#0b0f19';
@@ -3419,50 +3524,13 @@ function startPlayback(options = {}) {
 }
 
 function syncNeonRightCluster() {
-  const cluster = document.getElementById('neonRightCluster');
-  const ci = document.getElementById('countInPill');
-  if (!cluster) return;
-  const hasVisible = Boolean(ci && !ci.classList.contains('hidden'));
-  const wasHidden = cluster.classList.contains('hidden');
-  cluster.classList.toggle('hidden', !hasVisible);
-  if (wasHidden !== !hasVisible) {
-    updateNeonTickerMarquee();
-  }
+  // Neon Bar now stays 100% full-width pure musical meaning (Count-In uses the 4-beat Click Indicator below!).
 }
 
 function updateCountInUI(active, countNum = 1) {
-  const pill = document.getElementById('countInPill');
-  if (!pill) return;
-  if (!active) {
-    pill.classList.add('hidden');
-    pill.classList.remove('is-accent');
-    syncNeonRightCluster();
-    return;
-  }
-  const n = Math.max(1, Math.min(4, countNum));
-  pill.classList.remove('hidden');
-  pill.classList.toggle('is-accent', n === 1);
-  syncNeonRightCluster();
-
-  const lbl = document.getElementById('countInLabel');
-  if (lbl) {
-    lbl.textContent = isStepPracticeActive()
-      ? `ステップ ${getActiveStepPhase().short}`
-      : 'カウント';
-  }
-  const numEl = document.getElementById('countInNum');
-  if (numEl) numEl.textContent = String(n);
-
-  const dotsWrap = document.getElementById('countInDots');
-  if (dotsWrap && dotsWrap.children) {
-    for (let i = 0; i < dotsWrap.children.length; i++) {
-      const dot = dotsWrap.children[i];
-      const idx = i + 1;
-      dot.classList.toggle('filled', idx <= n);
-      dot.classList.toggle('accent', idx === 1 && idx <= n);
-      dot.classList.toggle('current', idx === n);
-    }
-  }
+  state.indicatorCountNum = active ? Math.max(1, Math.min(4, countNum)) : 0;
+  if (active) state.activeIndicatorBeat = -1;
+  updateClickIndicatorUI();
 }
 
 function pausePlayback() {
@@ -3473,6 +3541,7 @@ function pausePlayback() {
   } else {
     state.playOffsetBeats = state.currentBeat;
   }
+  state.activeIndicatorBeat = -1;
   updateCountInUI(false);
   stopActiveBassVoice();
   updatePlayButton();
@@ -3484,6 +3553,7 @@ function stopPlayback(options = {}) {
   state.isPlaying = false;
   state.isCountingIn = false;
   state.countInIsNextScore = false;
+  state.activeIndicatorBeat = -1;
   updateCountInUI(false);
   if (!keepCompletedBanner) {
     state.loopCompleted = false;
@@ -3803,15 +3873,12 @@ function tick(now) {
         const intBeat = Math.floor(beat);
         if (intBeat >= 0 && intBeat !== state.lastClickBeat && intBeat < state.totalBeats) {
           state.lastClickBeat = intBeat;
-          if (state.metronome) {
-            const beatInBar = intBeat % 4;
-            if (state.metroMode === '24') {
-              if (beatInBar === 1 || beatInBar === 3) playClick(true);
-            } else if (state.metroMode === '13') {
-              if (beatInBar === 0 || beatInBar === 2) playClick(beatInBar === 0);
-            } else {
-              playClick(beatInBar === 0);
-            }
+          const beatInBar = intBeat % 4;
+          state.activeIndicatorBeat = beatInBar;
+          updateClickIndicatorUI();
+          if (Array.isArray(state.clickBeats) && state.clickBeats[beatInBar]) {
+            const isBackbeatOnly = !state.clickBeats[0] && !state.clickBeats[2];
+            playClick(beatInBar === 0 || isBackbeatOnly, true);
           }
         }
 
@@ -4060,30 +4127,116 @@ function populateJazzFocusSelect() {
   sel.value = state.jazzFocusId;
 }
 
-function updateMetroRadioUI() {
-  const choice = !state.metronome
-    ? 'off'
-    : (state.metroMode === '13' || state.metroMode === '24' ? state.metroMode : 'all');
-  const map = {
-    off: document.getElementById('radMetroOff'),
-    '13': document.getElementById('radMetro13'),
-    '24': document.getElementById('radMetro24'),
-    all: document.getElementById('radMetroAll'),
+function syncLegacyMetroFromClickBeats() {
+  const cb = Array.isArray(state.clickBeats) && state.clickBeats.length === 4
+    ? state.clickBeats
+    : [true, true, true, true];
+  state.clickBeats = cb.map(Boolean);
+  const anyOn = state.clickBeats.some(Boolean);
+  state.metronome = anyOn;
+  const sig = state.clickBeats.map(b => (b ? '1' : '0')).join('');
+  if (sig === '1010') state.metroMode = '13';
+  else if (sig === '0101') state.metroMode = '24';
+  else state.metroMode = 'all';
+}
+
+function updateClickIndicatorUI() {
+  syncLegacyMetroFromClickBeats();
+  const group = document.getElementById('clickBeatIndicator');
+  const inCount = state.indicatorCountNum > 0;
+  if (group) group.classList.toggle('is-countin', inCount);
+
+  for (let i = 0; i < 4; i++) {
+    const btn = document.getElementById(`btnClickBeat${i}`);
+    if (!btn) continue;
+    const isOn = Boolean(state.clickBeats[i]);
+    const isBeatNow = !inCount && state.isPlaying && state.activeIndicatorBeat === i;
+    const isCountFilled = inCount && (i + 1) <= state.indicatorCountNum;
+    const isCountCur = inCount && (i + 1) === state.indicatorCountNum;
+
+    btn.textContent = isOn ? '●' : '○';
+    btn.setAttribute('aria-pressed', String(isOn));
+    btn.classList.toggle('is-on', isOn);
+    btn.classList.toggle('is-off', !isOn);
+    btn.classList.toggle('is-beat-now', isBeatNow);
+    btn.classList.toggle('is-accent', i === 0);
+    btn.classList.toggle('is-countin-filled', isCountFilled);
+    btn.classList.toggle('is-countin-current', isCountCur);
+  }
+
+  // Sync quick preset buttons inside Settings Drawer
+  const sig = state.clickBeats.map(b => (b ? '1' : '0')).join('');
+  const presetMap = {
+    btnClickPresetAll: sig === '1111',
+    btnClickPreset13: sig === '1010',
+    btnClickPreset24: sig === '0101',
+    btnClickPresetOff: sig === '0000',
   };
-  Object.entries(map).forEach(([k, el]) => {
-    if (el) el.checked = (k === choice);
+  Object.entries(presetMap).forEach(([id, active]) => {
+    const el = document.getElementById(id);
+    if (el) el.classList.toggle('active', active);
   });
+}
+
+function updateMetroRadioUI() {
+  updateClickIndicatorUI();
+}
+
+function toggleClickBeat(beatIdx) {
+  const i = Number(beatIdx);
+  if (i < 0 || i > 3) return;
+  if (!Array.isArray(state.clickBeats) || state.clickBeats.length !== 4) {
+    state.clickBeats = [true, true, true, true];
+  }
+  state.clickBeats[i] = !state.clickBeats[i];
+  syncLegacyMetroFromClickBeats();
+  saveUserProgress();
+  updateClickIndicatorUI();
 }
 
 function handleMetroChoice(choice) {
   if (choice === 'off') {
-    state.metronome = false;
+    state.clickBeats = [false, false, false, false];
+  } else if (choice === '13') {
+    state.clickBeats = [true, false, true, false];
+  } else if (choice === '24') {
+    state.clickBeats = [false, true, false, true];
   } else {
-    state.metronome = true;
-    state.metroMode = (choice === '13' || choice === '24') ? choice : 'all';
+    state.clickBeats = [true, true, true, true];
   }
-  updateMetroRadioUI();
-  updateSettingsSummaryBar();
+  syncLegacyMetroFromClickBeats();
+  saveUserProgress();
+  updateClickIndicatorUI();
+}
+
+function updateGuideIndicatorsUI() {
+  const syncPair = (lampId, chkId, active) => {
+    const lamp = document.getElementById(lampId);
+    if (lamp) {
+      lamp.classList.toggle('is-on', Boolean(active));
+      lamp.setAttribute('aria-pressed', String(Boolean(active)));
+    }
+    const chk = document.getElementById(chkId);
+    if (chk) chk.checked = Boolean(active);
+  };
+  syncPair('indNext', 'chkLookahead', state.showLookahead);
+  syncPair('indChord', 'chkAllNotes', state.showAllNotes);
+  syncPair('indScale', 'chkScaleTones', state.showScaleTones);
+}
+
+function setShowLookahead(enabled) {
+  state.showLookahead = Boolean(enabled);
+  updateGuideIndicatorsUI();
+}
+
+function setShowAllNotes(enabled) {
+  state.showAllNotes = Boolean(enabled);
+  updateGuideIndicatorsUI();
+}
+
+function setShowScaleTones(enabled) {
+  state.showScaleTones = Boolean(enabled);
+  updateGuideIndicatorsUI();
 }
 
 function updateMotifButtons() {
@@ -4276,18 +4429,19 @@ if (jazzFocusSelectEl) {
   });
 }
 
+// 4-Beat Click & Count-In Indicator direct toggles + Drawer Quick Presets
+for (let i = 0; i < 4; i++) {
+  const btn = document.getElementById(`btnClickBeat${i}`);
+  if (btn) btn.addEventListener('click', () => toggleClickBeat(i));
+}
 [
-  ['radMetroOff', 'off'],
-  ['radMetro13', '13'],
-  ['radMetro24', '24'],
-  ['radMetroAll', 'all'],
+  ['btnClickPresetAll', 'all'],
+  ['btnClickPreset13', '13'],
+  ['btnClickPreset24', '24'],
+  ['btnClickPresetOff', 'off'],
 ].forEach(([id, choice]) => {
   const el = document.getElementById(id);
-  if (el) {
-    el.addEventListener('change', (e) => {
-      if (e.target.checked) handleMetroChoice(choice);
-    });
-  }
+  if (el) el.addEventListener('click', () => handleMetroChoice(choice));
 });
 
 document.getElementById('keySelect').addEventListener('change', (e) => {
@@ -4510,13 +4664,16 @@ if (stepFullRepSelEl) {
   stepFullRepSelEl.addEventListener('change', (e) => handleStepFullRepeatChange(e.target.value));
 }
 
-document.getElementById('chkLookahead').addEventListener('change', e => state.showLookahead = e.target.checked);
-document.getElementById('chkAllNotes').addEventListener('change', e => state.showAllNotes = e.target.checked);
-document.getElementById('chkScaleTones').addEventListener('change', e => state.showScaleTones = e.target.checked);
-document.getElementById('chkTrail').addEventListener('change', e => {
-  state.showTrail = e.target.checked;
-  if (!state.showTrail) { state.trailBlobs = []; state.visitedHistory = []; }
-});
+document.getElementById('chkLookahead').addEventListener('change', e => setShowLookahead(e.target.checked));
+document.getElementById('chkAllNotes').addEventListener('change', e => setShowAllNotes(e.target.checked));
+document.getElementById('chkScaleTones').addEventListener('change', e => setShowScaleTones(e.target.checked));
+
+const indNextEl = document.getElementById('indNext');
+if (indNextEl) indNextEl.addEventListener('click', () => setShowLookahead(!state.showLookahead));
+const indChordEl = document.getElementById('indChord');
+if (indChordEl) indChordEl.addEventListener('click', () => setShowAllNotes(!state.showAllNotes));
+const indScaleEl = document.getElementById('indScale');
+if (indScaleEl) indScaleEl.addEventListener('click', () => setShowScaleTones(!state.showScaleTones));
 
 window.addEventListener('resize', () => {
   updateNeonTickerMarquee();
@@ -4557,6 +4714,7 @@ renderCourseTabs();
 renderItemControls();
 updateMetroRadioUI();
 updateFretLabelRadioUI();
+updateGuideIndicatorsUI();
 updateStepPracticeUI();
 updateContextControlsUI();
 generateScore();

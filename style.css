@@ -257,8 +257,8 @@ body {
 .loop-status-badge {
   display: inline-flex;
   align-items: center;
-  padding: 1px 7px;
-  border-radius: 999px;
+  padding: 2px 8px;
+  border-radius: 5px;
   font-size: 11px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
@@ -266,6 +266,34 @@ body {
   color: var(--primary);
   border: 1px solid color-mix(in srgb, var(--primary) 45%, transparent);
   white-space: nowrap;
+}
+
+.loop-status-badge.is-none {
+  background: var(--surface);
+  color: var(--muted);
+  border-color: var(--border);
+}
+
+.loop-status-badge.is-regen {
+  background: rgba(168, 85, 247, 0.20);
+  color: #c084fc;
+  border-color: rgba(192, 132, 252, 0.55);
+}
+
+[data-theme="light"] .loop-status-badge.is-regen {
+  color: #7e22ce;
+  background: rgba(168, 85, 247, 0.14);
+}
+
+.loop-status-badge.is-step {
+  background: rgba(16, 185, 129, 0.20);
+  color: #34d399;
+  border-color: #10b981;
+}
+
+[data-theme="light"] .loop-status-badge.is-step {
+  color: #047857;
+  background: rgba(16, 185, 129, 0.14);
 }
 
 .loop-status-badge.is-done {
@@ -875,8 +903,195 @@ body {
   padding: 4px 8px;
 }
 
-.transport-strip .loop-status-badge {
+/* Always-Visible 4-Beat Click & Count-In Indicator (● ON / ○ OFF per beat) */
+.click-indicator-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border-radius: 7px;
+  background: var(--group-bg);
+  border: 1.5px solid var(--group-border);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.click-indicator-group.is-countin {
+  border-color: #f59e0b;
+  box-shadow: 0 0 10px rgba(245, 158, 11, 0.35);
+}
+
+.click-beat-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1.5px solid var(--group-border);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  transition: transform 0.1s ease, background 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease, color 0.12s ease;
+}
+
+.click-beat-dot:hover {
+  border-color: var(--primary);
+  transform: scale(1.08);
+}
+
+.click-beat-dot.is-on {
+  background: color-mix(in srgb, var(--primary) 24%, var(--card));
+  border-color: var(--primary);
+  color: #60a5fa;
+}
+
+[data-theme="light"] .click-beat-dot.is-on {
+  color: #2563eb;
+}
+
+.click-beat-dot.is-off {
+  opacity: 0.58;
+}
+
+.click-beat-dot.is-beat-now {
+  transform: scale(1.18);
+  border-color: #38bdf8;
+  background: #38bdf8;
+  color: #0b0f19;
+  opacity: 1;
+  box-shadow: 0 0 9px rgba(56, 189, 248, 0.85);
+}
+
+.click-beat-dot.is-beat-now.is-accent {
+  border-color: #fb7185;
+  background: #f43f5e;
+  color: #ffffff;
+  box-shadow: 0 0 10px rgba(244, 63, 94, 0.85);
+}
+
+.click-beat-dot.is-countin-filled {
+  opacity: 1;
+  border-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.28);
+  color: #fbbf24;
+}
+
+.click-beat-dot.is-countin-current {
+  transform: scale(1.22);
+  border-color: #fde047;
+  background: #f59e0b;
+  color: #0b0f19;
+  box-shadow: 0 0 12px rgba(251, 191, 36, 0.95);
+}
+
+.click-beat-dot.is-countin-current.is-accent {
+  border-color: #fda4af;
+  background: #ef4444;
+  color: #ffffff;
+  box-shadow: 0 0 12px rgba(239, 68, 68, 0.95);
+}
+
+.click-preset-btn {
+  border: 1px solid var(--group-border);
+  border-radius: 5px;
+  background: var(--card);
+  color: var(--fg);
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.click-preset-btn:hover {
+  border-color: var(--primary);
+}
+
+.click-preset-btn.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-fg);
+}
+
+/* Performance-Stage Right Indicators: 次 / C / S Lamps + Loop Status */
+.stage-indicators-right {
   margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.guide-indicators {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 4px;
+  border-radius: 6px;
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+}
+
+.guide-lamp {
+  min-width: 24px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  opacity: 0.36;
+  transition: opacity 0.14s ease, background 0.14s ease, border-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.guide-lamp:hover {
+  opacity: 0.78;
+}
+
+.guide-lamp.is-on {
+  opacity: 1;
+}
+
+.guide-lamp-next.is-on {
+  background: rgba(52, 211, 153, 0.24);
+  border-color: #34d399;
+  color: #6ee7b7;
+  box-shadow: 0 0 6px rgba(52, 211, 153, 0.38);
+}
+
+[data-theme="light"] .guide-lamp-next.is-on {
+  background: rgba(16, 185, 129, 0.18);
+  color: #047857;
+}
+
+.guide-lamp-chord.is-on {
+  background: rgba(251, 191, 36, 0.24);
+  border-color: #fbbf24;
+  color: #fde68a;
+  box-shadow: 0 0 6px rgba(251, 191, 36, 0.38);
+}
+
+[data-theme="light"] .guide-lamp-chord.is-on {
+  background: rgba(217, 119, 6, 0.18);
+  color: #b45309;
+}
+
+.guide-lamp-scale.is-on {
+  background: rgba(56, 189, 248, 0.24);
+  border-color: #38bdf8;
+  color: #bae6fd;
+  box-shadow: 0 0 6px rgba(56, 189, 248, 0.38);
+}
+
+[data-theme="light"] .guide-lamp-scale.is-on {
+  background: rgba(2, 132, 199, 0.16);
+  color: #0369a1;
 }
 
 .transport-actions {
