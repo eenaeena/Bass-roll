@@ -3478,37 +3478,46 @@ function renderFretboard(now) {
         : (state.dot.visible ? { x: state.dot.x, y: state.dot.y } : pt);
       const fromCol = prevEv ? STRINGS[prevEv.stringIdx].color : (state.dot.color || col);
 
-      // (a) Clearly Readable Comet Tail on the Upcoming Note (abrupt appear -> briskly retracts & vanishes on beat):
-      //     Wide enough at the base (~note-circle diameter) so the tapered comet silhouette stays unmistakably visible
-      //     outside the chord/note circles, yet without harsh white flare so the active current note stays primary!
-      const drawCometTailInto = (targetPt, originPt, targetCol) => {
-        const remain = Math.max(0, Math.min(1, 1 - Math.pow(progress, 1.55)));
+      // (a) Distinct, Unmistakable Comet Tail on the Upcoming Note:
+      //     Uses a calm silver-white / ice-cyan comet palette (slate-indigo on light theme) and arcs clearly
+      //     off the horizontal string line so it NEVER blends into the yellow chord-tone triangle or vibrating string!
+      //     Appears abruptly at full length on the upcoming fret, then briskly retracts into the note and vanishes on beat.
+      const drawCometTailInto = (targetPt, originPt) => {
+        const remain = Math.max(0, Math.min(1, 1 - Math.pow(progress, 1.45)));
         if (remain <= 0.03) return;
 
         const rawDx = originPt.x - targetPt.x;
         const rawDy = originPt.y - targetPt.y;
         const rawDist = Math.hypot(rawDx, rawDy);
 
-        // Direction unit vector pointing outward from targetPt:
-        // - Moving note: points back toward previous note
-        // - Same-fret repeat: points cleanly inward along the fretboard (never clipped off top/left edge!)
+        // Direction pointing outward from targetPt along the comet's tail:
+        // Always given a clear diagonal lift off the string so it never hides behind a vibrating string or polygon edge!
+        const preferDown = targetPt.y < (topPad + neckH * 0.34); // 1st string -> arc downward into neck; 2nd-4th -> arc upward
         let ux;
         let uy;
         let fullLen;
         if (rawDist > 10) {
-          ux = rawDx / rawDist;
-          uy = rawDy / rawDist;
-          fullLen = Math.max(76, Math.min(rawDist * 0.85, 125));
+          let dx = rawDx / rawDist;
+          let dy = rawDy / rawDist;
+          // If nearly horizontal (same string), tilt noticeably off the string line so the tail stands out cleanly!
+          if (Math.abs(dy) < 0.38) {
+            dy = preferDown ? 0.44 : -0.44;
+            const nLen = Math.hypot(dx, dy);
+            dx /= nLen;
+            dy /= nLen;
+          }
+          ux = dx;
+          uy = dy;
+          fullLen = Math.max(82, Math.min(rawDist * 0.82, 118));
         } else {
-          // Aim toward the interior of the neck so open strings (0F) and 1st/4th strings never clip!
-          const toRight = targetPt.x < (neckLeft + neckW * 0.72);
-          const toDown = targetPt.y < (topPad + neckH * 0.5);
-          const dxIn = toRight ? 0.94 : -0.94;
-          const dyIn = toDown ? 0.34 : -0.34;
+          // Same-fret repeat: clean diagonal comet tail pointing into the open fretboard interior
+          const toRight = targetPt.x < (neckLeft + neckW * 0.68);
+          const dxIn = toRight ? 0.82 : -0.82;
+          const dyIn = preferDown ? 0.57 : -0.57;
           const lenIn = Math.hypot(dxIn, dyIn);
           ux = dxIn / lenIn;
           uy = dyIn / lenIn;
-          fullLen = 84;
+          fullLen = 88;
         }
 
         const curLen = Math.max(10, fullLen * remain);
@@ -3516,37 +3525,50 @@ function renderFretboard(now) {
         const tailY = targetPt.y + uy * curLen;
         const nx = -uy;
         const ny = ux;
-        const curveSign = (targetPt.y < topPad + neckH * 0.5) ? (ny >= 0 ? 1 : -1) : (ny <= 0 ? 1 : -1);
-        const arcLift = Math.min(13, curLen * 0.12) * curveSign;
+        const curveSign = (preferDown ? (ny >= 0 ? 1 : -1) : (ny <= 0 ? 1 : -1));
+        const arcLift = Math.min(18, curLen * 0.19) * curveSign;
         const midX = (targetPt.x + tailX) * 0.5 + nx * arcLift;
         const midY = (targetPt.y + tailY) * 0.5 + ny * arcLift;
 
-        // Bold comet-tail plume: matches the note-circle width at the mouth (~25px) and tapers smoothly to a point
-        const baseHalfW = 12.5 * (0.35 + 0.65 * remain);
-        const peakAlpha = (theme.isLight ? 0.72 : 0.78) * (0.42 + 0.58 * remain);
+        // Calm silver-cyan comet colors that contrast cleanly against yellow/amber/pink/green chord shapes
+        // without competing with the bright colored active dot!
+        const cometOuter = theme.isLight ? '#334155' : '#e0f2fe';
+        const cometCore = theme.isLight ? '#0284c7' : '#ffffff';
+        const baseHalfW = 11.5 * (0.30 + 0.70 * remain);
+        const peakAlpha = (theme.isLight ? 0.56 : 0.68) * (0.35 + 0.65 * remain);
+
         const tailGrad = fretCtx.createLinearGradient(targetPt.x, targetPt.y, tailX, tailY);
-        tailGrad.addColorStop(0, hexAlpha(targetCol, peakAlpha));
-        tailGrad.addColorStop(0.55, hexAlpha(targetCol, peakAlpha * 0.62));
-        tailGrad.addColorStop(0.88, hexAlpha(targetCol, peakAlpha * 0.22));
-        tailGrad.addColorStop(1, hexAlpha(targetCol, 0.0));
+        tailGrad.addColorStop(0, hexAlpha(cometOuter, peakAlpha));
+        tailGrad.addColorStop(0.52, hexAlpha(cometOuter, peakAlpha * 0.56));
+        tailGrad.addColorStop(0.86, hexAlpha(cometOuter, peakAlpha * 0.18));
+        tailGrad.addColorStop(1, hexAlpha(cometOuter, 0.0));
 
         fretCtx.save();
+        // Outer tapered comet plume
         fretCtx.beginPath();
         fretCtx.moveTo(targetPt.x + nx * baseHalfW, targetPt.y + ny * baseHalfW);
-        fretCtx.quadraticCurveTo(midX + nx * (baseHalfW * 0.62), midY + ny * (baseHalfW * 0.62), tailX, tailY);
-        fretCtx.quadraticCurveTo(midX - nx * (baseHalfW * 0.62), midY - ny * (baseHalfW * 0.62), targetPt.x - nx * baseHalfW, targetPt.y - ny * baseHalfW);
+        fretCtx.quadraticCurveTo(midX + nx * (baseHalfW * 0.58), midY + ny * (baseHalfW * 0.58), tailX, tailY);
+        fretCtx.quadraticCurveTo(midX - nx * (baseHalfW * 0.58), midY - ny * (baseHalfW * 0.58), targetPt.x - nx * baseHalfW, targetPt.y - ny * baseHalfW);
         fretCtx.closePath();
         fretCtx.fillStyle = tailGrad;
         fretCtx.fill();
 
-        // Crisp subtle edge & center spine so the comet shape pops cleanly over dark wood, fret wires & chord polygons
-        fretCtx.strokeStyle = hexAlpha(targetCol, peakAlpha * 0.55);
-        fretCtx.lineWidth = 1.1;
+        // Slim silver-white center streak so the comet tail silhouette reads instantly in peripheral vision
+        const spineGrad = fretCtx.createLinearGradient(targetPt.x, targetPt.y, tailX, tailY);
+        spineGrad.addColorStop(0, hexAlpha(cometCore, Math.min(0.85, peakAlpha + 0.15)));
+        spineGrad.addColorStop(0.62, hexAlpha(cometCore, peakAlpha * 0.42));
+        spineGrad.addColorStop(1, hexAlpha(cometCore, 0.0));
+        fretCtx.strokeStyle = spineGrad;
+        fretCtx.lineWidth = Math.max(1.4, 3.0 * remain);
+        fretCtx.lineCap = 'round';
+        fretCtx.beginPath();
+        fretCtx.moveTo(targetPt.x, targetPt.y);
+        fretCtx.quadraticCurveTo(midX, midY, tailX, tailY);
         fretCtx.stroke();
         fretCtx.restore();
       };
 
-      drawCometTailInto(pt, fromPt, col);
+      drawCometTailInto(pt, fromPt);
 
       // (b) Understated Destination Marker + quiet 「次」 label (peripheral-vision weight only)
       const ringR = 17.0 - closeness * 3.5;
