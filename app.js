@@ -2207,7 +2207,7 @@ function renderStaff() {
   const activeIdx = findEventIndexAtBeat(state.currentBeat);
   const eighthBeamGroups = [];
   let curGroup = [];
-  const noteLabelY = h - 13;
+  const deferredNoteLabels = []; // Progressive note names drawn right below/above each notehead as playback advances!
 
   // Measure tightest horizontal spacing among visible notes/rests so noteheads & rests
   // ALWAYS keep a crisp breathing gap and never collide or stick together!
@@ -2447,56 +2447,68 @@ function renderStaff() {
       }
     }
 
-    // Note Name Label below the staff (stacked 2-row melody/bass labels for double-stops; skip full-chord tied continuation!)
-    if (isPoly && !ev.tieFromPrev) {
-      const bassNote = ev.extraNotes[0];
-      const bStrObj = STRINGS[bassNote.stringIdx];
-      const bTextColor = theme.isLight ? bStrObj.lightText : bStrObj.color;
-      const melLabel = ev.melodyTie ? `(${ev.info.name})` : ev.info.name;
-      const bassLabel = bassNote.info ? bassNote.info.name : '';
-      const isUltraDense = minGapPx < 15;
-      const fPx = isUltraDense ? 8.2 : 9.4;
-      staffCtx.save();
-      staffCtx.textAlign = 'center';
-      staffCtx.textBaseline = 'middle';
-      if (isCurrent) {
-        staffCtx.fillStyle = hexAlpha(strColor, theme.isLight ? 0.18 : 0.22);
-        staffCtx.beginPath();
-        const pillW = Math.max(melLabel.length, bassLabel.length) >= 2 ? 24 : 18;
-        if (staffCtx.roundRect) staffCtx.roundRect(x - pillW / 2, noteLabelY - 12, pillW, 23, 4.5);
-        else staffCtx.rect(x - pillW / 2, noteLabelY - 12, pillW, 23);
-        staffCtx.fill();
-      }
-      staffCtx.font = `${isCurrent ? '800' : '700'} ${fPx}px system-ui, sans-serif`;
-      staffCtx.fillStyle = isPast ? hexAlpha(theme.muted, 0.8) : (ev.melodyTie ? hexAlpha(strTextColor, 0.65) : strTextColor);
-      staffCtx.fillText(melLabel, x, noteLabelY - 5.5);
-      staffCtx.fillStyle = isPast ? hexAlpha(theme.muted, 0.8) : bTextColor;
-      staffCtx.fillText(bassLabel, x, noteLabelY + 5.5);
-      staffCtx.restore();
-    } else if (!ev.tieFromPrev) {
-      const labelText = ev.isMute ? '×' : ev.info.name;
+    // Progressive Note Name Label directly below (or above when stem points down) each notehead as reading advances!
+    // Keeps future unreached notes unlabeled so the player genuinely reads the staff first,
+    // then reveals each note name right on the notehead as the playhead arrives!
+    const inActiveStepScope = !stepActive || (ev.startBeat >= stepBounds.startBeat - 0.001 && ev.startBeat < stepBounds.endBeat - 0.001);
+    const isReachedForLabel = showStepStaff
+      && inActiveStepScope
+      && !state.isCountingIn
+      && (
+        (state.isPlaying && ev.startBeat <= state.currentBeat + 0.015)
+        || (!state.isPlaying && !state.inStandby && (isCurrent || ev.startBeat < state.currentBeat - 0.001))
+      );
+
+    if (isReachedForLabel && !ev.tieFromPrev) {
       const isUltraDense = minGapPx < 15;
       const isDense = ev.duration <= 0.26 || minGapPx < 21;
-      const baseFont = isUltraDense ? 8.5 : (isDense ? 9.8 : 11);
-      const activeFont = isUltraDense ? 9.5 : (isDense ? 10.8 : 12);
-      staffCtx.save();
-      staffCtx.textAlign = 'center';
-      staffCtx.textBaseline = 'middle';
-      if (isCurrent) {
-        staffCtx.fillStyle = hexAlpha(strColor, theme.isLight ? 0.22 : 0.26);
-        staffCtx.beginPath();
-        const pillW = labelText.length >= 2 ? (isUltraDense ? 16 : (isDense ? 20 : 24)) : (isUltraDense ? 13 : (isDense ? 15 : 18));
-        if (staffCtx.roundRect) staffCtx.roundRect(x - pillW / 2, noteLabelY - 8, pillW, 16, 4.5);
-        else staffCtx.rect(x - pillW / 2, noteLabelY - 8, pillW, 16);
-        staffCtx.fill();
-        staffCtx.fillStyle = strTextColor;
-        staffCtx.font = `800 ${activeFont}px system-ui, sans-serif`;
+      const preferBelow = isWhole ? true : !stemDown;
+      const belowY = botY + noteRy + 10.5;
+      const aboveY = topY - noteRy - 10.5;
+      let labelY = preferBelow ? belowY : aboveY;
+      if (preferBelow && belowY > h - 9) labelY = Math.max(25, aboveY);
+      else if (!preferBelow && aboveY < 25) labelY = Math.min(h - 9, belowY);
+      labelY = Math.max(24, Math.min(h - 9, labelY));
+
+      if (isPoly) {
+        const bassNote = ev.extraNotes[0];
+        const bStrObj = STRINGS[bassNote.stringIdx];
+        const bTextColor = theme.isLight ? bStrObj.lightText : bStrObj.color;
+        const melLabel = ev.melodyTie ? `(${ev.info.name})` : ev.info.name;
+        const bassLabel = bassNote.info ? bassNote.info.name : '';
+        deferredNoteLabels.push({
+          isPoly: true,
+          isCurrent,
+          isPast,
+          x,
+          y: Math.max(28, Math.min(h - 14, labelY)),
+          melLabel,
+          bassLabel,
+          strColor,
+          strTextColor,
+          bTextColor,
+          melodyTie: Boolean(ev.melodyTie),
+          fPx: isUltraDense ? 8.2 : 9.2,
+        });
       } else {
-        staffCtx.fillStyle = (isPast || ev.isMute) ? hexAlpha(theme.muted, 0.85) : strTextColor;
-        staffCtx.font = `700 ${baseFont}px system-ui, sans-serif`;
+        const labelText = ev.isMute ? '×' : ev.info.name;
+        deferredNoteLabels.push({
+          isPoly: false,
+          isCurrent,
+          isPast,
+          isMute: Boolean(ev.isMute),
+          x,
+          y: labelY,
+          labelText,
+          strColor,
+          strTextColor,
+          isUltraDense,
+          isDense,
+          fontPx: isCurrent
+            ? (isUltraDense ? 9.5 : (isDense ? 10.6 : 11.6))
+            : (isUltraDense ? 8.4 : (isDense ? 9.4 : 10.4)),
+        });
       }
-      staffCtx.fillText(labelText, x, noteLabelY);
-      staffCtx.restore();
     }
 
     // Stem & 8th/16th-note beaming (spans full vertical chord height for double-stops!)
@@ -2621,6 +2633,62 @@ function renderStaff() {
         staffCtx.textAlign = 'center';
         staffCtx.textBaseline = 'middle';
         staffCtx.fillText('3', (firstX + lastX) * 0.5, beamY + (stemDown ? 10 : -9));
+      }
+      staffCtx.restore();
+    }
+  }
+
+  // Draw progressive notehead labels on top of stems & beams (past notes first, active current note always crisp on top!)
+  if (deferredNoteLabels.length > 0) {
+    const orderedLabels = deferredNoteLabels.filter(l => !l.isCurrent).concat(deferredNoteLabels.filter(l => l.isCurrent));
+    const pillBaseBg = theme.isLight ? 'rgba(255, 255, 255, 0.90)' : 'rgba(15, 23, 42, 0.88)';
+    for (const lbl of orderedLabels) {
+      staffCtx.save();
+      staffCtx.textAlign = 'center';
+      staffCtx.textBaseline = 'middle';
+      if (lbl.isPoly) {
+        const pillW = Math.max(lbl.melLabel.length, lbl.bassLabel.length) >= 2 ? 22 : 17;
+        const pillH = 21;
+        staffCtx.fillStyle = pillBaseBg;
+        staffCtx.beginPath();
+        if (staffCtx.roundRect) staffCtx.roundRect(lbl.x - pillW / 2, lbl.y - pillH / 2, pillW, pillH, 4);
+        else staffCtx.rect(lbl.x - pillW / 2, lbl.y - pillH / 2, pillW, pillH);
+        staffCtx.fill();
+        if (lbl.isCurrent) {
+          staffCtx.fillStyle = hexAlpha(lbl.strColor, theme.isLight ? 0.22 : 0.28);
+          staffCtx.fill();
+          staffCtx.strokeStyle = hexAlpha(lbl.strColor, 0.85);
+          staffCtx.lineWidth = 1.1;
+          staffCtx.stroke();
+        }
+        staffCtx.font = `${lbl.isCurrent ? '800' : '700'} ${lbl.fPx}px system-ui, sans-serif`;
+        staffCtx.fillStyle = lbl.isCurrent ? lbl.strTextColor : (lbl.melodyTie ? hexAlpha(lbl.strTextColor, 0.65) : hexAlpha(lbl.strTextColor, 0.82));
+        staffCtx.fillText(lbl.melLabel, lbl.x, lbl.y - 5);
+        staffCtx.fillStyle = lbl.isCurrent ? lbl.bTextColor : hexAlpha(lbl.bTextColor, 0.82);
+        staffCtx.fillText(lbl.bassLabel, lbl.x, lbl.y + 5);
+      } else {
+        const pillW = lbl.labelText.length >= 2
+          ? (lbl.isUltraDense ? 16 : (lbl.isDense ? 19 : 23))
+          : (lbl.isUltraDense ? 12 : (lbl.isDense ? 14 : 17));
+        const pillH = lbl.isCurrent ? 15 : 13.5;
+        staffCtx.fillStyle = pillBaseBg;
+        staffCtx.beginPath();
+        if (staffCtx.roundRect) staffCtx.roundRect(lbl.x - pillW / 2, lbl.y - pillH / 2, pillW, pillH, 4);
+        else staffCtx.rect(lbl.x - pillW / 2, lbl.y - pillH / 2, pillW, pillH);
+        staffCtx.fill();
+        if (lbl.isCurrent) {
+          staffCtx.fillStyle = hexAlpha(lbl.strColor, theme.isLight ? 0.24 : 0.30);
+          staffCtx.fill();
+          staffCtx.strokeStyle = hexAlpha(lbl.strColor, 0.88);
+          staffCtx.lineWidth = 1.2;
+          staffCtx.stroke();
+          staffCtx.fillStyle = lbl.strTextColor;
+          staffCtx.font = `800 ${lbl.fontPx}px system-ui, sans-serif`;
+        } else {
+          staffCtx.fillStyle = lbl.isMute ? hexAlpha(theme.muted, 0.85) : hexAlpha(lbl.strTextColor, 0.82);
+          staffCtx.font = `700 ${lbl.fontPx}px system-ui, sans-serif`;
+        }
+        staffCtx.fillText(lbl.labelText, lbl.x, lbl.y + 0.5);
       }
       staffCtx.restore();
     }
