@@ -2823,29 +2823,44 @@ function drawFretCircleLabel(ctx, noteText, degreeText, x, y, circleR, baseSize 
     return;
   }
 
-  // Both ON: larger, highly legible 2-line stack (Top = Note Name, Bottom = Chord Degree)
-  const topBase = Math.max(9.2, baseSize * 0.94);
-  const topSize = noteText.length >= 2 ? Math.max(8.4, topBase - 0.9) : topBase;
-  const botBase = Math.max(8.6, baseSize * 0.86);
-  const botSize = degreeText.length >= 2 ? Math.max(7.8, botBase - 0.8) : botBase;
-  const topY = y - circleR * 0.34;
-  const botY = y + circleR * 0.38;
+  // Both ON: bold, oversized 2-line stack (Top = Note Name, Bottom = Chord Degree)
+  // Intentionally prioritizes instant readability from playing distance, even if characters slightly overhang the circle edge!
+  const topBase = Math.max(11.5, baseSize * 1.18);
+  const topSize = noteText.length >= 2 ? Math.max(10.5, topBase - 1.0) : topBase;
+  const botBase = Math.max(10.4, baseSize * 1.04);
+  const botSize = degreeText.length >= 2 ? Math.max(9.5, botBase - 0.9) : botBase;
+  const gapY = Math.max(circleR * 0.42, (topSize + botSize) * 0.255);
+  const topY = y - gapY;
+  const botY = y + gapY + 0.8;
 
   ctx.save();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+
+  const haloColor = opts.haloColor || null;
 
   if (opts.noteColor) ctx.fillStyle = opts.noteColor;
-  ctx.font = `${weight === '400' ? '600' : weight} ${topSize}px system-ui, sans-serif`;
+  ctx.font = `${weight === '400' ? '700' : '800'} ${topSize}px system-ui, sans-serif`;
+  if (haloColor) {
+    ctx.strokeStyle = haloColor;
+    ctx.lineWidth = 2.6;
+    ctx.strokeText(noteText, x, topY);
+  }
   ctx.fillText(noteText, x, topY);
 
   if (opts.degreeColor) {
     ctx.fillStyle = opts.degreeColor;
   } else {
-    ctx.globalAlpha = (ctx.globalAlpha || 1) * 0.90;
+    ctx.globalAlpha = (ctx.globalAlpha || 1) * 0.92;
   }
-  const botWeight = weight === '400' ? '600' : '800';
+  const botWeight = weight === '400' ? '700' : '800';
   ctx.font = `${botWeight} ${botSize}px system-ui, sans-serif`;
+  if (haloColor) {
+    ctx.strokeStyle = haloColor;
+    ctx.lineWidth = 2.4;
+    ctx.strokeText(degreeText, x, botY);
+  }
   ctx.fillText(degreeText, x, botY);
   ctx.restore();
 }
@@ -3260,7 +3275,8 @@ function renderFretboard(now) {
         fretCtx.fillStyle = theme.isLight ? 'rgba(30, 41, 59, 0.78)' : 'rgba(226, 232, 240, 0.80)';
         if (scaleDotR >= 6.4) {
           drawFretCircleLabel(fretCtx, lbl.note, lbl.degree, pt.x, pt.y, scaleDotR, scaleFontPx, '400', {
-            degreeColor: theme.isLight ? 'rgba(79, 70, 229, 0.82)' : 'rgba(196, 181, 253, 0.85)',
+            degreeColor: theme.isLight ? 'rgba(79, 70, 229, 0.88)' : 'rgba(196, 181, 253, 0.92)',
+            haloColor: theme.isLight ? 'rgba(248, 250, 252, 0.82)' : 'rgba(15, 23, 42, 0.82)',
           });
         }
         fretCtx.restore();
@@ -3347,7 +3363,8 @@ function renderFretboard(now) {
       fretCtx.setLineDash([]);
       fretCtx.fillStyle = theme.isLight ? hexAlpha('#0f172a', isRoot ? 0.95 : 0.86) : hexAlpha('#ffffff', isRoot ? 0.96 : 0.86);
       drawFretCircleLabel(fretCtx, lbl.note, lbl.degree, pt.x, pt.y, mr, mFont, isRoot ? '800' : '700', {
-        degreeColor: theme.isLight ? 'rgba(67, 56, 202, 0.92)' : 'rgba(221, 214, 254, 0.92)',
+        degreeColor: theme.isLight ? 'rgba(67, 56, 202, 0.95)' : 'rgba(221, 214, 254, 0.96)',
+        haloColor: theme.isLight ? 'rgba(248, 250, 252, 0.82)' : 'rgba(15, 23, 42, 0.84)',
       });
       fretCtx.restore();
     }
@@ -3372,7 +3389,8 @@ function renderFretboard(now) {
       fretCtx.stroke();
       fretCtx.fillStyle = theme.isLight ? '#0f172a' : '#ffffff';
       drawFretCircleLabel(fretCtx, lbl.note, lbl.degree, pt.x, pt.y, pr, pFont, '800', {
-        degreeColor: theme.isLight ? '#3730a3' : '#e9d5ff',
+        degreeColor: theme.isLight ? '#3730a3' : '#f3e8ff',
+        haloColor: theme.isLight ? 'rgba(248, 250, 252, 0.84)' : 'rgba(15, 23, 42, 0.86)',
       });
       fretCtx.restore();
     }
@@ -3623,7 +3641,7 @@ function renderFretboard(now) {
   if (showFretGuide && state.dot.visible) {
     const attackElapsed = now - state.dot.attackTime;
     const bounce = attackElapsed < 140 ? 1 + 0.22 * Math.sin((attackElapsed / 140) * Math.PI) : 1;
-    const dotBaseR = Math.max(10.5, (isDualLabel ? 17.6 : 14.5) * Math.max(0.76, fretScale));
+    const dotBaseR = Math.max(10.8, (isDualLabel ? 18.6 : 14.5) * Math.max(0.76, fretScale));
     const dotFontPx = Math.max(9.2, 13.2 * Math.max(0.74, fretScale));
     const r = dotBaseR * bounce;
     const dotColor = STRINGS[state.dot.stringIdx].color;
@@ -3667,7 +3685,8 @@ function renderFretboard(now) {
         fretCtx.fillStyle = '#0b0f19';
         drawFretCircleLabel(fretCtx, eLabels.note, eLabels.degree, ed.x, ed.y, er, dotFontPx, '800', {
           noteColor: '#0b0f19',
-          degreeColor: 'rgba(15, 23, 42, 0.80)',
+          degreeColor: 'rgba(15, 23, 42, 0.88)',
+          haloColor: hexAlpha(eCol, 0.72),
         });
         fretCtx.restore();
       }
@@ -3720,7 +3739,8 @@ function renderFretboard(now) {
       fretCtx.fillStyle = '#0b0f19';
       drawFretCircleLabel(fretCtx, activeDotLabels.note, activeDotLabels.degree, state.dot.x, state.dot.y, r, dotFontPx, '800', {
         noteColor: '#0b0f19',
-        degreeColor: 'rgba(15, 23, 42, 0.82)',
+        degreeColor: 'rgba(15, 23, 42, 0.88)',
+        haloColor: hexAlpha(dotColor, 0.72),
       });
     }
     fretCtx.restore();
