@@ -477,19 +477,21 @@ function shouldPlayStepAudio() {
 }
 
 function populateStepSingleBarSelect() {
-  const sel = document.getElementById('stepSingleBarSelect');
-  if (!sel) return;
   const totalM = Math.max(1, state.totalMeasures || 1);
   state.stepSingleBar = Math.max(0, Math.min(totalM - 1, state.stepSingleBar || 0));
-  sel.innerHTML = '';
-  for (let m = 0; m < totalM; m++) {
-    const opt = document.createElement('option');
-    opt.value = String(m);
-    opt.textContent = String(m + 1);
-    if (m === state.stepSingleBar) opt.selected = true;
-    sel.appendChild(opt);
+  for (const id of ['stepSingleBarSelect', 'indStepSingleBarSelect']) {
+    const sel = document.getElementById(id);
+    if (!sel) continue;
+    sel.innerHTML = '';
+    for (let m = 0; m < totalM; m++) {
+      const opt = document.createElement('option');
+      opt.value = String(m);
+      opt.textContent = String(m + 1);
+      if (m === state.stepSingleBar) opt.selected = true;
+      sel.appendChild(opt);
+    }
+    sel.value = String(state.stepSingleBar);
   }
-  sel.value = String(state.stepSingleBar);
 }
 
 function updateStepPracticeUI() {
@@ -589,6 +591,51 @@ function updateStepPracticeUI() {
       const rem = state.loopCompleted ? 0 : Math.max(1, target - state.stepSetCount + 1);
       stepCountNumEl.textContent = String(rem);
     }
+  }
+
+  // Performance-Stage Step Scope Indicator & Toggle: 単|[bar]×[rep]回  <->  通|[1,2,4]×[rep]回
+  const scopeInd = document.getElementById('stepScopeIndicator');
+  if (scopeInd) {
+    scopeInd.classList.toggle('is-on', active);
+    scopeInd.classList.toggle('is-off', !active);
+  }
+  const btnIndScope = document.getElementById('btnIndStepScope');
+  if (btnIndScope) {
+    btnIndScope.textContent = isSingle ? '単' : '通';
+    btnIndScope.disabled = !active;
+    btnIndScope.classList.toggle('is-on', active);
+    btnIndScope.classList.toggle('is-single', isSingle);
+    btnIndScope.classList.toggle('is-full', !isSingle);
+    btnIndScope.setAttribute('aria-pressed', String(active));
+    btnIndScope.title = active
+      ? (isSingle ? '現在：単小節を集中練習（クリックで『通：ステップ×通し練習』へ切替）' : '現在：ステップ×通し練習（クリックで『単：単小節を集中練習』へ切替）')
+      : 'ステップ練習をONにすると『単（単小節を集中練習）』⇔『通（ステップ×通し練習）』を切り替えられます';
+  }
+  const indSingleWrap = document.getElementById('indStepSingleWrap');
+  const indFullWrap = document.getElementById('indStepFullWrap');
+  if (indSingleWrap) indSingleWrap.classList.toggle('hidden', !isSingle);
+  if (indFullWrap) indFullWrap.classList.toggle('hidden', isSingle);
+
+  const indSingleBarSel = document.getElementById('indStepSingleBarSelect');
+  const indSingleRepSel = document.getElementById('indStepSingleRepeatSelect');
+  if (indSingleBarSel) {
+    if (indSingleBarSel.children.length !== totalM) populateStepSingleBarSelect();
+    indSingleBarSel.value = String(state.stepSingleBar);
+    indSingleBarSel.disabled = !active || !isSingle;
+  }
+  if (indSingleRepSel) {
+    indSingleRepSel.value = String(state.stepSingleRepeat);
+    indSingleRepSel.disabled = !active || !isSingle;
+  }
+  const indFullBarsSel = document.getElementById('indStepFullBarsSelect');
+  const indFullRepSel = document.getElementById('indStepFullRepeatSelect');
+  if (indFullBarsSel) {
+    indFullBarsSel.value = String(state.stepFullBars);
+    indFullBarsSel.disabled = !active || isSingle;
+  }
+  if (indFullRepSel) {
+    indFullRepSel.value = String(state.stepFullRepeat);
+    indFullRepSel.disabled = !active || isSingle;
   }
 
   // Mutually exclusive scope radios & sub-controls
@@ -5145,6 +5192,31 @@ if (stepFullBarsSelEl) {
 const stepFullRepSelEl = document.getElementById('stepFullRepeatSelect');
 if (stepFullRepSelEl) {
   stepFullRepSelEl.addEventListener('change', (e) => handleStepFullRepeatChange(e.target.value));
+}
+
+// Performance-Stage Step Scope Indicator & Toggle (単 ⇔ 通 + inline bar/repeat selects!)
+const btnIndStepScopeEl = document.getElementById('btnIndStepScope');
+if (btnIndStepScopeEl) {
+  btnIndStepScopeEl.addEventListener('click', () => {
+    if (!isStepPracticeActive()) return;
+    handleStepScopeChange(state.stepScope === 'single' ? 'full' : 'single');
+  });
+}
+const indStepSingleBarSelEl = document.getElementById('indStepSingleBarSelect');
+if (indStepSingleBarSelEl) {
+  indStepSingleBarSelEl.addEventListener('change', (e) => handleStepSingleBarChange(e.target.value));
+}
+const indStepSingleRepSelEl = document.getElementById('indStepSingleRepeatSelect');
+if (indStepSingleRepSelEl) {
+  indStepSingleRepSelEl.addEventListener('change', (e) => handleStepSingleRepeatChange(e.target.value));
+}
+const indStepFullBarsSelEl = document.getElementById('indStepFullBarsSelect');
+if (indStepFullBarsSelEl) {
+  indStepFullBarsSelEl.addEventListener('change', (e) => handleStepFullBarsChange(e.target.value));
+}
+const indStepFullRepSelEl = document.getElementById('indStepFullRepeatSelect');
+if (indStepFullRepSelEl) {
+  indStepFullRepSelEl.addEventListener('change', (e) => handleStepFullRepeatChange(e.target.value));
 }
 
 document.getElementById('chkLookahead').addEventListener('change', e => setShowLookahead(e.target.checked));

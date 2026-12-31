@@ -1214,7 +1214,13 @@ body {
   color: #0f766e;
 }
 
-/* Performance-Stage 3x3 / 3x2 Mini-Dot Step Practice Indicator & ON/OFF Switch */
+/* Performance-Stage Step Practice Group: 3x1..3x5 Mini-Dot Switch + 単/通 Scope Indicator */
+.step-stage-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .step-mini-switch {
   display: inline-flex;
   align-items: center;
@@ -1227,6 +1233,90 @@ body {
   cursor: pointer;
   opacity: 0.42;
   transition: opacity 0.15s ease, border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.step-scope-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 28px;
+  padding: 2px 6px 2px 3px;
+  border-radius: 6px;
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  transition: opacity 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.step-scope-indicator.is-off {
+  opacity: 0.40;
+}
+
+.step-scope-indicator.is-on {
+  opacity: 1;
+  border-color: rgba(16, 185, 129, 0.72);
+  background: rgba(16, 185, 129, 0.10);
+}
+
+.guide-lamp-scope {
+  min-width: 22px;
+  padding: 0 5px;
+}
+
+.guide-lamp-scope.is-on.is-single {
+  background: rgba(56, 189, 248, 0.24);
+  border-color: #38bdf8;
+  color: #bae6fd;
+  box-shadow: 0 0 6px rgba(56, 189, 248, 0.36);
+}
+
+[data-theme="light"] .guide-lamp-scope.is-on.is-single {
+  background: rgba(2, 132, 199, 0.16);
+  color: #0369a1;
+}
+
+.guide-lamp-scope.is-on.is-full {
+  background: rgba(16, 185, 129, 0.26);
+  border-color: #34d399;
+  color: #a7f3d0;
+  box-shadow: 0 0 6px rgba(16, 185, 129, 0.38);
+}
+
+[data-theme="light"] .guide-lamp-scope.is-on.is-full {
+  background: rgba(16, 185, 129, 0.18);
+  color: #047857;
+}
+
+.ind-step-params {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.ind-step-select {
+  appearance: auto;
+  border: 1px solid var(--group-border);
+  border-radius: 4px;
+  background: var(--card);
+  color: var(--fg);
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  padding: 1px 2px;
+  height: 20px;
+  cursor: pointer;
+  outline: none;
+}
+
+.ind-step-select:disabled {
+  cursor: not-allowed;
+}
+
+.ind-step-sep,
+.ind-step-unit {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--label-fg);
+  user-select: none;
 }
 
 .step-mini-switch:hover {
