@@ -1343,7 +1343,7 @@ function updateLoopStatusBadge() {
     btnNew.setAttribute('aria-pressed', String(isRegenOn));
     btnNew.title = isFixed
       ? '原曲固定スコアでは新譜ループは使用できません'
-      : (!isLoopOn ? 'R（ループ）をONにすると有効になります' : '新譜ループ ON/OFF（1周ごとに同じキーで新譜へ更新）');
+      : (!isLoopOn ? '「ル」（ループ）をONにすると有効になります' : '新譜ループ ON/OFF（1周ごとに同じキーで新譜へ更新）');
   }
 }
 
@@ -2823,28 +2823,28 @@ function drawFretCircleLabel(ctx, noteText, degreeText, x, y, circleR, baseSize 
     return;
   }
 
-  // Both ON: compact crisp 2-line stack (Top = Note Name, Bottom = Chord Degree)
-  const topBase = Math.max(6.8, baseSize * 0.72);
-  const topSize = noteText.length >= 2 ? Math.max(6.2, topBase - 0.8) : topBase;
-  const botBase = Math.max(6.2, baseSize * 0.62);
-  const botSize = degreeText.length >= 2 ? Math.max(5.8, botBase - 0.6) : botBase;
-  const topY = y - circleR * 0.30;
-  const botY = y + circleR * 0.36;
+  // Both ON: larger, highly legible 2-line stack (Top = Note Name, Bottom = Chord Degree)
+  const topBase = Math.max(9.2, baseSize * 0.94);
+  const topSize = noteText.length >= 2 ? Math.max(8.4, topBase - 0.9) : topBase;
+  const botBase = Math.max(8.6, baseSize * 0.86);
+  const botSize = degreeText.length >= 2 ? Math.max(7.8, botBase - 0.8) : botBase;
+  const topY = y - circleR * 0.34;
+  const botY = y + circleR * 0.38;
 
   ctx.save();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
   if (opts.noteColor) ctx.fillStyle = opts.noteColor;
-  ctx.font = `${weight} ${topSize}px system-ui, sans-serif`;
+  ctx.font = `${weight === '400' ? '600' : weight} ${topSize}px system-ui, sans-serif`;
   ctx.fillText(noteText, x, topY);
 
   if (opts.degreeColor) {
     ctx.fillStyle = opts.degreeColor;
   } else {
-    ctx.globalAlpha = (ctx.globalAlpha || 1) * 0.86;
+    ctx.globalAlpha = (ctx.globalAlpha || 1) * 0.90;
   }
-  const botWeight = weight === '400' ? '500' : '700';
+  const botWeight = weight === '400' ? '600' : '800';
   ctx.font = `${botWeight} ${botSize}px system-ui, sans-serif`;
   ctx.fillText(degreeText, x, botY);
   ctx.restore();
@@ -3232,7 +3232,7 @@ function renderFretboard(now) {
       : getKeyScalePcs(state.keySig || 0);
     const maxF = isOpenOnly ? 0 : maxFret;
     const minF = (avoidOpen && !isOpenOnly) ? 1 : 0;
-    const scaleDotR = Math.max(5.8, (isDualLabel ? 10.6 : 9.4) * fretScale);
+    const scaleDotR = Math.max(6.4, (isDualLabel ? 12.6 : 9.4) * fretScale);
     const scaleFontPx = Math.max(7.2, 10.0 * fretScale);
 
     fretCtx.save();
@@ -3332,7 +3332,7 @@ function renderFretboard(now) {
       const info = midiToInfo(mPos.midi, state.keySig, state.activePreferFlat, state.activeStaffOctaveShift);
       const lbl = getFretLabels(mPos.midi, info.name);
       const isRoot = mPos.isRoot || lbl.isRoot;
-      const mr = Math.max(7.2, ((isRoot ? 12.8 : 11.8) + (isDualLabel ? 1.0 : 0)) * fretScale);
+      const mr = Math.max(7.6, ((isRoot ? 12.8 : 11.8) + (isDualLabel ? 2.6 : 0)) * fretScale);
       const mFont = Math.max(7.8, 11.2 * fretScale);
 
       fretCtx.save();
@@ -3359,7 +3359,7 @@ function renderFretboard(now) {
       const info = midiToInfo(pPos.midi, state.keySig, state.activePreferFlat, state.activeStaffOctaveShift);
       const lbl = getFretLabels(pPos.midi, info.name);
       const isRoot = pPos.isRoot || lbl.isRoot;
-      const pr = Math.max(8.0, ((isRoot ? 14.0 : 12.8) + (isDualLabel ? 1.0 : 0)) * fretScale);
+      const pr = Math.max(8.4, ((isRoot ? 14.0 : 12.8) + (isDualLabel ? 2.6 : 0)) * fretScale);
       const pFont = Math.max(8.2, (isRoot ? 12.6 : 12.0) * fretScale);
 
       fretCtx.save();
@@ -3623,7 +3623,7 @@ function renderFretboard(now) {
   if (showFretGuide && state.dot.visible) {
     const attackElapsed = now - state.dot.attackTime;
     const bounce = attackElapsed < 140 ? 1 + 0.22 * Math.sin((attackElapsed / 140) * Math.PI) : 1;
-    const dotBaseR = Math.max(9.8, (isDualLabel ? 15.6 : 14.5) * Math.max(0.76, fretScale));
+    const dotBaseR = Math.max(10.5, (isDualLabel ? 17.6 : 14.5) * Math.max(0.76, fretScale));
     const dotFontPx = Math.max(9.2, 13.2 * Math.max(0.74, fretScale));
     const r = dotBaseR * bounce;
     const dotColor = STRINGS[state.dot.stringIdx].color;
