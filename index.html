@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Bass-roll — 4弦ベース 楽譜×指板 動的ビジュアライザー</title>
-  <link rel="stylesheet" href="style.css?v=45" />
+  <link rel="stylesheet" href="style.css?v=46" />
 </head>
 <body>
   <div class="container">
@@ -48,12 +48,7 @@
         <!-- Row 2: Unified Step Practice Group -->
         <div class="drawer-row drawer-row-divider">
           <div id="stepPracticeGroup" class="step-practice-group" aria-label="ステップ練習設定">
-            <label id="stepToggleLabel" class="step-toggle-pill" title="ステップ練習のON／OFFを切り替え（ONにすると段階設定が有効になります）">
-              <input id="chkStepEnabled" type="checkbox" />
-              <span class="step-toggle-track" aria-hidden="true"><span class="step-toggle-thumb"></span></span>
-              <span class="step-toggle-title">ステップ練習</span>
-              <span id="stepToggleState" class="step-toggle-state">OFF</span>
-            </label>
+            <button id="btnStepToggle" type="button" class="step-toggle-btn" aria-pressed="false" title="クリックでステップ練習をON／OFF切替（明暗で状態を表示）">ステップ練習</button>
 
             <div id="stepSettingsBody" class="step-settings-body is-inactive">
               <!-- Configurable 3x1..3x5 Step Matrix (Row1=譜読み, Row2=指板, Row3=音出し; final step audio is always fixed ON!) -->
@@ -109,17 +104,15 @@
               <div class="step-scopes-col">
 
               <!-- Mode 1: Single-Bar Practice (Exclusive with Full-Song Practice) -->
-              <div id="stepScopeSingleBox" class="step-scope-box is-active-scope" title="指定した1小節だけを繰り返し集中練習します（選択中はステップ×通し練習が無効）">
+              <div id="stepScopeSingleBox" class="step-scope-box is-active-scope" title="指定した1小節だけを繰り返し練習します（2周目以降は最終ステップのみ反復／選択中は×通し練習が無効）">
                 <label class="checkbox-label step-scope-radio">
                   <input id="radStepScopeSingle" type="radio" name="stepScope" value="single" checked />
-                  <span class="step-scope-name">単小節を集中練習</span>
+                  <span class="step-scope-name">単小節練習</span>
                 </label>
                 <div class="step-scope-controls">
-                  <button id="btnStepBarPrev" type="button" class="step-nav-btn" title="前の小節へ">◀</button>
                   <select id="stepSingleBarSelect" class="select-input step-inline-select" aria-label="練習する小節番号"></select>
-                  <button id="btnStepBarNext" type="button" class="step-nav-btn" title="次の小節へ">▶</button>
                   <span class="step-unit-text">小節目を</span>
-                  <select id="stepSingleRepeatSelect" class="select-input step-inline-select" aria-label="単小節を集中練習の繰り返し回数">
+                  <select id="stepSingleRepeatSelect" class="select-input step-inline-select" aria-label="単小節練習の繰り返し回数">
                     <option value="1">1</option>
                     <option value="2">2</option>
                     <option value="3" selected>3</option>
@@ -131,19 +124,19 @@
               </div>
 
               <!-- Mode 2: Full-Song Practice (Exclusive with Single-Bar Practice) -->
-              <div id="stepScopeFullBox" class="step-scope-box is-scope-disabled" title="最初から最後まで指定小節単位でステップ練習しながら進みます（選択中は単小節を集中練習が無効）">
+              <div id="stepScopeFullBox" class="step-scope-box is-scope-disabled" title="最初から最後まで指定小節単位でステップ練習しながら進みます（2周目以降は最終ステップのみ反復／選択中は単小節練習が無効）">
                 <label class="checkbox-label step-scope-radio">
                   <input id="radStepScopeFull" type="radio" name="stepScope" value="full" />
-                  <span class="step-scope-name">ステップ×通し練習</span>
+                  <span class="step-scope-name">×通し練習</span>
                 </label>
                 <div class="step-scope-controls">
-                  <select id="stepFullBarsSelect" class="select-input step-inline-select" aria-label="ステップ×通し練習の小節単位">
+                  <select id="stepFullBarsSelect" class="select-input step-inline-select" aria-label="×通し練習の小節単位">
                     <option value="1" selected>1</option>
                     <option value="2">2</option>
                     <option value="4">4</option>
                   </select>
                   <span class="step-unit-text">小節づつ</span>
-                  <select id="stepFullRepeatSelect" class="select-input step-inline-select" aria-label="ステップ×通し練習の繰り返し回数">
+                  <select id="stepFullRepeatSelect" class="select-input step-inline-select" aria-label="×通し練習の繰り返し回数">
                     <option value="1" selected>1</option>
                     <option value="2">2</option>
                     <option value="3">3</option>
@@ -191,7 +184,7 @@
           </div>
 
           <div class="mini-group display-toggles-group" title="指板上の補助ガイド表示を切り替え（演奏画面の 次・C・S ランプと連動）">
-            <label class="checkbox-label" title="次の音に『次』と箒星の尾が現れ、発音に向けて短くなり次の音へ吸収・発光します">
+            <label class="checkbox-label" title="次の音へ伸びる箒星の尾が現れ、発音に向けて短くなり吸収・発光します">
               <input id="chkLookahead" type="checkbox" checked />
               <span>次を表示</span>
             </label>
@@ -311,8 +304,8 @@
               </span>
             </button>
 
-            <div id="stepScopeIndicator" class="step-scope-indicator is-off" role="group" aria-label="単小節を集中練習／ステップ×通し練習インジケータ">
-              <button id="btnIndStepScope" type="button" class="guide-lamp guide-lamp-scope" aria-pressed="false" title="クリックで『単（単小節を集中練習）』⇔『通（ステップ×通し練習）』を切替">単</button>
+            <div id="stepScopeIndicator" class="step-scope-indicator is-off" role="group" aria-label="単小節練習／×通し練習インジケータ">
+              <button id="btnIndStepScope" type="button" class="guide-lamp guide-lamp-scope" aria-pressed="false" title="クリックで『単（単小節練習）』⇔『通（×通し練習）』を切替">単</button>
               <span id="indStepSingleWrap" class="ind-step-params">
                 <select id="indStepSingleBarSelect" class="ind-step-select" aria-label="単小節の小節番号" title="練習する小節番号"></select>
                 <span class="ind-step-sep">×</span>
@@ -396,7 +389,7 @@
       </div>
       <ol class="help-list help-steps">
         <li>
-          最上部の<strong>コース選択プルダウン</strong>を切り替えると、自動で設定パネルが開きます（同じコースのまま条件だけ変えたいときは、右隣の<strong>項目名／⚙ ▼</strong>をクリック）。3つのコース（<button type="button" class="help-term" data-term="基本コース（全24段階・4ステージ）" data-tip="開放弦→ルート基礎→R+5/8度→コードトーン→スケール→定番フォーム（4・4+4・ブルース12・起承結12・ABAC16・AABA32）を基礎ビート→シンコペ＆16ビート→上級ファンクまで段階習得できます。">基本コース</button>・<button type="button" class="help-term" data-term="ジャズコース（全18段階・4ステージ）" data-tip="II-V-I・循環・枯葉・ジャズブルース・Blue Bossaを、ルート＆コードトーン→アルペジオ＆ガイドトーン→4分／8分クロマチック＆囲い込み→9th・ロクリアン♮2・オルタード・裏コードまで段階習得できます。">ジャズコース</button>・<button type="button" class="help-term" data-term="クラシックコース（全5曲・固定キー）" data-tip="単音ソロ名曲集（歓喜の歌→アリア→カノン→バッハ無伴奏22小節／42小節）。音域に最適な固定キーで、指板が21F（おまけ42小節版のみ24F・最高音G4）へ自動拡張します。">クラシックコース</button>）・<strong>カリキュラム</strong>・<button type="button" class="help-term" data-term="キー（全24調）" data-tip="12メジャー＋12ナチュラルマイナーの24キーから選択できます。新譜ループ中もキーを維持するため、その調の指板位置を自然に覚えられます（クラシックコースは曲ごとの固定キー）。">キー（調）</button>・<button type="button" class="help-term" data-term="ステップ練習（1〜5段マトリクス・単小節を集中練習／ステップ×通し練習）" data-tip="1〜5段の好きなステップ数を選び、各周回ごとに『譜読み』『指板』『音出し』を自由に組み合わせられます（例：初心者向けに指板→譜読み→音出しの順もOK／最終段の音出しは必ずON固定）。譜読みをOFFにした周回は五線譜が薄く伏せられ暗譜・耳コピ確認ができます。『単小節を集中練習』と『ステップ×通し練習』を排他選択できます。">ステップ練習</button>・<button type="button" class="help-term" data-term="繰り返し・クリック・指板ガイド" data-tip="ループ（ON/OFF）＋新譜（ループON時のみ有効）、クリック（1〜4拍の個別ON/OFFスイッチ）、指板表記（音名・度数・両方同時）やガイド（次を表示・コードトーン・スケールトーン）を設定パネルでまとめて調整できます。">繰り返し／クリック／ガイド</button>を選べます。
+          最上部の<strong>コース選択プルダウン</strong>を切り替えると、自動で設定パネルが開きます（同じコースのまま条件だけ変えたいときは、右隣の<strong>項目名／⚙ ▼</strong>をクリック）。3つのコース（<button type="button" class="help-term" data-term="基本コース（全24段階・4ステージ）" data-tip="開放弦→ルート基礎→R+5/8度→コードトーン→スケール→定番フォーム（4・4+4・ブルース12・起承結12・ABAC16・AABA32）を基礎ビート→シンコペ＆16ビート→上級ファンクまで段階習得できます。">基本コース</button>・<button type="button" class="help-term" data-term="ジャズコース（全18段階・4ステージ）" data-tip="II-V-I・循環・枯葉・ジャズブルース・Blue Bossaを、ルート＆コードトーン→アルペジオ＆ガイドトーン→4分／8分クロマチック＆囲い込み→9th・ロクリアン♮2・オルタード・裏コードまで段階習得できます。">ジャズコース</button>・<button type="button" class="help-term" data-term="クラシックコース（全5曲・固定キー）" data-tip="単音ソロ名曲集（歓喜の歌→アリア→カノン→バッハ無伴奏22小節／42小節）。音域に最適な固定キーで、指板が21F（おまけ42小節版のみ24F・最高音G4）へ自動拡張します。">クラシックコース</button>）・<strong>カリキュラム</strong>・<button type="button" class="help-term" data-term="キー（全24調）" data-tip="12メジャー＋12ナチュラルマイナーの24キーから選択できます。新譜ループ中もキーを維持するため、その調の指板位置を自然に覚えられます（クラシックコースは曲ごとの固定キー）。">キー（調）</button>・<button type="button" class="help-term" data-term="ステップ練習（1〜5段マトリクス・単小節練習／×通し練習）" data-tip="1〜5段の好きなステップ数を選び、各周回ごとに『譜読み』『指板』『音出し』を自由に組み合わせられます（最終段の音出しは必ずON固定）。2周目以降は確認済みとして最終ステップのみを繰り返します。『単小節練習』と『×通し練習』を排他選択できます。">ステップ練習</button>・<button type="button" class="help-term" data-term="繰り返し・クリック・指板ガイド" data-tip="ループ（ON/OFF）＋新譜（ループON時のみ有効）、クリック（1〜4拍の個別ON/OFFスイッチ）、指板表記（音名・度数・両方同時）やガイド（次を表示・コードトーン・スケールトーン）を設定パネルでまとめて調整できます。">繰り返し／クリック／ガイド</button>を選べます。
         </li>
         <li>
           設定パネルは<strong>「▶ 再生」を押すと自動で1行に畳まれる</strong>ため、小さな画面でもスクロール無しで五線譜と指板を広く見ながら演奏に集中できます。
@@ -405,7 +398,7 @@
           選んだコース・課題は次回開いたときに自動復元されます。クリアした課題は右上の <button type="button" class="help-term" data-term="履修済みチェック＆進捗カード" data-tip="『☐ 履修』ボタンで現在の課題を即チェックでき、プルダウン上にも ✓ が付きます。『📋』ボタンで全47段階の履修済みチェックカードを開き、進捗率の確認や任意課題へのジャンプができます。">履修チェック／進捗カード</button> で記録できます。
         </li>
         <li>
-          ネオンバー直下の演奏コントロールで <button type="button" class="help-term" data-term="再生・停止・戻る（Spaceキー対応）" data-tip="『再生』は再生専用（先頭からは4拍カウント後にスタート、途中停止からの再開時はカウント無し）。『停止』でその場に停止（停止中にもう一度押すと先頭待機へ）、『戻る』で1小節目頭へ戻ります。">再生・停止・戻る</button>・<button type="button" class="help-term" data-term="新譜ボタン（独立アクセント色）" data-tip="現在の条件のまま新しいパターン・コード進行を即座に生成します（シャッフル袋方式で全パターンが均等に出現）。">新譜</button>・<button type="button" class="help-term" data-term="BPMスライダー" data-tip="45〜140 BPMの範囲でテンポをリアルタイムに変更できます（演奏中の変更にも対応）。">BPM</button>・<button type="button" class="help-term" data-term="クリック（カウント）インジケータ（● ● ● ●）" data-tip="1〜4拍の丸を個別にクリックしてON(●)／OFF(○)を自由に設定できます（例：2・4拍だけONにして裏拍クリック）。再生前の4カウントや再生中の現在拍もこの4つの丸が順番に点灯します。">クリック4拍</button>・<button type="button" class="help-term" data-term="表記ランプ（音｜度・両方ON可）" data-tip="『音（音名：C, D, E…）』『度（度数：R, 3, 5, ♭7, 8…）』をそれぞれON/OFFできます。両方ONにすると指板上の丸に音名＋度数が上下2段で同時表示されます（設定パネルのチェックと連動）。">音｜度</button>・<button type="button" class="help-term" data-term="表示ランプ（次・C・S）" data-tip="指板ガイドのON/OFFを明暗で常時表示し、クリックで直接切替できます。次＝次を表示（次の音に箒星の尾が現れ、短くなって吸収・発光）、C＝コードトーン、S＝スケールトーン。">次・C・S</button>・<button type="button" class="help-term" data-term="ループ（数｜ル｜新）＆ステップ（ミニドット＋単／通）" data-tip="『数』は残りループ回数のカウントダウン（枠なし表示）、『ル』でループON/OFF、『新』で新譜ループON/OFF（ルがONの時のみ有効）。右端のミニドットでステップ練習をON/OFFでき、その横の『単｜小節×回数』⇔『通｜1・2・4×回数』トグルで単小節集中／ステップ×通し練習を演奏画面から直接切り替えられます。">数｜ル｜新・ステップ</button> を操作できます。
+          ネオンバー直下の演奏コントロールで <button type="button" class="help-term" data-term="再生・停止・戻る（Spaceキー対応）" data-tip="『再生』は再生専用（先頭からは4拍カウント後にスタート、途中停止からの再開時はカウント無し）。『停止』でその場に停止（停止中にもう一度押すと先頭待機へ）、『戻る』で1小節目頭へ戻ります。">再生・停止・戻る</button>・<button type="button" class="help-term" data-term="新譜ボタン（独立アクセント色）" data-tip="現在の条件のまま新しいパターン・コード進行を即座に生成します（シャッフル袋方式で全パターンが均等に出現）。">新譜</button>・<button type="button" class="help-term" data-term="BPMスライダー" data-tip="45〜140 BPMの範囲でテンポをリアルタイムに変更できます（演奏中の変更にも対応）。">BPM</button>・<button type="button" class="help-term" data-term="クリック（カウント）インジケータ（● ● ● ●）" data-tip="1〜4拍の丸を個別にクリックしてON(●)／OFF(○)を自由に設定できます（例：2・4拍だけONにして裏拍クリック）。再生前の4カウントや再生中の現在拍もこの4つの丸が順番に点灯します。">クリック4拍</button>・<button type="button" class="help-term" data-term="表記ランプ（音｜度・両方ON可）" data-tip="『音（音名：C, D, E…）』『度（度数：R, 3, 5, ♭7, 8…）』をそれぞれON/OFFできます。両方ONにすると指板上の丸に音名＋度数が上下2段で同時表示されます（設定パネルのチェックと連動）。">音｜度</button>・<button type="button" class="help-term" data-term="表示ランプ（次・C・S）" data-tip="指板ガイドのON/OFFを明暗で常時表示し、クリックで直接切替できます。次＝次を表示（次の音に箒星の尾が現れ、短くなって吸収・発光）、C＝コードトーン、S＝スケールトーン。">次・C・S</button>・<button type="button" class="help-term" data-term="ループ（数｜ル｜新）＆ステップ（ミニドット＋単／通）" data-tip="『数』は残りループ回数のカウントダウン（枠なし表示）、『ル』でループON/OFF、『新』で新譜ループON/OFF（ルがONの時のみ有効）。右端のミニドットでステップ練習をON/OFFでき、その横の『単｜小節×回数』⇔『通｜1・2・4×回数』トグルで単小節練習／×通し練習を演奏画面から直接切り替えられます。">数｜ル｜新・ステップ</button> を操作できます。
         </li>
         <li>
           五線譜上の<strong>ネオン情報バー</strong>は「今、何の練習をしているか」だけに特化して色分け表示します（長い場合は自動で流れ、マウスを乗せると一時停止）：<br />
@@ -428,7 +421,7 @@
     </div>
   </div>
 
-  <script src="courses.js?v=92"></script>
-  <script src="app.js?v=92"></script>
+  <script src="courses.js?v=93"></script>
+  <script src="app.js?v=93"></script>
 </body>
 </html>

@@ -1650,80 +1650,41 @@ body {
   width: 100%;
 }
 
-.step-toggle-pill {
+/* Simplified Brightness-Toggle Step Practice Button (Dim=OFF / Lit=ON) */
+.step-toggle-btn {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 5px 10px;
-  border-radius: 999px;
-  background: var(--group-bg);
-  border: 1.5px solid var(--group-border);
-  cursor: pointer;
-  user-select: none;
-  transition: border-color 0.15s ease, background 0.15s ease;
-}
-
-.step-toggle-pill input {
-  position: absolute;
-  opacity: 0;
-  width: 1px;
-  height: 1px;
-  pointer-events: none;
-}
-
-.step-toggle-track {
-  width: 30px;
-  height: 16px;
-  border-radius: 999px;
-  background: var(--border);
-  position: relative;
-  transition: background 0.16s ease;
-  flex-shrink: 0;
-}
-
-.step-toggle-thumb {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: #ffffff;
-  transition: transform 0.16s ease;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
-}
-
-.step-toggle-pill.is-on {
-  border-color: #10b981;
-  background: rgba(16, 185, 129, 0.16);
-}
-
-.step-toggle-pill.is-on .step-toggle-track {
-  background: #10b981;
-}
-
-.step-toggle-pill.is-on .step-toggle-thumb {
-  transform: translateX(14px);
-}
-
-.step-toggle-title {
+  justify-content: center;
+  padding: 6px 12px;
+  border-radius: 7px;
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
   font-size: 12px;
   font-weight: 800;
-  color: var(--fg);
+  cursor: pointer;
+  opacity: 0.52;
+  white-space: nowrap;
+  user-select: none;
+  transition: opacity 0.14s ease, border-color 0.15s ease, background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
 }
 
-.step-toggle-state {
-  font-size: 10.5px;
-  font-weight: 800;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: var(--secondary);
-  color: var(--muted);
+.step-toggle-btn:hover {
+  opacity: 0.86;
+  border-color: #10b981;
 }
 
-.step-toggle-pill.is-on .step-toggle-state {
-  background: #10b981;
-  color: #ffffff;
+.step-toggle-btn.is-on {
+  opacity: 1;
+  border-color: #10b981;
+  background: rgba(16, 185, 129, 0.22);
+  color: #6ee7b7;
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.36);
+}
+
+[data-theme="light"] .step-toggle-btn.is-on {
+  background: rgba(16, 185, 129, 0.18);
+  color: #047857;
 }
 
 .step-settings-body {

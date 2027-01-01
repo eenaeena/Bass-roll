@@ -503,13 +503,12 @@ function updateStepPracticeUI() {
   const stepCount = clampStepCount(state.stepCount);
   state.stepCount = stepCount;
 
-  // Master ON/OFF toggle
-  const chk = document.getElementById('chkStepEnabled');
-  if (chk) chk.checked = active;
-  const toggleLbl = document.getElementById('stepToggleLabel');
-  if (toggleLbl) toggleLbl.classList.toggle('is-on', active);
-  const toggleState = document.getElementById('stepToggleState');
-  if (toggleState) toggleState.textContent = active ? 'ON' : 'OFF';
+  // Master ON/OFF toggle button (lit/dim state)
+  const btnToggle = document.getElementById('btnStepToggle');
+  if (btnToggle) {
+    btnToggle.classList.toggle('is-on', active);
+    btnToggle.setAttribute('aria-pressed', String(active));
+  }
 
   const body = document.getElementById('stepSettingsBody');
   if (body) body.classList.toggle('is-inactive', !active);
@@ -608,8 +607,8 @@ function updateStepPracticeUI() {
     btnIndScope.classList.toggle('is-full', !isSingle);
     btnIndScope.setAttribute('aria-pressed', String(active));
     btnIndScope.title = active
-      ? (isSingle ? '現在：単小節を集中練習（クリックで『通：ステップ×通し練習』へ切替）' : '現在：ステップ×通し練習（クリックで『単：単小節を集中練習』へ切替）')
-      : 'ステップ練習をONにすると『単（単小節を集中練習）』⇔『通（ステップ×通し練習）』を切り替えられます';
+      ? (isSingle ? '現在：単小節練習（クリックで『通：×通し練習』へ切替）' : '現在：×通し練習（クリックで『単：単小節練習』へ切替）')
+      : 'ステップ練習をONにすると『単（単小節練習）』⇔『通（×通し練習）』を切り替えられます';
   }
   const indSingleWrap = document.getElementById('indStepSingleWrap');
   const indFullWrap = document.getElementById('indStepFullWrap');
@@ -659,8 +658,6 @@ function updateStepPracticeUI() {
   const singleEnabled = active && isSingle;
   const singleBarSel = document.getElementById('stepSingleBarSelect');
   const singleRepSel = document.getElementById('stepSingleRepeatSelect');
-  const btnPrev = document.getElementById('btnStepBarPrev');
-  const btnNext = document.getElementById('btnStepBarNext');
   if (singleBarSel) {
     if (singleBarSel.children.length !== totalM) populateStepSingleBarSelect();
     singleBarSel.value = String(state.stepSingleBar);
@@ -670,8 +667,6 @@ function updateStepPracticeUI() {
     singleRepSel.value = String(state.stepSingleRepeat);
     singleRepSel.disabled = !singleEnabled;
   }
-  if (btnPrev) btnPrev.disabled = !singleEnabled || state.stepSingleBar <= 0;
-  if (btnNext) btnNext.disabled = !singleEnabled || state.stepSingleBar >= totalM - 1;
 
   // Full-song controls (enabled ONLY when Step ON && scope === 'full')
   const fullEnabled = active && !isSingle;
@@ -3616,9 +3611,9 @@ function renderFretboard(now) {
 
       drawCometTailInto(pt, fromPt);
 
-      // (b) Understated Destination Marker + quiet 「次」 label (peripheral-vision weight only)
+      // (b) Understated Destination Marker (no 「次」 text label — clean ring + straight comet tail only!)
       const ringR = 17.0 - closeness * 3.5;
-      const drawLookaheadTarget = (tPt, tCol, showTag) => {
+      const drawLookaheadTarget = (tPt, tCol) => {
         fretCtx.save();
         fretCtx.beginPath();
         fretCtx.arc(tPt.x, tPt.y, 12.0, 0, Math.PI * 2);
@@ -3632,15 +3627,6 @@ function renderFretboard(now) {
         fretCtx.setLineDash([3.5, 3]);
         fretCtx.stroke();
         fretCtx.setLineDash([]);
-
-        if (showTag) {
-          const tagY = Math.max(topPad + 8, tPt.y - 17);
-          fretCtx.fillStyle = theme.isLight ? 'rgba(51, 65, 85, 0.72)' : 'rgba(226, 232, 240, 0.70)';
-          fretCtx.font = '700 11px system-ui, sans-serif';
-          fretCtx.textAlign = 'center';
-          fretCtx.textBaseline = 'middle';
-          fretCtx.fillText('次', tPt.x, tagY);
-        }
         fretCtx.restore();
       };
 
@@ -4172,10 +4158,10 @@ function tick(now) {
             state.extraDots = [];
             updateStepPracticeUI();
           } else if (state.stepScope === 'single') {
-            // 単小節練習: repeat the selected bar stepSingleRepeat times (1/2/3/5/10), then stop cleanly
+            // 単小節練習: Round 1 walks Step 1..N; Round 2..repeat repeats ONLY the final step (seq.length - 1)!
             if (state.stepSetCount < state.stepSingleRepeat) {
               state.stepSetCount += 1;
-              state.stepPhaseIdx = 0;
+              state.stepPhaseIdx = seq.length - 1;
               beat = bounds.startBeat + overshoot;
               state.playStartAudioTime = clockNow;
               state.playOffsetBeats = beat;
@@ -4188,10 +4174,11 @@ function tick(now) {
               stopPlayback({ keepCompletedBanner: true, keepStepMeasure: true });
             }
           } else {
-            // 通し練習: repeat each 1/2/4-bar chunk stepFullRepeat times (1/2/3/5/10), advancing from start to end!
+            // ×通し練習: Within each chunk, Round 1 walks Step 1..N; Round 2..repeat repeats ONLY the final step!
+            // When advancing to the next new bar chunk, resets back to Step 1 (phase 0) for fresh sight-reading!
             if (state.stepSetCount < state.stepFullRepeat) {
               state.stepSetCount += 1;
-              state.stepPhaseIdx = 0;
+              state.stepPhaseIdx = seq.length - 1;
               beat = bounds.startBeat + overshoot;
               state.playStartAudioTime = clockNow;
               state.playOffsetBeats = beat;
@@ -5139,9 +5126,9 @@ function stepMoveSingleBar(delta) {
   handleStepSingleBarChange(nextIdx);
 }
 
-const chkStepEnabledEl = document.getElementById('chkStepEnabled');
-if (chkStepEnabledEl) {
-  chkStepEnabledEl.addEventListener('change', (e) => handleStepEnabledChange(e.target.checked));
+const btnStepToggleEl = document.getElementById('btnStepToggle');
+if (btnStepToggleEl) {
+  btnStepToggleEl.addEventListener('click', () => handleStepEnabledChange(!state.stepEnabled));
 }
 
 const indStepMatrixEl = document.getElementById('indStepMatrix');
@@ -5180,10 +5167,6 @@ const stepSingleRepSelEl = document.getElementById('stepSingleRepeatSelect');
 if (stepSingleRepSelEl) {
   stepSingleRepSelEl.addEventListener('change', (e) => handleStepSingleRepeatChange(e.target.value));
 }
-const btnStepBarPrevEl = document.getElementById('btnStepBarPrev');
-if (btnStepBarPrevEl) btnStepBarPrevEl.addEventListener('click', () => stepMoveSingleBar(-1));
-const btnStepBarNextEl = document.getElementById('btnStepBarNext');
-if (btnStepBarNextEl) btnStepBarNextEl.addEventListener('click', () => stepMoveSingleBar(1));
 
 const stepFullBarsSelEl = document.getElementById('stepFullBarsSelect');
 if (stepFullBarsSelEl) {
