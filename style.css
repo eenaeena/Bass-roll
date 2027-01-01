@@ -2005,6 +2005,28 @@ body {
   gap: 10px;
 }
 
+.lookahead-inline-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.lookahead-style-select {
+  border: 1px solid var(--group-border);
+  border-radius: 5px;
+  padding: 1px 5px;
+  height: 21px;
+  background: var(--card);
+  color: var(--fg);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.lookahead-style-select:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
 .btn-group {
   display: flex;
   gap: 3px;

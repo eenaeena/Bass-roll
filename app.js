@@ -272,7 +272,8 @@ const state = {
   stepStartMeasure: 0,   // Active block start measure index (0-based)
   stepPhaseIdx: 0,       // Current phase index within active sequence
   stepSetCount: 1,       // Current set count (1..repeatTarget)
-  showLookahead: true,   // Unified "次を表示" (Next-note tag + launch afterimage comet -> illuminated landing!)
+  showLookahead: true,   // Unified "次を表示" (3 selectable animations: comet | circle | arrow)
+  lookaheadStyle: 'comet', // 'comet' (箒星の尾) | 'circle' (円の移動) | 'arrow' (矢印)
   showAllNotes: true,    // Chord Tones (Triangle/Quad polygon + +5F thicker-string mirror)
   showScaleTones: true,  // Subtle background Scale Tones (7 notes of active key)
   showTrail: false,      // Legacy flag (merged into showLookahead "次を表示")
@@ -745,6 +746,7 @@ function saveUserProgress() {
       clickBeats: Array.isArray(state.clickBeats) ? state.clickBeats.slice(0, 4).map(Boolean) : [true, true, true, true],
       showFretNote: Boolean(state.showFretNote),
       showFretDegree: Boolean(state.showFretDegree),
+      lookaheadStyle: (state.lookaheadStyle === 'circle' || state.lookaheadStyle === 'arrow') ? state.lookaheadStyle : 'comet',
       stepCount: clampStepCount(state.stepCount),
       stepMatrix: Array.isArray(state.stepMatrix)
         ? state.stepMatrix.slice(0, MAX_STEP_COUNT).map(c => ({ score: Boolean(c.score), fret: Boolean(c.fret), audio: Boolean(c.audio) }))
@@ -802,6 +804,9 @@ function loadUserProgress() {
     }
     if (typeof saved.showFretDegree === 'boolean') {
       state.showFretDegree = saved.showFretDegree;
+    }
+    if (saved.lookaheadStyle === 'comet' || saved.lookaheadStyle === 'circle' || saved.lookaheadStyle === 'arrow') {
+      state.lookaheadStyle = saved.lookaheadStyle;
     }
     if (typeof saved.stepCount === 'number' && saved.stepCount >= 1 && saved.stepCount <= MAX_STEP_COUNT) {
       state.stepCount = clampStepCount(saved.stepCount);
@@ -3538,10 +3543,13 @@ function renderFretboard(now) {
         : (state.dot.visible ? { x: state.dot.x, y: state.dot.y } : pt);
       const fromCol = prevEv ? STRINGS[prevEv.stringIdx].color : (state.dot.color || col);
 
-      // (a) Straight-Line Comet Tail on the Upcoming Note:
-      //     Points strictly along the shortest straight line from the previous note to the upcoming note
-      //     (no gravity arc!), using a calm silver-white comet palette (slate-blue on light theme) so it stays
-      //     cleanly readable over yellow chord polygons and strings without competing with the active note.
+      // (a) Selectable 「次を表示」 Animation (3 experimental modes: comet / circle / arrow):
+      //     All modes use a calm silver-white / slate-blue palette so they stay crisp over chord shapes
+      //     without stealing focus from the bright colored active current note.
+      const styleMode = (state.lookaheadStyle === 'circle' || state.lookaheadStyle === 'arrow') ? state.lookaheadStyle : 'comet';
+      const cometOuter = theme.isLight ? '#334155' : '#e0f2fe';
+      const cometCore = theme.isLight ? '#0284c7' : '#ffffff';
+
       const drawCometTailInto = (targetPt, originPt) => {
         const remain = Math.max(0, Math.min(1, 1 - Math.pow(progress, 1.45)));
         if (remain <= 0.03) return;
@@ -3550,7 +3558,6 @@ function renderFretboard(now) {
         const rawDy = originPt.y - targetPt.y;
         const rawDist = Math.hypot(rawDx, rawDy);
 
-        // Direction unit vector strictly along the shortest straight line back toward the previous note
         let ux;
         let uy;
         let fullLen;
@@ -3559,7 +3566,6 @@ function renderFretboard(now) {
           uy = rawDy / rawDist;
           fullLen = Math.max(78, Math.min(rawDist * 0.82, 118));
         } else {
-          // Same-fret repeat: straight along the string inward so open strings / high frets never clip
           const toRight = targetPt.x < (neckLeft + neckW * 0.72);
           ux = toRight ? 1 : -1;
           uy = 0;
@@ -3572,9 +3578,6 @@ function renderFretboard(now) {
         const nx = -uy;
         const ny = ux;
 
-        // Calm silver-cyan comet colors contrasting cleanly against chord polygons & colored active dots
-        const cometOuter = theme.isLight ? '#334155' : '#e0f2fe';
-        const cometCore = theme.isLight ? '#0284c7' : '#ffffff';
         const baseHalfW = 10.5 * (0.30 + 0.70 * remain);
         const peakAlpha = (theme.isLight ? 0.56 : 0.68) * (0.35 + 0.65 * remain);
 
@@ -3585,7 +3588,6 @@ function renderFretboard(now) {
         tailGrad.addColorStop(1, hexAlpha(cometOuter, 0.0));
 
         fretCtx.save();
-        // Clean straight tapered comet wedge pointing strictly toward the previous note
         fretCtx.beginPath();
         fretCtx.moveTo(targetPt.x + nx * baseHalfW, targetPt.y + ny * baseHalfW);
         fretCtx.lineTo(tailX, tailY);
@@ -3594,7 +3596,6 @@ function renderFretboard(now) {
         fretCtx.fillStyle = tailGrad;
         fretCtx.fill();
 
-        // Crisp straight silver-white center streak
         const spineGrad = fretCtx.createLinearGradient(targetPt.x, targetPt.y, tailX, tailY);
         spineGrad.addColorStop(0, hexAlpha(cometCore, Math.min(0.85, peakAlpha + 0.15)));
         spineGrad.addColorStop(0.62, hexAlpha(cometCore, peakAlpha * 0.42));
@@ -3609,7 +3610,139 @@ function renderFretboard(now) {
         fretCtx.restore();
       };
 
-      drawCometTailInto(pt, fromPt);
+      // Mode 2: 「円の移動」 — models the left-hand finger moving ahead of the right-hand pluck
+      // Arrives cleanly on the upcoming fret slightly before the beat (~80% progress) and stands by!
+      const drawMovingCircleInto = (targetPt, originPt, targetCol) => {
+        const rawDx = targetPt.x - originPt.x;
+        const rawDy = targetPt.y - originPt.y;
+        const rawDist = Math.hypot(rawDx, rawDy);
+        const moveRaw = Math.min(1, progress / 0.80);
+        const eased = 1 - Math.pow(1 - moveRaw, 3); // brisk start, crisp early arrival on target fret!
+
+        fretCtx.save();
+        if (rawDist > 10) {
+          const cx = originPt.x + rawDx * eased;
+          const cy = originPt.y + rawDy * eased;
+
+          // Subtle straight guide track behind the moving finger circle
+          const trackGrad = fretCtx.createLinearGradient(originPt.x, originPt.y, cx, cy);
+          trackGrad.addColorStop(0, hexAlpha(cometOuter, 0.0));
+          trackGrad.addColorStop(1, hexAlpha(cometOuter, 0.30));
+          fretCtx.strokeStyle = trackGrad;
+          fretCtx.lineWidth = 2.0;
+          fretCtx.lineCap = 'round';
+          fretCtx.beginPath();
+          fretCtx.moveTo(originPt.x, originPt.y);
+          fretCtx.lineTo(cx, cy);
+          fretCtx.stroke();
+
+          // Calm translucent moving circle representing the pre-positioning left-hand finger
+          const settled = moveRaw >= 0.99;
+          const cR = settled ? (12.2 - (progress - 0.80) * 6.0) : (10.6 + eased * 1.6);
+          fretCtx.beginPath();
+          fretCtx.arc(cx, cy, Math.max(9.5, cR), 0, Math.PI * 2);
+          fretCtx.fillStyle = hexAlpha(cometOuter, settled ? 0.34 : 0.24);
+          fretCtx.fill();
+          fretCtx.lineWidth = settled ? 2.4 : 2.0;
+          fretCtx.strokeStyle = hexAlpha(settled ? targetCol : cometCore, settled ? 0.86 : 0.78);
+          fretCtx.stroke();
+        } else {
+          // Same-fret repeat: subtle finger re-press converging circle on the fret
+          const cR = 19.5 - eased * 7.5;
+          fretCtx.beginPath();
+          fretCtx.arc(targetPt.x, targetPt.y, Math.max(10, cR), 0, Math.PI * 2);
+          fretCtx.fillStyle = hexAlpha(cometOuter, 0.14 + eased * 0.16);
+          fretCtx.fill();
+          fretCtx.lineWidth = 2.0;
+          fretCtx.strokeStyle = hexAlpha(cometCore, 0.48 + eased * 0.34);
+          fretCtx.stroke();
+        }
+        fretCtx.restore();
+      };
+
+      // Mode 3: 「矢印」 — crisp straight directional arrow from current note -> upcoming note
+      const drawArrowInto = (targetPt, originPt) => {
+        const remain = Math.max(0, Math.min(1, 1 - Math.pow(progress, 1.8)));
+        if (remain <= 0.04) return;
+
+        const rawDx = targetPt.x - originPt.x;
+        const rawDy = targetPt.y - originPt.y;
+        const rawDist = Math.hypot(rawDx, rawDy);
+        const alpha = (theme.isLight ? 0.68 : 0.78) * (0.45 + 0.55 * remain);
+
+        fretCtx.save();
+        if (rawDist > 26) {
+          const ux = rawDx / rawDist;
+          const uy = rawDy / rawDist;
+          const nx = -uy;
+          const ny = ux;
+          const startPad = 17;
+          const endPad = 15;
+          // Start point pulls smoothly forward toward the target as the beat approaches
+          const usableLen = Math.max(14, rawDist - startPad - endPad);
+          const curStartOff = startPad + usableLen * (1 - remain) * 0.55;
+          const sx = originPt.x + ux * curStartOff;
+          const sy = originPt.y + uy * curStartOff;
+          const ex = targetPt.x - ux * endPad;
+          const ey = targetPt.y - uy * endPad;
+
+          const headLen = Math.min(13, Math.max(8, Math.hypot(ex - sx, ey - sy) * 0.42));
+          const headHalfW = headLen * 0.52;
+          const shaftEndX = ex - ux * (headLen * 0.78);
+          const shaftEndY = ey - uy * (headLen * 0.78);
+
+          const shaftGrad = fretCtx.createLinearGradient(sx, sy, ex, ey);
+          shaftGrad.addColorStop(0, hexAlpha(cometOuter, alpha * 0.25));
+          shaftGrad.addColorStop(1, hexAlpha(cometCore, alpha));
+
+          fretCtx.strokeStyle = shaftGrad;
+          fretCtx.lineWidth = 3.0;
+          fretCtx.lineCap = 'round';
+          fretCtx.beginPath();
+          fretCtx.moveTo(sx, sy);
+          fretCtx.lineTo(shaftEndX, shaftEndY);
+          fretCtx.stroke();
+
+          // Clean triangular arrowhead pointing directly into targetPt
+          fretCtx.beginPath();
+          fretCtx.moveTo(ex, ey);
+          fretCtx.lineTo(ex - ux * headLen + nx * headHalfW, ey - uy * headLen + ny * headHalfW);
+          fretCtx.lineTo(ex - ux * headLen - nx * headHalfW, ey - uy * headLen - ny * headHalfW);
+          fretCtx.closePath();
+          fretCtx.fillStyle = hexAlpha(cometCore, alpha);
+          fretCtx.fill();
+        } else {
+          // Same-fret repeat (or very adjacent): short crisp downward/inward pointer arrow toward targetPt
+          const fromAbove = targetPt.y >= (topPad + neckH * 0.32);
+          const dirY = fromAbove ? 1 : -1;
+          const tipY = targetPt.y - dirY * 14;
+          const tailY = tipY - dirY * (14 + 10 * remain);
+          fretCtx.strokeStyle = hexAlpha(cometCore, alpha);
+          fretCtx.lineWidth = 2.6;
+          fretCtx.lineCap = 'round';
+          fretCtx.beginPath();
+          fretCtx.moveTo(targetPt.x, tailY);
+          fretCtx.lineTo(targetPt.x, tipY - dirY * 5);
+          fretCtx.stroke();
+
+          fretCtx.beginPath();
+          fretCtx.moveTo(targetPt.x, tipY);
+          fretCtx.lineTo(targetPt.x - 5.5, tipY - dirY * 8);
+          fretCtx.lineTo(targetPt.x + 5.5, tipY - dirY * 8);
+          fretCtx.closePath();
+          fretCtx.fillStyle = hexAlpha(cometCore, alpha);
+          fretCtx.fill();
+        }
+        fretCtx.restore();
+      };
+
+      const drawLookaheadMotion = (targetPt, originPt, targetCol) => {
+        if (styleMode === 'circle') drawMovingCircleInto(targetPt, originPt, targetCol);
+        else if (styleMode === 'arrow') drawArrowInto(targetPt, originPt);
+        else drawCometTailInto(targetPt, originPt);
+      };
+
+      drawLookaheadMotion(pt, fromPt, col);
 
       // (b) Understated Destination Marker (no 「次」 text label — clean ring + straight comet tail only!)
       const ringR = 17.0 - closeness * 3.5;
@@ -3635,7 +3768,7 @@ function renderFretboard(now) {
         for (const ex of upcoming.extraNotes) {
           const ePt = getFretXY(ex.stringIdx, ex.fret);
           const eCol = STRINGS[ex.stringIdx].color;
-          drawCometTailInto(ePt, fromPt, eCol);
+          drawLookaheadMotion(ePt, fromPt, eCol);
           fretCtx.save();
           fretCtx.strokeStyle = hexAlpha('#f59e0b', 0.38 + closeness * 0.4);
           fretCtx.lineWidth = 2.0;
@@ -4612,6 +4745,17 @@ function updateGuideIndicatorsUI() {
   syncPair('indNext', 'chkLookahead', state.showLookahead);
   syncPair('indChord', 'chkAllNotes', state.showAllNotes);
   syncPair('indScale', 'chkScaleTones', state.showScaleTones);
+  const styleSel = document.getElementById('lookaheadStyleSelect');
+  if (styleSel) {
+    styleSel.value = (state.lookaheadStyle === 'circle' || state.lookaheadStyle === 'arrow') ? state.lookaheadStyle : 'comet';
+    styleSel.disabled = !state.showLookahead;
+  }
+}
+
+function setLookaheadStyle(style) {
+  state.lookaheadStyle = (style === 'circle' || style === 'arrow') ? style : 'comet';
+  saveUserProgress();
+  updateGuideIndicatorsUI();
 }
 
 function setShowLookahead(enabled) {
@@ -5203,6 +5347,8 @@ if (indStepFullRepSelEl) {
 }
 
 document.getElementById('chkLookahead').addEventListener('change', e => setShowLookahead(e.target.checked));
+const lookaheadStyleSelEl = document.getElementById('lookaheadStyleSelect');
+if (lookaheadStyleSelEl) lookaheadStyleSelEl.addEventListener('change', e => setLookaheadStyle(e.target.value));
 document.getElementById('chkAllNotes').addEventListener('change', e => setShowAllNotes(e.target.checked));
 document.getElementById('chkScaleTones').addEventListener('change', e => setShowScaleTones(e.target.checked));
 
