@@ -3281,10 +3281,65 @@ function renderFretboard(now) {
   if (!showFretGuide) {
     state.stringVib[0] = 0; state.stringVib[1] = 0; state.stringVib[2] = 0; state.stringVib[3] = 0;
   }
+  // Pre-compute upcoming lookahead note so Chord/Scale tones can dim non-active, non-upcoming notes
+  // whenever 「次を表示」 is ON, putting a clear spotlight on Current Note + Next Note + Animation!
+  const lookaheadBeats = 0.85;
+  const lookaheadLive = Boolean(showFretGuide && state.showLookahead && state.isPlaying && !state.isCountingIn && state.events.length > 0);
+  let upcoming = null;
+  let upcomingIdx = -1;
+  let beatsUntil = Infinity;
+  let wrappedFromEnd = false;
+  if (lookaheadLive) {
+    const sbLook = stepActiveFret ? getStepBlockBounds() : null;
+    for (let ei = 0; ei < state.events.length; ei++) {
+      const ev = state.events[ei];
+      if (ev.isRest || ev.tieFromPrev || ev.isMute) continue;
+      if (sbLook && (ev.startBeat < sbLook.startBeat - 0.001 || ev.startBeat >= sbLook.endBeat - 0.001)) continue;
+      const diff = ev.startBeat - state.currentBeat;
+      if (diff > 0.015 && diff < beatsUntil) {
+        beatsUntil = diff;
+        upcoming = ev;
+        upcomingIdx = ei;
+      }
+    }
+    if ((!upcoming || beatsUntil > lookaheadBeats) && !stepActiveFret && state.loopMode === 'same') {
+      const firstIdx = state.events.findIndex(e => !e.isRest && !e.tieFromPrev && !e.isMute);
+      if (firstIdx !== -1) {
+        const firstNote = state.events[firstIdx];
+        const wrapDiff = (state.totalBeats - state.currentBeat) + firstNote.startBeat;
+        if (wrapDiff > 0.015 && wrapDiff < beatsUntil) {
+          beatsUntil = wrapDiff;
+          upcoming = firstNote;
+          upcomingIdx = firstIdx;
+          wrappedFromEnd = true;
+        }
+      }
+    }
+  }
+  const hasActiveUpcoming = Boolean(upcoming && beatsUntil <= lookaheadBeats);
+  const upcomingPosKeys = new Set();
+  if (hasActiveUpcoming) {
+    upcomingPosKeys.add(`${upcoming.stringIdx}:${upcoming.fret}`);
+    if (upcoming.extraNotes && upcoming.extraNotes.length > 0) {
+      for (const ex of upcoming.extraNotes) upcomingPosKeys.add(`${ex.stringIdx}:${ex.fret}`);
+    }
+  }
+  const currentPosKeys = new Set();
+  if (showFretGuide && state.dot.visible && !state.dot.isRest) {
+    currentPosKeys.add(`${state.dot.stringIdx}:${state.dot.fret}`);
+    if (state.extraDots && state.extraDots.length > 0) {
+      for (const ed of state.extraDots) currentPosKeys.add(`${ed.stringIdx}:${ed.fret}`);
+    }
+  }
+
   // When Step Practice is in 指板OFF (譜面のみ) phase:
   // Active bright guide (dot / lookahead / ripples / trail) is OFF, while Scale Tones & Chord Tones
-  // remain softly/faintly visible according to their checkboxes (if both unchecked -> bare fretboard only!).
+  // remain softly/faintly visible according to their checkboxes.
+  // When 「次を表示」 is ON: sink non-playing / non-upcoming Chord & Scale tones so Current + Next + Animation pop!
   const bgToneAlpha = showFretGuide ? 1.0 : 0.36;
+  const lookaheadDimFactor = (showFretGuide && state.showLookahead)
+    ? (lookaheadLive ? 0.30 : 0.56)
+    : 1.0;
 
   if (state.showScaleTones) {
     const curItem = getCurrentItem();
@@ -3298,7 +3353,7 @@ function renderFretboard(now) {
     const scaleFontPx = Math.max(7.2, 10.0 * fretScale);
 
     fretCtx.save();
-    fretCtx.globalAlpha = bgToneAlpha;
+    fretCtx.globalAlpha = bgToneAlpha * (lookaheadLive ? 0.38 : (state.showLookahead && showFretGuide ? 0.65 : 1.0));
     for (let s = 0; s < STRINGS.length; s++) {
       for (let f = minF; f <= maxF; f++) {
         const key = `${s}:${f}`;
@@ -3347,7 +3402,7 @@ function renderFretboard(now) {
     }
 
     fretCtx.save();
-    fretCtx.globalAlpha = bgToneAlpha;
+    fretCtx.globalAlpha = bgToneAlpha * lookaheadDimFactor;
     fretCtx.beginPath();
     fretCtx.moveTo(pts[0].x, pts[0].y);
     for (let i = 1; i < pts.length; i++) {
@@ -3384,12 +3439,13 @@ function renderFretboard(now) {
     });
   }
 
-  // Layer C: Chord Tone Circles (Mirror first, then Primary crisp on top — dimmed softly when 指板OFF)
+  // Layer C: Chord Tone Circles (Mirror first, then Primary crisp on top — dimmed when 指板OFF or when 「次を表示」 spotlights current/next!)
   if (state.showAllNotes && state.events.length > 0) {
     fretCtx.save();
-    fretCtx.globalAlpha = bgToneAlpha;
     // Draw Mirror (+5F lower-string equivalent form) first so Primary stays crisp on top
     for (const mPos of mirrorMap.values()) {
+      const mKey = `${mPos.s}:${mPos.f}`;
+      const isSpotlight = currentPosKeys.has(mKey) || upcomingPosKeys.has(mKey);
       const col = STRINGS[mPos.s].color;
       const pt = getFretXY(mPos.s, mPos.f);
       const info = midiToInfo(mPos.midi, state.keySig, state.activePreferFlat, state.activeStaffOctaveShift);
@@ -3399,6 +3455,7 @@ function renderFretboard(now) {
       const mFont = Math.max(7.8, 11.2 * fretScale);
 
       fretCtx.save();
+      fretCtx.globalAlpha = bgToneAlpha * (isSpotlight ? 1.0 : lookaheadDimFactor);
       fretCtx.beginPath();
       fretCtx.arc(pt.x, pt.y, mr, 0, Math.PI * 2);
       fretCtx.fillStyle = hexAlpha(col, isRoot ? (theme.isLight ? 0.32 : 0.30) : (theme.isLight ? 0.24 : 0.22));
@@ -3418,6 +3475,8 @@ function renderFretboard(now) {
 
     // Draw Primary Chord Form (lowest-root guitar-style block)
     for (const pPos of primaryMap.values()) {
+      const pKey = `${pPos.s}:${pPos.f}`;
+      const isSpotlight = currentPosKeys.has(pKey) || upcomingPosKeys.has(pKey);
       const col = STRINGS[pPos.s].color;
       const pt = getFretXY(pPos.s, pPos.f);
       const info = midiToInfo(pPos.midi, state.keySig, state.activePreferFlat, state.activeStaffOctaveShift);
@@ -3427,6 +3486,7 @@ function renderFretboard(now) {
       const pFont = Math.max(8.2, (isRoot ? 12.6 : 12.0) * fretScale);
 
       fretCtx.save();
+      fretCtx.globalAlpha = bgToneAlpha * (isSpotlight ? 1.0 : lookaheadDimFactor);
       fretCtx.beginPath();
       fretCtx.arc(pt.x, pt.y, pr, 0, Math.PI * 2);
       fretCtx.fillStyle = hexAlpha(col, isRoot ? (theme.isLight ? 0.52 : 0.50) : (theme.isLight ? 0.40 : 0.38));
@@ -3477,42 +3537,10 @@ function renderFretboard(now) {
     }
   }
 
-  // 1) Unified 「次を表示」: Next-Note Tag + Launching Afterimage Comet Trail -> Illuminated Arrival!
-  //    (Replaces separate "先読み" + "残像" with one cohesive launch-and-land animation!)
+  // 1) Unified 「次を表示」: Spotlighted Upcoming Note + Selectable Animation (箒星の尾 / 円の移動 / 矢印)
   const activeDotLabels = getFretLabels(state.dot.midi, state.dot.name);
-  if (showFretGuide && state.showLookahead && state.isPlaying && !state.isCountingIn && state.events.length > 0) {
-    const lookaheadBeats = 0.85;
-    const sbLook = stepActiveFret ? getStepBlockBounds() : null;
-    let upcoming = null;
-    let upcomingIdx = -1;
-    let beatsUntil = Infinity;
-    for (let ei = 0; ei < state.events.length; ei++) {
-      const ev = state.events[ei];
-      if (ev.isRest || ev.tieFromPrev || ev.isMute) continue;
-      if (sbLook && (ev.startBeat < sbLook.startBeat - 0.001 || ev.startBeat >= sbLook.endBeat - 0.001)) continue;
-      const diff = ev.startBeat - state.currentBeat;
-      if (diff > 0.015 && diff < beatsUntil) {
-        beatsUntil = diff;
-        upcoming = ev;
-        upcomingIdx = ei;
-      }
-    }
-    let wrappedFromEnd = false;
-    if ((!upcoming || beatsUntil > lookaheadBeats) && !stepActiveFret && state.loopMode === 'same') {
-      const firstIdx = state.events.findIndex(e => !e.isRest && !e.tieFromPrev && !e.isMute);
-      if (firstIdx !== -1) {
-        const firstNote = state.events[firstIdx];
-        const wrapDiff = (state.totalBeats - state.currentBeat) + firstNote.startBeat;
-        if (wrapDiff > 0.015 && wrapDiff < beatsUntil) {
-          beatsUntil = wrapDiff;
-          upcoming = firstNote;
-          upcomingIdx = firstIdx;
-          wrappedFromEnd = true;
-        }
-      }
-    }
-
-    if (upcoming && beatsUntil <= lookaheadBeats) {
+  if (hasActiveUpcoming) {
+    {
       // Determine launch origin (current sounded note position) & exact synchronized flight window
       let prevEv = null;
       if (wrappedFromEnd) {
@@ -3744,26 +3772,45 @@ function renderFretboard(now) {
 
       drawLookaheadMotion(pt, fromPt, col);
 
-      // (b) Understated Destination Marker (no 「次」 text label — clean ring + straight comet tail only!)
-      const ringR = 17.0 - closeness * 3.5;
-      const drawLookaheadTarget = (tPt, tCol) => {
+      // (b) Spotlighted Upcoming Note Target (stays crisp even when the next note is a passing/next-bar note not in current Chord Tones!)
+      const ringR = 17.5 - closeness * 3.5;
+      const drawLookaheadTarget = (tPt, tCol, tMidi, tName, tKey) => {
+        const alreadyBrightChord = state.showAllNotes && (primaryMap.has(tKey) || mirrorMap.has(tKey));
         fretCtx.save();
-        fretCtx.beginPath();
-        fretCtx.arc(tPt.x, tPt.y, 12.0, 0, Math.PI * 2);
-        fretCtx.fillStyle = hexAlpha(tCol, 0.08 + closeness * 0.10);
-        fretCtx.fill();
+        if (!alreadyBrightChord) {
+          const ur = Math.max(8.4, (12.8 + (isDualLabel ? 2.4 : 0)) * fretScale);
+          const uFont = Math.max(8.2, 11.8 * fretScale);
+          const uLbl = getFretLabels(tMidi, tName);
+          fretCtx.beginPath();
+          fretCtx.arc(tPt.x, tPt.y, ur, 0, Math.PI * 2);
+          fretCtx.fillStyle = hexAlpha(tCol, theme.isLight ? 0.34 : 0.36);
+          fretCtx.fill();
+          fretCtx.strokeStyle = hexAlpha(tCol, 0.92);
+          fretCtx.lineWidth = 2.0;
+          fretCtx.stroke();
+          fretCtx.fillStyle = theme.isLight ? '#0f172a' : '#ffffff';
+          drawFretCircleLabel(fretCtx, uLbl.note, uLbl.degree, tPt.x, tPt.y, ur, uFont, '800', {
+            degreeColor: theme.isLight ? '#3730a3' : '#f3e8ff',
+            haloColor: theme.isLight ? 'rgba(248, 250, 252, 0.84)' : 'rgba(15, 23, 42, 0.86)',
+          });
+        } else {
+          fretCtx.beginPath();
+          fretCtx.arc(tPt.x, tPt.y, 13.5, 0, Math.PI * 2);
+          fretCtx.fillStyle = hexAlpha(tCol, 0.14 + closeness * 0.14);
+          fretCtx.fill();
+        }
 
         fretCtx.beginPath();
         fretCtx.arc(tPt.x, tPt.y, ringR, 0, Math.PI * 2);
-        fretCtx.strokeStyle = hexAlpha(tCol, 0.32 + closeness * 0.28);
-        fretCtx.lineWidth = 1.5;
+        fretCtx.strokeStyle = hexAlpha(tCol, 0.42 + closeness * 0.38);
+        fretCtx.lineWidth = 1.8;
         fretCtx.setLineDash([3.5, 3]);
         fretCtx.stroke();
         fretCtx.setLineDash([]);
         fretCtx.restore();
       };
 
-      // If upcoming is a double-stop, draw comet tail & preview brace for companion note too!
+      // If upcoming is a double-stop, draw motion & spotlight target for companion note too!
       if (upcoming.extraNotes && upcoming.extraNotes.length > 0) {
         for (const ex of upcoming.extraNotes) {
           const ePt = getFretXY(ex.stringIdx, ex.fret);
@@ -3779,10 +3826,12 @@ function renderFretboard(now) {
           fretCtx.stroke();
           fretCtx.setLineDash([]);
           fretCtx.restore();
-          drawLookaheadTarget(ePt, eCol, false);
+          const eName = ex.info ? ex.info.name : midiToInfo(ex.midi, state.keySig, state.activePreferFlat, state.activeStaffOctaveShift).name;
+          drawLookaheadTarget(ePt, eCol, ex.midi, eName, `${ex.stringIdx}:${ex.fret}`);
         }
       }
-      drawLookaheadTarget(pt, col, true);
+      const upName = upcoming.info ? upcoming.info.name : midiToInfo(upcoming.midi, state.keySig, state.activePreferFlat, state.activeStaffOctaveShift).name;
+      drawLookaheadTarget(pt, col, upcoming.midi, upName, `${upcoming.stringIdx}:${upcoming.fret}`);
     }
   }
 
